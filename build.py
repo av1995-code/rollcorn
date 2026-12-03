@@ -130,15 +130,15 @@ def parse_date(text):
     if not text:
         return None
     try:
-        d = email.utils.parsedate_to_datetime(text)
-    except (TypeError, ValueError):
         try:
+            d = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError):
             d = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
-        except ValueError:
-            return None
-    if d.tzinfo is None:
-        d = d.replace(tzinfo=UTC)
-    return d.astimezone(UTC)
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=UTC)
+        return d.astimezone(UTC)
+    except (ValueError, OverflowError):      # "0001-01-01T00:00:00+05:00" cannot be moved to UTC
+        return None
 
 
 def parse_feed(data):
@@ -189,10 +189,12 @@ def holds(hay, key):
 
 def pick_sport(title, cats, fallback, link=""):
     """Which sport a headline belongs to. In order: a sport named in the headline ("keywords"); one named
-    in the story's own address; the sport the feed files it under; a telling name in the headline, such
-    as a coach ("hints"); a sport's bare name ("plain": "basketball"), unless the search the story came
-    from was for a sport of that name; the sport that was searched for; and last a word that only
-    suggests a sport ("loose": the arena). A sport can list words that rule it out ("not_if")."""
+    in the story's own address; a telling name in the headline, such as a coach ("hints"), which beats
+    the category a publisher files the story under (a basketball preview filed under Football is
+    basketball); a sport named in that category; a sport's bare name ("plain": "basketball"), unless the
+    search the story came from was for a sport of that name; the sport that was searched for; and last a
+    word that only suggests a sport ("loose": the arena). A sport can list words that rule it out
+    ("not_if")."""
     hay_title, hay_cats = norm(title), norm(" | ".join(cats))
     try:
         path = urllib.parse.urlsplit(link).path
@@ -212,8 +214,8 @@ def pick_sport(title, cats, fallback, link=""):
                     return sport["id"]
         return None
 
-    return (find(hay_title, "keywords") or find(hay_link, "keywords") or find(hay_cats, "keywords")
-            or find(hay_title, "hints") or find(hay_title, "plain", other_name=True) or fallback
+    return (find(hay_title, "keywords") or find(hay_link, "keywords") or find(hay_title, "hints")
+            or find(hay_cats, "keywords") or find(hay_title, "plain", other_name=True) or fallback
             or find(hay_title, "loose") or find(hay_cats, "plain") or find(hay_cats, "loose") or OTHER)
 
 
@@ -254,6 +256,13 @@ def belongs(feed, title, link):
     return not about_another_school(title)
 
 
+def strict_ok(feed, title, link):
+    """False for a story from a "strict" search that names no sport at all. A search for Iowa volleyball
+    also turns up "5 Thoughts From Purdue's Loss to Iowa", which is about another sport; filing it under
+    the sport searched for would put a basketball story on the volleyball card."""
+    return not (feed.get("strict") and pick_sport(title, [], None, link) == OTHER)
+
+
 def feed_key(feed):
     return feed.get("name") or "search: " + feed["google_news"]
 
@@ -269,9 +278,48 @@ def on_topic(it):
     return it["ours"] or says_iowa(it["title"])
 
 
+def fresh_url(url):
+    """A read-back of the live site's own file, with this build's time on the end so no cache between
+    here and GitHub Pages hands back an older copy than the one just published."""
+    return "%s?t=%d" % (url, int(NOW.timestamp()))
+
+
+STATE_FILE = PUBLIC / "state.json"
+GOOGLE_EVERY = dt.timedelta(hours=6)
+GOOGLE = {"due": True, "at": None}      # this build's Google News gate; gather() fills it
+
+
+def google_due(state):
+    """True when the seven Google News searches were last asked for 6 hours ago or more (answered or not), or
+    never (or at a time that makes no sense). The site rebuilds every half hour; Google is not asked that often."""
+    at = state.get("google_at") if isinstance(state, dict) else None
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at):
+        return True
+    return not 0 <= NOW.timestamp() - at < GOOGLE_EVERY.total_seconds()
+
+
+def read_state():
+    """The small file that carries the time Google News was last asked: the live site's copy and the local
+    one (restored from the cache, if any); the later time wins. Missing or unreadable means never asked."""
+    best = {}
+    for read in (lambda: fetch(fresh_url(SITE["url"] + "/state.json")), lambda: STATE_FILE.read_bytes()):
+        try:
+            got = json.loads(read())
+            at = got["google_at"]
+            if got.get("v") == 1 and not isinstance(at, bool) and isinstance(at, (int, float)) and math.isfinite(at) \
+                    and at > best.get("google_at", 0):
+                best = {"v": 1, "google_at": int(at)}
+        except Exception:
+            continue
+    return best
+
+
 def load(feed):
-    """One feed's stories, or None when it could not be read. Searches of Google News turn up plenty that
-    only mention Iowa in passing, so everything goes through belongs()."""
+    """One feed's stories, None when it could not be read, or "skipped" for a Google News search that is
+    not due (see google_due): not a failure, so the feed's held stories simply stay. Searches of Google
+    News turn up plenty that only mention Iowa in passing, so everything goes through belongs()."""
+    if "google_news" in feed and not GOOGLE["due"]:
+        return "skipped"
     if "google_news" in feed:
         def address(days):
             q = urllib.parse.quote_plus(feed["google_news"] + " when:%dd" % days)
@@ -304,7 +352,7 @@ def load(feed):
             it["title"] = it["title"][: -len(" - " + source)].strip()
         if not it["title"] or source in CFG.get("skip_sources", []):
             continue
-        if not belongs(feed, it["title"], it["link"]):
+        if not belongs(feed, it["title"], it["link"]) or not strict_ok(feed, it["title"], it["link"]):
             continue
         items.append({
             "title": it["title"],
@@ -322,10 +370,23 @@ def load(feed):
 
 def gather():
     """Every feed's stories, newest first, each story once. Also how many feeds could not be read."""
+    state = read_state()
+    GOOGLE["at"], GOOGLE["due"] = state.get("google_at"), google_due(state)
+    if GOOGLE["due"]:
+        print("Google News: reading the searches (%s)." % (
+            "last asked %.1fh ago" % ((NOW.timestamp() - GOOGLE["at"]) / 3600) if GOOGLE["at"] else "never asked"), file=sys.stderr)
+        # The time of the attempt is what counts, whether Google answers or not: a Google that refuses every
+        # search is not asked again for six hours. It is written down before the first search, so a build that
+        # stops later on (snapshot() leaving the site alone) still keeps it; the workflow caches the file either way.
+        GOOGLE["at"] = int(NOW.timestamp())
+        PUBLIC.mkdir(exist_ok=True)
+        STATE_FILE.write_text(json.dumps({"v": 1, "google_at": GOOGLE["at"]}), encoding="utf-8")
+    else:
+        print("Google News: skipped (last asked %.1fh ago)." % ((NOW.timestamp() - GOOGLE["at"]) / 3600), file=sys.stderr)
     with ThreadPoolExecutor(max_workers=6) as pool:
         batches = list(pool.map(load, CFG["feeds"]))
     missing = sum(1 for batch in batches if batch is None)
-    items = [it for batch in batches if batch for it in batch]
+    items = [it for batch in batches if isinstance(batch, list) for it in batch]
     cutoff = NOW - dt.timedelta(days=CFG["days_to_keep"])
     items = [it for it in items if cutoff <= it["date"] <= NOW + dt.timedelta(hours=1)]
     # direct feeds win over Google News copies of the same story
@@ -338,7 +399,7 @@ def gather():
         seen.setdefault(key, []).append(it)
         unique.append(it)
     unique.sort(key=lambda it: it["date"], reverse=True)
-    return unique, missing, len(batches)
+    return unique, missing, sum(1 for batch in batches if batch != "skipped")
 
 
 # ---------- what the site already holds ----------
@@ -371,7 +432,7 @@ def recall():
     the first build); "unread" (the site gave no answer: it timed out, or a server error); or "unusable"
     (it answered, but not with a list in a shape this build can read)."""
     state = "none"
-    for read in (lambda: fetch(SITE["url"] + "/headlines.json"), lambda: MEMORY.read_bytes()):
+    for read in (lambda: fetch(fresh_url(SITE["url"] + "/headlines.json")), lambda: MEMORY.read_bytes()):
         try:
             raw = read()
         except urllib.error.HTTPError as exc:
@@ -387,7 +448,11 @@ def recall():
         try:
             rows = json.loads(raw)
         except ValueError:
-            rows = None
+            # a 200 that is not JSON at all (a parked domain, an error page) is no list; going on would
+            # read it as an empty memory and publish the site without every story that has left its feed
+            if state == "none":
+                state = "unread"
+            continue
         if isinstance(rows, list) and (not rows or sum(1 for r in rows if held_row(r)) * 2 >= len(rows)):
             return rows, "ok"
         if state == "none":
@@ -396,8 +461,11 @@ def recall():
 
 
 def same_story(a, b):
-    """Two headlines with the same words are the same story when they are a day and a half apart at most."""
-    return abs((a["date"] - b["date"]).total_seconds()) <= 36 * 3600
+    """Two headlines with the same words are the same story when they are a day and a half apart at most
+    if they share an address, and only eighteen hours apart if they do not: an outlet that reuses a
+    headline for two games ("How to watch Iowa vs Iowa State") has two stories a day apart."""
+    hours = 36 if a["link"] == b["link"] else 18
+    return abs((a["date"] - b["date"]).total_seconds()) <= hours * 3600
 
 
 def remember(fresh, rows, state):
@@ -435,11 +503,42 @@ def remember(fresh, rows, state):
             continue
         if it["source"] in CFG.get("skip_sources", []) or not belongs(feed, it["title"], it["link"]):
             continue
+        if feed.get("strict"):
+            if not strict_ok(feed, it["title"], it["link"]):
+                continue
+            it["sport"] = pick_sport(it["title"], [], feed.get("sport"), "")       # filed under today's rules
         it["direct"], it["ours"] = "google_news" not in feed, bool(feed.get("all_iowa"))
         it["seen"] = min(now, it["seen"])
         out.append(it)
     out.sort(key=lambda it: it["date"], reverse=True)
-    return out
+    return merge_copies(out)
+
+
+def merge_copies(items):
+    """Drops the Google News copy of a story the outlet's own feed also carries. The copy's headline is
+    the same story with a word or two added or cut ("Iowa Hawkeyes Signing Day Spotlight: Linebacker
+    Recruiting"), so it is matched by words: from the same outlet within a day and a half, one headline's
+    words held inside the other's with at least three words in common. A pair with the same headline
+    is dropped by the plain rule too. Order is kept."""
+    direct = [it for it in items if it["direct"]]
+    def single(title):
+        return {w for w in terms(title) if " " not in w}      # words alone: a word added mid-headline breaks the pairs
+
+    words = {id(it): single(it["title"]) for it in direct}
+
+    def copy_of(it):
+        mine = single(it["title"])
+        for d in direct:
+            if d["source"] != it["source"] or abs((d["date"] - it["date"]).total_seconds()) > 36 * 3600:
+                continue
+            theirs = words[id(d)]
+            if len(mine & theirs) >= 3 and (mine <= theirs or theirs <= mine):
+                return True
+            if story_key(d["title"]) == story_key(it["title"]) and same_story(d, it):
+                return True
+        return False
+
+    return [it for it in items if it["direct"] or not copy_of(it)]
 
 
 def memory_rows(items):
@@ -693,7 +792,7 @@ def plural(n, one, many):
 # Lines come from The Odds API (the-odds-api.com). The key is read from the ODDS_API_KEY environment
 # variable, which the GitHub workflow fills from a repository secret; it is never written to the page.
 # The free plan allows 500 credits a month and a request for three markets costs three, so the lines
-# are fetched at most every fourteen hours and kept in public/odds.json between builds. Each build
+# are fetched at most every sixteen hours and kept in public/odds.json between builds. Each build
 # starts from the copy of that file on the live site.
 
 IOWA = "Iowa Hawkeyes"
@@ -706,7 +805,7 @@ ODDS_IDS = {"Football": "football", "Men's basketball": "mens-basketball", "Wome
 STARTS = {"Football": "Kickoff", "Men's basketball": "Tip-off", "Women's basketball": "Tip-off", "Baseball": "First pitch"}
 ODDS_VERSION = 4                       # raise this when the saved shape changes, so the next build fetches afresh
 ODDS_BOOKS = ["draftkings", "fanduel", "betmgm", "williamhill_us", "espnbet"]     # first one with a line wins
-ODDS_EVERY = dt.timedelta(hours=14)
+ODDS_EVERY = dt.timedelta(hours=16)
 ODDS_RETRY = dt.timedelta(hours=3)     # how soon to try again when part of a fetch failed
 ODDS_FILE = PUBLIC / "odds.json"
 UNDERWAY = dt.timedelta(hours=4)       # how long a game stays on the strip after it starts
@@ -807,15 +906,19 @@ def load_odds():
     """The games to show, when their lines were checked, and whether the saved lines were there but
     could not be read. The lines are fresh from the service if the saved copy is old, else the saved
     copy. Games that have just started stay for a few hours, marked as underway."""
-    saved, checked, lost = None, None, False
-    for read in (lambda: fetch(SITE["url"] + "/odds.json"), lambda: ODDS_FILE.read_bytes()):
+    saved, checked, lost, placeholder = None, None, False, False
+    # Both copies are read and the later real one wins: the live site's, and public/odds.json, which the
+    # workflow restores from its cache before the build (that copy can be newer than the deployed one).
+    for read in (lambda: fetch(fresh_url(SITE["url"] + "/odds.json")), lambda: ODDS_FILE.read_bytes()):
         try:
             got = json.loads(read())
             if not isinstance(got.get("games"), list):
                 raise ValueError("no games")
             at = dt.datetime.fromisoformat(got["at"])
-            saved, checked = got, at if at.tzinfo else at.replace(tzinfo=UTC)
-            break
+            at = at if at.tzinfo else at.replace(tzinfo=UTC)
+            # a placeholder (see below) never beats a real copy, whatever its time; among the same kind the later wins
+            if saved is None or (not got.get("placeholder"), at) > (not saved.get("placeholder"), checked):
+                saved, checked = got, at
         except urllib.error.HTTPError as exc:
             lost = lost or exc.code != 404           # "not there" is an answer; anything else is no answer at all
         except FileNotFoundError:
@@ -828,12 +931,16 @@ def load_odds():
         again = again if again.tzinfo else again.replace(tzinfo=UTC)
     except (KeyError, TypeError, ValueError):
         again = None
-    # When a fetch partly failed, the time it set for the next try decides; otherwise the fourteen hours do.
+    # When a fetch partly failed, the time it set for the next try decides; otherwise the sixteen hours do.
     due = not saved or saved.get("v") != ODDS_VERSION or (NOW >= again if again else NOW - checked >= ODDS_EVERY)
-    if key and not saved and lost:
+    if not saved and lost:
         # The saved copy could not be read, which is not the same as there being none. Buying fresh
-        # lines on every build until it can be read would use up the month's credits in a day.
+        # lines on every build until it can be read would use up the month's credits in a day. An empty
+        # board with a retry in three hours is written in its place, so the next build has a copy to read.
         print("  odds: the saved lines could not be read; not fetching new ones this time.", file=sys.stderr)
+        saved = {"v": ODDS_VERSION, "at": NOW.isoformat(), "games": [], "retry": (NOW + ODDS_RETRY).isoformat(),
+                 "placeholder": True}
+        placeholder = True
     elif key and due:
         old = [g for g in (saved or {}).get("games", []) if isinstance(g, dict) and len(g.get("rows", [])) == 2]
         games, failed, stale = [], 0, False
@@ -874,7 +981,7 @@ def load_odds():
                 games.append(dict(g, when=when))
         except (KeyError, TypeError, ValueError, AttributeError):
             continue                                 # a saved game this code cannot read is left out, not fatal
-    return sorted(games, key=lambda g: g["when"]), checked, lost and not saved
+    return sorted(games, key=lambda g: g["when"]), checked, lost and (placeholder or not saved)
 
 
 def implied(money):
@@ -958,9 +1065,9 @@ def odds_parts(games, checked, sport=None, limit=None, more=False, lost=False):
         kick = kick_text(g["when"])
         # the game as one tile on the strip: who, when, the line in words, and a clock running down to it
         scores.append(
-            '<a class="score" href="odds.html"><span class="score-top"><b>%s</b><span data-kick="%s" data-brief>%s</span></span>'
+            '<div class="score"><a class="score-link" href="odds.html"><span class="score-top"><b>%s</b><span data-kick="%s" data-brief>%s</span></span>'
             '<span class="score-teams">%s <i>at</i> %s</span>'
-            '<span class="score-foot"><span>%s</span><span class="score-clock">%s <b data-count="%s"></b></span></span></a>' % (
+            '<span class="score-foot"><span>%s</span><span class="score-clock">%s <b data-count="%s"></b></span></span></a></div>' % (
                 esc(g["sport"]), iso(g["when"]), esc(kick_text(g["when"], brief=True)), team(away), team(home),
                 esc(short_read(g)), esc(STARTS.get(g["sport"], "Starts")), iso(g["when"])))
         if g not in ahead:
@@ -1030,7 +1137,8 @@ SCHED_TEAMS = [("football", "football"), ("mens-basketball", "mbball"), ("womens
                ("baseball", "baseball"), ("softball", "softball")]       # (this site's sport, the athletics site's team)
 SCHED_LABEL = {"wrestling": "Men", "womens-wrestling": "Women"}         # said only where a sport has two teams
 SCHED_FILE = PUBLIC / "schedules.json"
-SCHED_VERSION = 2
+SCHED_VERSION = 3
+SCHED_BUDGET = 90                      # seconds for the whole of load_schedules; teams not reached keep their saved games
 FINAL_FOR = dt.timedelta(hours=36)     # how long a result stays on the strip
 SCHED_STALE = dt.timedelta(days=7)     # saved games older than this are not trusted for what is coming up
 # The official pages name a game's TV network only by a logo: by its alt text, or by its title when the alt
@@ -1047,8 +1155,8 @@ NOT_TV = {"hawkeye radio network", "statbroadcast"}        # radio and live stat
 UNKNOWN_TV = set()
 
 
-def sched_get(path, **query):
-    return json.loads(fetch(SCHED_API + path + "?" + urllib.parse.urlencode(query, safe=",")))
+def sched_get(path, tries=1, **query):
+    return json.loads(fetch(SCHED_API + path + "?" + urllib.parse.urlencode(query, safe=","), tries=tries))
 
 
 def tv_of(links):
@@ -1072,7 +1180,9 @@ def sched_game(e, team):
     """One game as this site keeps it. Iowa's score comes first, worked out from the result, because the
     official data sometimes has the two score fields the wrong way round."""
     r = e.get("schedule_event_result") or {}
-    g = {"team": team, "when": str(e["datetime"]).replace(".000000Z", "Z"), "until": e.get("datetime_end"), "status": e.get("status") or "",
+    g = {"id": e.get("id") if isinstance(e.get("id"), int) else None, "exh": bool(e.get("is_exhibition")),
+         "h2h": bool(e.get("opponent_name")) and not e.get("second_opponent_name") and not e.get("tournament_id"),
+         "team": team, "when": str(e["datetime"]).replace(".000000Z", "Z"), "until": e.get("datetime_end"), "status": e.get("status") or "",
          "tba": e.get("tba"), "tba_text": e.get("tba_text") or "", "all_day": bool(e.get("is_all_day")),
          "where": e.get("venue_type") or "home", "location": e.get("location") or "",
          "opponent": " / ".join(x for x in (e.get("opponent_name"), e.get("second_opponent_name")) if x) or e.get("tournament") or "",
@@ -1119,15 +1229,24 @@ def sched_events(schedule_id, team):
 
 def load_schedules():
     """Every team's games, oldest first, keyed by the athletics site's name for the team."""
-    saved = {}
-    for read in (lambda: fetch(SITE["url"] + "/schedules.json"), lambda: SCHED_FILE.read_bytes()):
+    started = time.monotonic()
+    saved, older = {}, {}
+    for read in (lambda: fetch(fresh_url(SITE["url"] + "/schedules.json")), lambda: SCHED_FILE.read_bytes()):
         try:
             got = json.loads(read())
-            if got.get("v") == SCHED_VERSION and isinstance(got.get("teams"), dict):
-                saved = {k: v for k, v in got["teams"].items() if isinstance(v, dict) and isinstance(v.get("games"), list)}
-                break
+            if got.get("v") in (SCHED_VERSION, 2) and isinstance(got.get("teams"), dict):
+                blocks_in = {k: v for k, v in got["teams"].items() if isinstance(v, dict) and isinstance(v.get("games"), list)}
+                if got["v"] == SCHED_VERSION:
+                    saved = blocks_in
+                    break
+                if not older:
+                    older = blocks_in
         except Exception:
             continue
+    if not saved and older:                          # a version 2 block still fills the strip if the athletics site is down; its games are never pickable
+        for block in older.values():
+            block["games"] = [dict({"id": None, "exh": False, "h2h": False}, **g) for g in block["games"] if isinstance(g, dict)]
+        saved = older
     try:                                             # each team's current schedule: the number changes with the season
         ids = {s.get("slug"): s.get("schedule_id") for s in sched_get("/sports", per_page=100)["data"] if isinstance(s, dict)}
     except Exception as exc:
@@ -1138,6 +1257,8 @@ def load_schedules():
     for _, team in SCHED_TEAMS:
         old = saved.get(team)
         try:
+            if time.monotonic() - started > SCHED_BUDGET:
+                raise ValueError("out of time")
             if not ids.get(team):
                 raise ValueError("not listed")
             games = sched_events(ids[team], team)
@@ -1234,6 +1355,7 @@ def timed(g):
 
 
 def record(games):
+    games = [g for g in games if not g.get("exh")]
     w, l, t = (sum(1 for g in games if g.get("result") == k and "score" in g) for k in "WLT")
     return "%d-%d%s" % (w, l, "-%d" % t if t else "") if w + l + t else ""
 
@@ -1248,6 +1370,41 @@ def matchup(g):
     return "%s <i>%s</i> %s" % (iowa, "at" if g.get("where") == "away" else "vs", them)
 
 
+def on_strip(g):
+    """Whether a game still belongs on the strip as an upcoming game. A timed game stays four hours after its
+    start; one with no set time (time to be set, or all day) stays to the end of its day in Central time, since
+    its listed start is only a placeholder. A game whose date is not set is left off."""
+    d = when_of(g)
+    if not d or g.get("status") not in ("as_scheduled", "") or "result" in g or g.get("tba") == "date_tba":
+        return False
+    if timed(g):
+        return is_ahead(g) and NOW < d + UNDERWAY
+    day = d.astimezone(CENTRAL).date() + dt.timedelta(days=1)
+    return NOW < dt.datetime.combine(day, dt.time(), tzinfo=CENTRAL)
+
+
+def game_attr(g):
+    """The game's own ID on a tile, so a pick and a result can be matched to it; nothing for a game saved without one."""
+    return ' data-game="%d"' % g["id"] if isinstance(g.get("id"), int) else ""
+
+
+def recent_finals(teams, days=14):
+    """Iowa's finished games of the last `days` days, newest first, for the page's script (see site_data)."""
+    out = []
+    for sport, team in SCHED_TEAMS:
+        for g in teams.get(team) or []:
+            d = when_of(g) if isinstance(g, dict) else None
+            if (not d or not isinstance(g.get("id"), int) or g.get("status") != "completed" or g.get("result") not in ("W", "L", "T")
+                    or not NOW - dt.timedelta(days=days) <= d <= NOW):
+                continue
+            # A result with no score still settles a pick; the "since" line needs both numbers and leaves it out.
+            out.append({"id": g["id"], "sport": SPORT_NAMES.get(sport, "Iowa") if team != "womens-wrestling" else "Women's wrestling",
+                        "page": page_name(sport), "opp": g.get("opponent") or "", "where": g.get("where") or "home", "r": g["result"],
+                        "s": [int(round(n)) for n in g["score"]] if "score" in g else [], "at": int(d.timestamp())})
+    out.sort(key=lambda f: f["at"], reverse=True)
+    return out
+
+
 def scoreboard(teams, lines):
     """The strip at the top of the front page: results from the past day and a half, then each team's
     next game in the coming ten days; four tiles at most, as many as fit across a laptop. A game the lines board has carries its line."""
@@ -1255,7 +1412,7 @@ def scoreboard(teams, lines):
     for sport, team in SCHED_TEAMS:
         games = [g for g in teams.get(team) or [] if isinstance(g, dict)]
         finals += [(when_of(g), sport, g) for g in games if is_done(g) and when_of(g) and NOW - FINAL_FOR <= when_of(g) <= NOW]
-        nxt = next((g for g in games if is_ahead(g) and timed(g) and when_of(g) <= NOW + dt.timedelta(days=10)), None)
+        nxt = next((g for g in games if on_strip(g) and when_of(g) <= NOW + dt.timedelta(days=10)), None)
         if nxt:
             ahead.append((when_of(nxt), sport, nxt))
     finals.sort(key=lambda x: x[0], reverse=True)
@@ -1265,22 +1422,28 @@ def scoreboard(teams, lines):
         label = esc(SPORT_NAMES.get(sport, "Iowa") if g["team"] != "womens-wrestling" else "Women's wrestling")
         if is_done(g):
             res = sched_score(g)
-            tiles.append('<a class="score is-final" href="%s"><span class="score-top"><b>%s</b><span>Final</span></span>'
+            tiles.append('<div class="score is-final"%s><a class="score-link" href="%s"><span class="score-top"><b>%s</b><span>Final</span></span>'
                          '<span class="score-teams">%s</span><span class="score-foot"><span class="score-res%s">%s</span>'
-                         '<span>%s</span></span></a>' % (page_name(sport), label, matchup(g), " is-w" if g.get("result") == "W" else "",
-                                                         esc(res), esc(sched_when(g, brief=True).split(",")[0])))
+                         '<span>%s</span></span></a><div class="call"></div></div>' % (
+                             game_attr(g), page_name(sport), label, matchup(g), " is-w" if g.get("result") == "W" else "",
+                             esc(res), esc(sched_when(g, brief=True).split(",")[0])))
             continue
         # the board's game, if it has this one: the same sport, starting within three hours, and Iowa on the same side
-        line = next((x for x in lines if ODDS_IDS.get(x["sport"]) == sport and abs((x["when"] - d).total_seconds()) < 3 * 3600
+        line = next((x for x in lines if timed(g) and ODDS_IDS.get(x["sport"]) == sport and abs((x["when"] - d).total_seconds()) < 3 * 3600
                      and (g.get("where") == "neutral" or x["rows"][1]["iowa"] == (g.get("where") == "home"))), None)
         said = short_read(line) if line else ""
         foot = said if said and said != "No line yet" else ("On " + g["tv"][0] if g.get("tv") else "")
-        tiles.append('<a class="score" href="%s"><span class="score-top"><b>%s</b><span data-kick="%s" data-brief>%s</span></span>'
-                     '<span class="score-teams">%s</span><span class="score-foot"><span>%s</span>'
-                     '<span class="score-clock">%s <b data-count="%s"></b></span></span></a>' % (
-                         page_name(sport), label, iso(d), esc(sched_when(g, brief=True)), matchup(g), esc(foot),
-                         esc({"football": "Kickoff", "baseball": "First pitch", "softball": "First pitch",
-                              "mens-basketball": "Tip-off", "womens-basketball": "Tip-off"}.get(sport, "Starts")), iso(d)))
+        if timed(g):
+            top = '<span data-kick="%s" data-brief>%s</span>' % (iso(d), esc(sched_when(g, brief=True)))
+            clock = '<span class="score-clock">%s <b data-count="%s"></b></span>' % (
+                esc({"football": "Kickoff", "baseball": "First pitch", "softball": "First pitch",
+                     "mens-basketball": "Tip-off", "womens-basketball": "Tip-off"}.get(sport, "Starts")), iso(d))
+            pick = ' data-pick data-start="%s"' % iso(d) if g.get("h2h") else ""     # once started, the script shows the call, locked
+        else:                                        # no set time: the date as the official page gives it, and nothing to count down to
+            top, clock, pick = "<span>%s</span>" % esc(sched_when(g, brief=True)), "", ""
+        tiles.append('<div class="score"%s%s><a class="score-link" href="%s"><span class="score-top"><b>%s</b>%s</span>'
+                     '<span class="score-teams">%s</span><span class="score-foot"><span>%s</span>%s</span></a>'
+                     '<div class="call"></div></div>' % (game_attr(g), pick, page_name(sport), label, top, matchup(g), esc(foot), clock))
     if not tiles:
         return ""
     return ('<nav class="scores" aria-label="Iowa games: the latest results and what is next"><span class="scores-tag">Games</span>'
@@ -1327,7 +1490,7 @@ def schedule_card(teams, sport):
 
 
 SEARCH = ('<form class="search" role="search" action="./"><label class="search-label" for="q">Search every headline</label>'
-          '<input id="q" type="search" placeholder="Search %d headlines" autocomplete="off" enterkeyhint="search"></form>')
+          '<input id="q" name="q" type="search" placeholder="Search %d headlines" autocomplete="off" enterkeyhint="search"></form>')
 
 DISCLAIMER = ("<p>%s is an independent fan site. It is not affiliated with, licensed by, endorsed by or sponsored by "
               "the University of Iowa, its athletics department, the Big Ten Conference, the NCAA or any sportsbook. "
@@ -1374,7 +1537,7 @@ def render(items, sports):
         esc(SITE["name"]), plural(len(items), "recent story", "recent stories"), ", ".join(esc(name) for name in regulars),
         " and %s" % plural(others, "other outlet", "other outlets") if others else "", DISCLAIMER))
     updated = '<p class="updated"><span class="updated-word">Updated </span>%s</p>' % stamp(NOW)
-    common = {"aside": updated, "footer": footer, "search": SEARCH % len(items), "data": site_data(items, sports)}
+    common = {"aside": updated, "footer": footer, "search": SEARCH % len(items), "data": site_data(items, sports, teams)}
     since = '<div class="since" id="since" hidden></div>'
     pages = {}
 
@@ -1392,10 +1555,12 @@ def render(items, sports):
     _, nextup = odds_parts(games, checked)
     nextup = scoreboard(teams, games) or nextup       # the official schedule when it could be read; else the games with lines
 
+    shown_ids = {id(it) for it in latest[:shown]}       # the six already in the Latest column are not said again below
     sections = []
     for s in by_heat:
         every = [it for it in items if it["sport"] == s["id"]]
-        mine = [it for it in every if id(it) not in used and on_topic(it)] or [it for it in every if id(it) not in used]
+        mine = [it for it in every if id(it) not in used and id(it) not in shown_ids and on_topic(it)] or [
+            it for it in every if id(it) not in used and id(it) not in shown_ids]
         this_week = sum(1 for it in every if it["date"] >= week)
         if not mine or not this_week:
             continue                    # a sport with nothing new to say stays off the front page; its own page still has it
@@ -1470,12 +1635,12 @@ def week_text(n):
     return "%s this week" % plural(n, "story", "stories") if n else "Quiet this week"
 
 
-def site_data(items, sports):
+def site_data(items, sports, teams):
     """What the page's script needs to know about the whole site: when it was built, and for each sport
     how many seconds ago the site first held each of its headlines. From this a returning reader is told
-    how much is new."""
+    how much is new, and what Iowa's recent games ended."""
     now = int(NOW.timestamp())
-    return {"at": now, "sports": [
+    return {"at": now, "games": recent_finals(teams), "sports": [
         {"name": s["name"], "page": page_name(s["id"]),
          "ages": sorted(max(0, now - it.get("seen", int(it["date"].timestamp()))) for it in items if it["sport"] == s["id"])}
         for s in sports]}
@@ -1523,9 +1688,10 @@ def shell(sports, current="", **fields):
     fields.setdefault("aside", "")
     fields.setdefault("search", "")
     data = fields.pop("data", None)
-    # a "</" inside the block could end it early, so each one is written as "<\\/", which means the same to JSON
+    # A "</script" inside the block would end it early, and a "<!--" would make the browser read on past its end,
+    # so every "<" is written as \u003c, which means the same to JSON.
     fields["data"] = ('<script type="application/json" id="rc-data">%s</script>'
-                      % json.dumps(data, separators=(",", ":")).replace("</", "<\\/")) if data else ""
+                      % json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")) if data else ""
     fields.setdefault("nav", sport_links(sports, current))
     fields.setdefault("game_current", ' aria-current="page"' if current == "game" else "")
     fields.setdefault("foot_nav", '<a href="./">Home</a>' + sport_links(sports) + '<a href="hang-time.html">Hang Time</a>')
@@ -1565,6 +1731,7 @@ def render_lost(sports, common):
                        'The <a href="./">front page</a> has today’s headlines, and <a href="hang-time.html">Hang Time</a> is always open.</p></section>'),
         footer="      " + DISCLAIMER)
     page = page.replace('<link rel="canonical" href="%s/404.html">' % esc(SITE["url"]), '<meta name="robots" content="noindex">')
+    page = re.sub(r'<meta property="og:url" content="[^"]*/404\.html">\n?', "", page)      # a missing page has no address worth sharing
     return re.sub(r'\b(href|src)="(?!https?:|/|#|data:)(\./)?', r'\1="/', page)
 
 
@@ -1585,8 +1752,12 @@ MOVED = """<!doctype html>
 
 
 def sitemap(names):
+    """Only the front page and the sport pages change with the news, so only they get a date; the build
+    runs every half hour, and a date on a page that did not change teaches a crawler to distrust them all."""
     day = NOW.strftime("%Y-%m-%d")
-    rows = "".join("<url><loc>%s/%s</loc><lastmod>%s</lastmod></url>\n" % (esc(SITE["url"]), "" if n == "index.html" else n, day) for n in names)
+    news = {"index.html"} | {page_name(s["id"]) for s in site_sports()}
+    rows = "".join("<url><loc>%s/%s</loc>%s</url>\n" % (
+        esc(SITE["url"]), "" if n == "index.html" else n, "<lastmod>%s</lastmod>" % day if n in news else "") for n in names)
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n%s</urlset>\n' % rows
 
 
@@ -1606,6 +1777,10 @@ def main():
     (PUBLIC / "robots.txt").write_text("User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n" % SITE["url"], encoding="utf-8")
     # every headline: what the search box reads, and what the next build remembers
     MEMORY.write_text(json.dumps(memory_rows(items), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # when Google News was last asked: this build's time if it asked (gather() wrote it already), else the time it was handed
+    google_at = GOOGLE["at"]
+    if google_at:
+        STATE_FILE.write_text(json.dumps({"v": 1, "google_at": google_at}), encoding="utf-8")
     print("Wrote %d pages with %d headlines." % (len(pages) + 1, len(items)), file=sys.stderr)
 
 

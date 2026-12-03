@@ -1,3 +1,11 @@
+/* The faces are served from this site (fonts/), Latin subset. Roboto is one variable file for 400 to 700. */
+@font-face { font-family: "Antonio"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("fonts/antonio-700.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("fonts/roboto.woff2") format("woff2"); }
+@font-face { font-family: "Roboto Condensed"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("fonts/roboto-condensed-700.woff2") format("woff2"); }
+
 /* Roll Corn
    Black and gold, with the green of the husk in the logo for whatever is fresh. The black bars and
    cards carry the games, the top story and the lines; the white cards carry the reading. One drawing
@@ -287,20 +295,28 @@ main > :not([hidden]) ~ * { margin-top: var(--gap); }    /* the gap goes between
 .score {
   flex: 1 0 min(16.5rem, 100% - 2rem);
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--seam);
+  color: #fff;
+  font-family: var(--label);
+  scroll-snap-align: start;
+}
+.score-link {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);       /* nothing in a tile can push past its edge */
   grid-template-rows: auto 1fr auto;           /* tiles in a row keep their bottom lines level */
   gap: .14rem;
   padding: .65rem 1rem .6rem;
-  border-left: 1px solid var(--seam);
-  color: #fff;
-  font-family: var(--label);
+  color: inherit;
   text-decoration: none;
-  scroll-snap-align: start;
 }
+.call:empty { display: none; }
 .score:first-child { border-left: 0; }
 .score:hover { background: var(--coal); }
-.score:focus-visible { outline-offset: -3px; }
+.score-link:focus-visible { outline-offset: -3px; }
 .score-top, .score-foot { display: flex; justify-content: space-between; gap: 0 .75rem; color: var(--ash); font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .score-top b { min-width: 0; overflow: hidden; color: var(--gold); text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .05em; }
 .score-foot { flex-wrap: wrap; align-self: end; }                /* a long line and its clock take a line each */
@@ -347,6 +363,15 @@ button.since-tag:hover { background: #000; color: #fff; }
 .since-where a { padding: .3rem .65rem .24rem; border: 2px solid #8A8A80; border-radius: 99px; font: 700 .85rem/1.2 var(--label); text-decoration: none; white-space: nowrap; }
 .since-where a:hover { border-color: #000; }
 .since.is-caught-up { padding-left: .9rem; }
+.since.has-results { padding-left: .9rem; }
+.since-res { display: inline-flex; align-items: center; gap: .4em; color: inherit; font-weight: 500; text-decoration: none; }
+.since-res:hover { text-decoration: underline; }
+.since-res b { display: inline-block; min-width: 1.4em; padding: .1em .3em; border-radius: 4px; text-align: center; font: 700 .85rem/1.2 var(--label); color: #fff; }
+.res-w { background: #1F7A2E; }
+.res-l { background: #8A2A2A; }
+.res-t { background: #6A6A60; }
+.since-sport { color: #5A5A52; font-size: .8rem; }
+.since-caught { color: var(--husk); font-weight: 500; }
 @media (max-width: 40rem) { .since-where { display: none; } }      /* the count is enough on a phone; the New filter is in the list below */
 .since.is-caught-up .since-say { color: var(--husk); }
 
@@ -484,10 +509,6 @@ button.since-tag:hover { background: #000; color: #fff; }
   text-transform: uppercase;
 }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: .7rem 1rem .1rem; }
-@media (hover: none) and (max-width: 40rem) {              /* on a phone one row, swiped sideways */
-  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
-}
 .chip {
   flex: none;
   padding: .34rem .75rem .28rem;
@@ -725,6 +746,17 @@ button.since-tag:hover { background: #000; color: #fff; }
 .search-results .kicker { margin-bottom: .15rem; }
 .search-back { padding: .34rem .8rem .28rem; border: 2px solid #8A8A80; border-radius: 99px; background: none; color: #fff; font: 700 .85rem/1.2 var(--label); white-space: nowrap; }
 .search-back:hover { border-color: var(--gold); color: var(--gold); }
+.search-results h2:focus, main:focus { outline: none; }
+
+/* ---------- a finger needs 44 px ---------- */
+@media (pointer: coarse) {
+  .chip, .jump-play, .crumb, .since-tag, .since-res, .search-back, .foot-nav a, .totop, .refresh, .more-btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  }
+  .more-btn { display: flex; }
+  .crumb, .since-res { justify-content: flex-start; }
+  .foot-nav a { justify-content: flex-start; }
+}
 
 /* ---------- back to top ---------- */
 
@@ -891,3 +923,18 @@ button.since-tag:hover { background: #000; color: #fff; }
   .jump, .scores, .since, .promo, .totop, .refresh, .search, .chips, .more-btn, .cc, .turf { display: none !important; }
   * { background: none !important; color: #000 !important; box-shadow: none !important; }
 }
+
+/* ---------- your call: a W or L on a game to come ---------- */
+.call { display: flex; align-items: center; gap: .35rem; padding: 0 1rem .6rem; color: var(--ash); font: 700 .78rem/1 var(--label); }
+.call button {
+  min-width: 2rem; padding: .3rem .55rem .25rem; border: 1px solid var(--seam); border-radius: 6px;
+  background: none; color: #fff; font: 700 .8rem/1.1 var(--label); cursor: pointer;
+}
+.call button:hover { border-color: var(--gold); color: var(--gold); }
+.call button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); color: #000; }
+.call button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.called.is-hit { color: var(--gold); }
+.since-called { margin-left: .4em; color: var(--ash); font-size: .85em; font-style: normal; font-weight: 700; }
+.scores-tag small { margin-left: .6em; font-size: .72rem; letter-spacing: 0; text-transform: none; opacity: .75; }
+@media (max-width: 34rem) { .scores-tag small { margin: .5em 0 0; } }
+@media (pointer: coarse) { .call button { min-height: 44px; min-width: 44px; } }

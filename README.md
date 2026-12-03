@@ -15,6 +15,7 @@ a punt game. A fan site, not affiliated with the University of Iowa.
 | `public/site.js` | What the pages do once loaded: "new since you were here", search, the clock running down to the next game. |
 | `public/hang-time.js` | Hang Time, the punt game. |
 | `merch.py`, `merch.json` | The merch page and its drawn mockups. Nothing is for sale. |
+| `public/fonts/`, `tools/get_fonts.py` | The type, served from the site: Antonio, Roboto and Roboto Condensed (Latin, woff2), all under the SIL Open Font License. `get_fonts.py` fetches them again from Google Fonts. |
 | `tools/make_images.py` | Draws the icons, the mouse pointer and the share image. Needs Pillow; only run it when the mark changes. |
 | `.github/workflows/update.yml` | Rebuilds and republishes the site on GitHub. |
 
@@ -84,13 +85,34 @@ site). TV networks are known only by the name on their logo; a new one goes in `
 
 ## Keeping it fresh
 
-The workflow asks GitHub to rebuild twice an hour. GitHub runs scheduled workflows when it has room, and
-for this repository that has meant a rebuild every few hours. Two more things to know:
+GitHub runs a schedule only when it has room, which for this repository has meant a rebuild every few
+hours. So the workflow keeps itself going: when a run finishes, a last job called the relay waits 28
+minutes and then starts the workflow again. That gives a rebuild about every half hour. The wait happens
+in a GitHub "environment" named `rebuild-timer`, and a waiting job uses no runner time.
 
-- For a dependable half hour, have an outside timer (cron-job.org, for one) call the workflow's
-  `workflow_dispatch` address every 30 minutes, with a token limited to this repository's Actions.
-- GitHub switches a schedule off after 60 days with no commits. Push something, or press "Enable
-  workflow" on the Actions page, to start it again.
+Set the wait once, by pasting this in Terminal (the `gh` tool must be signed in to GitHub):
+
+```bash
+gh api --method PUT repos/av1995-code/rollcorn/environments/rebuild-timer -F wait_timer=28
+```
+
+What the relay promises:
+
+- It never starts two chains at once: if a newer run exists (a push, the schedule, a manual start), the
+  relay stands down and leaves the chain to that run.
+- If the wait timer is missing, it stops instead of looping without a pause.
+- If two runs in a row fail, it stops; the schedule tries again later.
+- If you cancel a run, the relay does not start the next one.
+- It never turns a disabled workflow back on, and it makes no commits.
+
+GitHub switches a workflow off after 60 days with no commits to the repository, and the chain ends with
+it. To start it again, open the repository's Actions tab, choose "Update headlines" in the left list,
+and press **Enable workflow**, then **Run workflow**. Once the workflow is enabled, a push to `main` also
+starts a new chain (a push does not enable a disabled workflow).
+
+To pause the site, open Actions → Update headlines → ⋯ → **Disable workflow**; a run already waiting ends
+without starting another. Cancelling a run also ends the chain, but the schedule or a push will start a
+new one, so only Disable stays paused.
 
 If fewer than five headlines come back, or more than a third of the feeds cannot be read and there is
 no earlier list to fill in from, the build stops and the last good site stays up. A feed that could

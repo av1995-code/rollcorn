@@ -41,14 +41,21 @@
   // A visit lasts for as long as the reader keeps showing up: opening a page, scrolling, pressing a key,
   // with never more than half an hour between two of those. Everything the site has taken in since the
   // visit before this one counts as new on every page of this visit, however many pages are opened.
-  var HALF_HOUR = 18e5, touched = 0;
+  // A visit also ends two hours after it began, for a reader who looks in every twenty minutes, and a clock
+  // that has jumped back (the last activity is in the future) starts a new one.
+  var HALF_HOUR = 18e5, TWO_HOURS = 72e5, touched = 0;
   function touch() {
     var t = Date.now();
-    if (t - touched < 60000) return 0;                          // once a minute is often enough to write it down
+    if (t - touched < 60000 && touched <= t) return 0;          // once a minute is often enough to write it down
     var last = Math.max(touched, Number(get("rollcorn-visit-at")) || 0), line = Number(get("rollcorn-since")) || 0;
-    if (!last || t - last > HALF_HOUR) {                        // a new visit: what the old one saw is the line
+    var began = Number(get("rollcorn-visit-start")) || 0;
+    if (!last || t - last > HALF_HOUR || last > t || (began && t - began > TWO_HOURS)) {   // a new visit: what the old one saw is the line
       line = Number(get("rollcorn-seen-at")) || Number(get("rollcorn-last-visit")) || 0;   // "rollcorn-last-visit" is the name this used before
       put("rollcorn-since", line);
+      put("rollcorn-last-here", Math.min(last, t) || 0);        // when the reader was last on the site
+      put("rollcorn-visit-start", t);
+    } else if (!began) {
+      put("rollcorn-visit-start", t);
     }
     touched = t;
     put("rollcorn-visit-at", t);
@@ -89,6 +96,17 @@
     });
     out.by.sort(function (a, b) { return b.n - a.n; });
     return out;
+  }
+  // Iowa finals the reader has not had a look at: not yet over when they were last here (a game is taken to
+  // run three hours from its start), and already started by now. Newest first, at most three.
+  function sinceResults(games, hereMs, nowMs) {
+    var ok = function (g) {                                      // a row that is not whole is left out, never thrown on
+      return g && typeof g.at === "number" && isFinite(g.at) && Array.isArray(g.s) && g.s.length >= 2
+        && typeof g.s[0] === "number" && isFinite(g.s[0]) && typeof g.s[1] === "number" && isFinite(g.s[1])
+        && typeof g.opp === "string" && g.opp !== "" && (g.r === "W" || g.r === "L" || g.r === "T");
+    };
+    return (games || []).filter(function (g) { return ok(g) && g.at * 1000 + 108e5 > hereMs && g.at * 1000 <= nowMs; })
+      .sort(function (a, b) { return b.at - a.at; }).slice(0, 3);
   }
   function when(ms) {                                           // "2:40 PM", "yesterday at 6:12 PM", "Monday at 6:12 PM", "Nov 12"
     var d = new Date(ms), days = Math.round((midnight(new Date()) - midnight(d)) / 864e5);
@@ -163,22 +181,108 @@
     chip.addEventListener("click", function () { choose(sport); });
   });
 
+  // ---------- your call: a W or L on each game still to come
+  // Picks live in this browser only: {"<game id>": {p: "W"|"L", at: <start, ms>, r: "hit"|"miss"|"void" once graded}}.
+  // The outcome is kept in the entry, because the finals the page holds go back 14 days and the picks 30.
+  var PICKS = "rollcorn-picks", DAY = 864e5, picks = {}, saved = false;
+  var onLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  function pickNow() {                                           // ?now=<ms> moves the clock, on localhost only (for checking)
+    var n = 0;
+    if (onLocal) { try { n = Number(new URLSearchParams(location.search).get("now")); } catch (e) {} }
+    return n > 0 ? n : Date.now();
+  }
+  // Each pick against the finals: a hit, a miss, or void (a tie, or no final three days after the start). One not yet
+  // settled is left out. The run counts back from the newest call and ends at a miss; a void neither adds to it nor ends it.
+  // "No final" is only said by finals that could have held it: dataAt (ms) is when the page's finals were built, and they
+  // cover the 14 days before that. With none (Hang Time has no finals), or finals built too early or too late to know,
+  // the pick waits, ungraded and uncounted, until it is graded or dropped at 30 days.
+  function grade(list, games, nowMs, dataAt) {
+    var by = {}, won = 0, lost = 0, streak = 0, live = true, byId = {}, ids = Object.keys(list || {});
+    (games || []).forEach(function (g) { if (g) byId[String(g.id)] = g; });
+    ids.forEach(function (id) {
+      var e = list[id], g = byId[id];
+      if (e.r === "hit" || e.r === "miss" || e.r === "void") by[id] = e.r;
+      else if (g && (g.r === "W" || g.r === "L")) by[id] = g.r === e.p ? "hit" : "miss";
+      else if (g && g.r === "T") by[id] = "void";
+      else if (nowMs > e.at + 3 * DAY && dataAt && dataAt > e.at + 3 * DAY && dataAt - 14 * DAY <= e.at) by[id] = "void";
+    });
+    ids.sort(function (a, b) { return list[b].at - list[a].at; }).forEach(function (id) {
+      if (by[id] === "hit") { won++; if (live) streak++; }
+      else if (by[id] === "miss") { lost++; live = false; }
+    });
+    return { streak: streak, won: won, lost: lost, by: by };
+  }
+  function storable() { try { localStorage.setItem("rollcorn-probe", "1"); localStorage.removeItem("rollcorn-probe"); return true; } catch (e) { return false; } }
+  function savePicks() { try { localStorage.setItem(PICKS, JSON.stringify(picks)); return true; } catch (e) { return false; } }
+  var pickNote = { streak: 0, won: 0, lost: 0, by: {} };
+  if (storable()) {
+    var stored = null, clockNow = pickNow(), changed = false;
+    try { stored = JSON.parse(get(PICKS)); } catch (e) {}
+    Object.keys(stored && typeof stored === "object" ? stored : {}).forEach(function (id) {
+      var e = stored[id];
+      if (e && (e.p === "W" || e.p === "L") && typeof e.at === "number" && isFinite(e.at)) picks[id] = e;
+      else changed = true;
+    });
+    all(".score[data-pick][data-game]").forEach(function (tile) {   // a game that moved keeps its pick: the id is the same, the start is new
+      var e = picks[tile.getAttribute("data-game")], at = new Date(tile.getAttribute("data-start")).getTime();
+      if (!e || !(at > clockNow) || e.at === at) return;
+      if (e.r === "void") { delete e.r; e.at = at; changed = true; }          // postponed with no time, then given one: the pick is live again
+      else if (!e.r) { e.at = at; changed = true; }                           // a hit or a miss stands
+    });
+    Object.keys(picks).forEach(function (id) { if (picks[id].at < clockNow - 30 * DAY) { delete picks[id]; changed = true; } });
+    var live = {}, finals = {};                                   // a game still on the strip, not final, is not given up on
+    all(".score[data-game]:not(.is-final)").forEach(function (tile) { live[tile.getAttribute("data-game")] = 1; });
+    ((data && data.games) || []).forEach(function (g) { if (g) finals[String(g.id)] = 1; });
+    var ripe = {};
+    Object.keys(picks).forEach(function (id) { if (!(live[id] && !finals[id] && !picks[id].r)) ripe[id] = picks[id]; });
+    pickNote = grade(ripe, data && data.games, clockNow, data && Array.isArray(data.games) ? data.at * 1000 : 0);   // rc-data's at is in seconds
+    Object.keys(pickNote.by).forEach(function (id) { if (!picks[id].r) { picks[id].r = pickNote.by[id]; changed = true; } });
+    saved = true;
+    if (changed) savePicks();
+  }
+  function callWords(id) { return pickNote.by[id] === "hit" ? "Called it" : pickNote.by[id] === "miss" ? "Missed" : ""; }
+
   // ---------- one line for a returning reader: what has come in since they were last here
   // The count is a button wherever the page has the search box: it lists every one of them (see search).
-  var line = doc.getElementById("since"), showNew = null;
+  var line = doc.getElementById("since"), showNew = null, here = Number(get("rollcorn-last-here")) || 0;
+  // One result as a link to its sport's page: "W Iowa 67, Purdue 66  Men's basketball". "Iowa" is plain text.
+  // The mark is "W", "L" or "T" to the eye; a screen reader is told "Win", "Loss" or "Tie" instead.
+  function resultLink(g) {
+    var page = typeof g.page === "string" && /^[a-z-]+\.html$/.test(g.page) ? g.page : "";
+    var a = doc.createElement("a"), mark = doc.createElement("b"), sp = doc.createElement("span"), said = doc.createElement("span");
+    if (!page) (data.sports || []).forEach(function (s) { if (s.name === g.sport) page = s.page; });
+    if (page) a.href = page;
+    a.className = "since-res";
+    mark.className = g.r === "W" ? "res-w" : g.r === "L" ? "res-l" : "res-t"; mark.textContent = g.r;
+    mark.setAttribute("aria-hidden", "true");
+    said.className = "visually-hidden"; said.textContent = g.r === "W" ? "Win" : g.r === "L" ? "Loss" : "Tie";
+    a.appendChild(mark); a.appendChild(said);
+    a.appendChild(doc.createTextNode(" Iowa " + g.s[0] + ", " + g.opp + " " + g.s[1] + " "));
+    sp.className = "since-sport"; sp.textContent = g.sport;
+    a.appendChild(sp);
+    markResult(g, a);
+    return a;
+  }
+  // A result the reader called says so.
+  function markResult(g, a) {
+    var w = callWords(g.id), m;
+    if (!w || !picks[g.id]) return;
+    m = doc.createElement("em"); m.className = "since-called"; m.textContent = w;
+    a.appendChild(doc.createTextNode(" ")); a.appendChild(m);
+  }
   if (line && fresh) {
     var say = doc.createElement("p"), tag = doc.createElement(q ? "button" : "span");
+    var results = sinceResults(data.games, here || since, Date.now());
     say.className = "since-say";
-    if (fresh.all) {
-      tag.className = "since-tag"; tag.textContent = fresh.all + " new";
+    var tagUp = function () {
+      tag.className = "since-tag"; tag.textContent = (results.length ? count(fresh.all, "new story", "new stories") : fresh.all + " new");
       if (q) {
         tag.type = "button";
         tag.setAttribute("aria-label", "Show the " + count(fresh.all, "new headline", "new headlines"));
         tag.addEventListener("click", function () { if (showNew) showNew(tag); });
       }
-      line.appendChild(tag);
-      say.textContent = "since " + when(since);
-      line.appendChild(say);
+    };
+    var wherePut = function () {
       var where = doc.createElement("span");
       where.className = "since-where";
       fresh.by.slice(0, 5).forEach(function (sp) {
@@ -187,9 +291,27 @@
         where.appendChild(a);
       });
       line.appendChild(where);
+    };
+    if (results.length) {                                        // results first: "Since <when>:", the games, then the count
+      line.classList.add("has-results");
+      say.textContent = "Since " + when(here || since) + ":";
+      line.appendChild(say);
+      results.forEach(function (g) { line.appendChild(resultLink(g)); });
+      if (fresh.all) { tagUp(); line.appendChild(tag); wherePut(); }
+      else {
+        var caught = doc.createElement("span");
+        caught.className = "since-caught"; caught.textContent = "You are caught up.";
+        line.appendChild(caught);
+      }
+    } else if (fresh.all) {
+      tagUp();
+      line.appendChild(tag);
+      say.textContent = "since " + when(here || since);
+      line.appendChild(say);
+      wherePut();
     } else {
       line.classList.add("is-caught-up");
-      say.textContent = "You are caught up. Nothing new since " + when(since) + ".";
+      say.textContent = "You are caught up. Nothing new since " + when(here || since) + ".";
       line.appendChild(say);
     }
     line.hidden = false;
@@ -219,6 +341,10 @@
       var n = newer(data.at * 1000, d).all;
       if (!n) return;
       offered = true;
+      if (line) {                                                // "caught up" beside "9 new headlines" says two things
+        if (line.classList.contains("is-caught-up")) line.hidden = true;
+        all(".since-caught", line).forEach(function (el) { el.hidden = true; });   // the results before it stay
+      }
       var pill = doc.createElement("button");
       pill.type = "button"; pill.className = "refresh";
       pill.textContent = count(n, "new headline", "new headlines") + ". Show";
@@ -232,6 +358,7 @@
     }).catch(function () { asking = false; });
   }
   doc.addEventListener("visibilitychange", check);
+  setInterval(check, 300000);                                    // a page left open and in view is offered new headlines too
   window.addEventListener("pageshow", function (e) { if (e.persisted) check(); });
   try {                                                          // Back can bring out a copy that is hours old
     if (performance.getEntriesByType("navigation")[0].type === "back_forward") check();
@@ -255,7 +382,9 @@
     var form = q.form, index = null, fetching = false, failed = false, failedAt = 0, timer = 0;
     var panel = null, rowsEl = null, saysEl = null, nameEl = null, backEl = null;
     var only = false, opener = null;                             // only: the panel is listing what is new, not what matches a term
-    var fold = function (s) { return String(s).toLowerCase().replace(/[\u2018\u2019]/g, "'"); };   // either kind of apostrophe finds both
+    // Apostrophes go and other punctuation becomes a space, so "mens" finds "men's" and not "women's".
+    var fold = function (s) { return String(s).toLowerCase().replace(/['\u2018\u2019]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim(); };
+    if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__rc = { grade: grade, fold: fold, sinceResults: sinceResults, visitLine: function () { return since; } };
     var ask = function () {
       if (index || fetching || (failed && Date.now() - failedAt < 3000)) return;
       fetching = true; failed = false;
@@ -266,17 +395,23 @@
     var heard = doc.createElement("p");                          // what a screen reader is told; it is on the page before it has anything to say
     heard.className = "visually-hidden"; heard.setAttribute("role", "status");
     doc.body.appendChild(heard);
-    var shut = function () {                                     // leave the list of what is new
-      if (!only) return;
-      only = false; find();
-      if (opener && doc.contains(opener)) opener.focus();
+    var shut = function () {                                     // leave the list of what is new, or clear the term
+      if (only) {
+        only = false; find();
+        if (opener && doc.contains(opener)) opener.focus();
+      } else if (q.value) {
+        q.value = ""; find();
+        var top = doc.querySelector("main");                     // to the page, not the box: a phone keyboard would cover it
+        if (top) { top.setAttribute("tabindex", "-1"); top.focus({ preventScroll: true }); }
+        try { var u = new URL(location.href); if (u.searchParams.has("q")) { u.searchParams.delete("q"); history.replaceState(null, "", u.pathname + u.search + u.hash); } } catch (e) {}   // a reload must not search again
+      }
     };
     var frame = function () {
       panel = doc.createElement("section");
       panel.className = "plot search-results";
       panel.setAttribute("aria-labelledby", "h-search");
-      panel.innerHTML = '<header class="plot-head"><h2 class="sign" id="h-search"></h2><p class="plot-meta"></p>' +
-                        '<button class="search-back" type="button" hidden>Back to the page</button></header>' +
+      panel.innerHTML = '<header class="plot-head"><h2 class="sign" id="h-search" tabindex="-1"></h2><p class="plot-meta"></p>' +
+                        '<button class="search-back" type="button">Back to the page</button></header>' +
                         '<div class="plot-body"><ul class="stories cols"></ul></div>';
       var main = doc.querySelector("main");
       main.insertBefore(panel, main.firstChild);
@@ -298,7 +433,7 @@
     };
     var isNew = function (r) { return !!since && (Number(r[6]) * 1000 || new Date(r[4]).getTime()) > since; };
     var find = function () {
-      var said = q.value.trim(), words = fold(said).split(/\s+/).filter(Boolean), MOST = 60, on = !!said || only;
+      var said = q.value.trim(), words = fold(said).split(" ").filter(Boolean), MOST = said ? 60 : 400, on = !!said || only;
       if (form) form.classList.toggle("has-term", !!said);
       doc.body.classList.toggle("is-searching", on);
       if (!on) {                                                 // the page comes back as it was
@@ -308,7 +443,6 @@
       }
       if (!panel) frame();
       nameEl.textContent = said ? "Search" : "New since " + when(since);
-      backEl.hidden = !!said;
       if (!index) {
         rowsEl.textContent = "";
         saysEl.textContent = !failed ? "Looking…" : said ? "Search is not working right now." : "The list could not be loaded. Try again in a moment.";
@@ -316,8 +450,8 @@
         return;
       }
       var hits = index.filter(said ? function (r) {
-        var hay = fold(r[0] + " " + r[2] + " " + r[3]);
-        return words.every(function (w) { return hay.indexOf(w) >= 0; });
+        var hay = " " + fold(r[0] + " " + r[2] + " " + r[3]);
+        return words.every(function (w) { return hay.indexOf(" " + w) >= 0; });      // words are matched from their start
       } : function (r) { return isNew(r) && !(data && Number(r[6]) > data.at); });   // what came in after this page is the pill's to offer
       rowsEl.textContent = "";
       hits.slice(0, MOST).forEach(function (r) { rowsEl.appendChild(row(r, !!said && isNew(r))); });
@@ -338,13 +472,16 @@
       ask(); clearTimeout(timer); timer = setTimeout(find, 250);
     });
     q.addEventListener("keydown", function (e) { if (e.key === "Escape") { q.value = ""; find(); q.blur(); } });
-    if (form) form.addEventListener("submit", function (e) { e.preventDefault(); ask(); find(); });
+    if (form) form.addEventListener("submit", function (e) { e.preventDefault(); ask(); find(); if (q.value.trim() && nameEl) nameEl.focus(); });   // the results, not the box: a phone keyboard would cover them
     doc.addEventListener("keydown", function (e) {              // "/" jumps to the search box, as on most news sites
       var el = doc.activeElement, typing = el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
       if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); q.focus(); }
-      if (e.key === "Escape" && only && !typing) shut();
+      if (e.key === "Escape" && (only || q.value) && !typing) shut();
     });
-    if (q.value) { ask(); find(); }                              // a term the browser kept across a reload
+    if (!q.value) {                                              // with scripts late, Enter sent the term here as ?q=
+      try { q.value = new URLSearchParams(location.search).get("q") || ""; } catch (e) {}
+    }
+    if (q.value) { ask(); find(); }                              // a term the browser kept across a reload, or came in as ?q=
   }
 
   // ---------- game times in the reader's own time zone, and the clock running down to the next one
@@ -413,7 +550,7 @@
       all(".score", strip).forEach(function (tile) { tile.classList.toggle("is-today", tile === lit); });
       strip.classList.toggle("is-gameday", !!lit);
       var word = lit ? "Game day" : stripWord;
-      if (stripTag && stripTag.textContent !== word) stripTag.textContent = word;
+      if (stripTag && stripTag.firstChild.nodeValue !== word) stripTag.firstChild.nodeValue = word;   // the record after it stays
     }
     return soon;
   }
@@ -425,6 +562,58 @@
     setInterval(started, 30000);
   }
 
+  // ---------- your call, on the strip: W and L before the start, the pick after it, "Called it" or "Missed" when final
+  if (saved && strip) {
+    var tiles = all(".score[data-game]", strip);
+    var drawCall = function (tile) {
+      var box = tile.querySelector(".call"), id = tile.getAttribute("data-game"), e = picks[id], at = new Date(tile.getAttribute("data-start")).getTime();
+      var say = doc.createElement("span");
+      if (!box) return;
+      box.textContent = "";
+      box.removeAttribute("role"); box.removeAttribute("aria-label");
+      if (tile.classList.contains("is-final")) {
+        if (!callWords(id) || !e) return;
+        say.className = "called is-" + pickNote.by[id]; say.textContent = callWords(id);
+        box.appendChild(say);
+      } else if (tile.hasAttribute("data-pick") && !isNaN(at)) {
+        if (pickNow() >= at) {                                    // started: the pick stays, no new one
+          if (!e) return;
+          say.textContent = "Your call: " + e.p; box.appendChild(say);
+          return;
+        }
+        say.textContent = "Your call"; box.appendChild(say);
+        box.setAttribute("role", "group"); box.setAttribute("aria-label", "Your call");
+        var them = tile.querySelector(".score-teams span:not(.is-iowa)"), vs = them && them.textContent.trim() ? " against " + them.textContent.trim() : "";
+        ["W", "L"].forEach(function (side) {
+          var b = doc.createElement("button");
+          b.type = "button"; b.textContent = side;
+          b.setAttribute("aria-label", (side === "W" ? "Call an Iowa win" : "Call an Iowa loss") + vs);
+          b.setAttribute("aria-pressed", e && e.p === side ? "true" : "false");
+          b.addEventListener("click", function () {
+            if (pickNow() >= at) { drawCall(tile); return; }      // it started while the page was open
+            var before = picks[id];
+            picks[id] = { p: side, at: at };
+            if (!savePicks()) { if (before) picks[id] = before; else delete picks[id]; box.textContent = ""; return; }
+            [].slice.call(box.querySelectorAll("button")).forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+          });
+          box.appendChild(b);
+        });
+      }
+    };
+    tiles.forEach(drawCall);
+    var lock = function () {                                      // a tile whose game has started stops taking calls
+      tiles.forEach(function (tile) {
+        if (tile.querySelector(".call button") && pickNow() >= new Date(tile.getAttribute("data-start")).getTime()) drawCall(tile);
+      });
+    };
+    if (all(".call button", strip).length) setInterval(lock, 15000);
+    if (stripTag && (pickNote.streak >= 2 || pickNote.won + pickNote.lost)) {
+      var tally = doc.createElement("small");
+      tally.textContent = pickNote.streak >= 2 ? pickNote.streak + " straight" : "Calls " + pickNote.won + "-" + pickNote.lost;
+      stripTag.appendChild(tally);
+    }
+  }
+
   // ---------- the Hang Time band says where this reader's own game stands
   // The numbers are read from what the game saved in this browser. The daily spins follow the game's own
   // rule (hang-time.js, "daily spins"): three, and one more for each day in a row, up to seven.
@@ -432,7 +621,7 @@
   if (band) {
     var num = function (key) { return Math.max(0, Math.floor(Number(get(key)) || 0)); };
     var dayKey = function (back) {
-      var d = new Date(Date.now() - back * 864e5);
+      var d = new Date(); d.setDate(d.getDate() - back);      // calendar days: a day is not always 24 hours (daylight saving)
       return "rollcorn-hang-day-" + d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
     };
     var best = num("rollcorn-hang-bestscore"), spins = num("rollcorn-hang-spins"), pot = num("rollcorn-hang-pot");
@@ -451,15 +640,15 @@
   }
 
   // ---------- on a narrow screen the bar is scrolled so the page being read can be seen in it
-  var bar = doc.querySelector(".jump-sports"), here = bar && bar.querySelector("a[aria-current]");
+  var bar = doc.querySelector(".jump-sports"), curLink = bar && bar.querySelector("a[aria-current]");
   if (bar) {
     var edges = function () {                                    // the bar fades at whichever end has more to show
       bar.classList.toggle("more-left", bar.scrollLeft > 4);
       bar.classList.toggle("more-right", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4);
     };
-    if (here) {
-      var left = here.offsetLeft - bar.offsetLeft, room = bar.clientWidth - 40;
-      if (left + here.offsetWidth > bar.scrollLeft + room) bar.scrollLeft = left + here.offsetWidth - room;
+    if (curLink) {
+      var left = curLink.offsetLeft - bar.offsetLeft, room = bar.clientWidth - 40;
+      if (left + curLink.offsetWidth > bar.scrollLeft + room) bar.scrollLeft = left + curLink.offsetWidth - room;
     }
     bar.addEventListener("scroll", edges, { passive: true });
     window.addEventListener("resize", edges);

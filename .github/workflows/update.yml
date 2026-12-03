@@ -1,8 +1,9 @@
 name: Update headlines
 
 # GitHub runs scheduled workflows when it has room, not on the minute: for this site that has meant a
-# rebuild every few hours, not every half hour. For a dependable half hour, have an outside timer call
-# this workflow's "workflow_dispatch" (see README.md, "Keeping it fresh"). The schedule stays as a fallback.
+# rebuild every few hours, not every half hour. So the last job of each run, "relay", waits 28 minutes
+# in the "rebuild-timer" environment and then starts this workflow again (see README.md, "Keeping it
+# fresh"). The schedule and a push stay as ways to start a chain, or to restart one that has stopped.
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -15,33 +16,71 @@ permissions:
   pages: write
   id-token: write
 
-# One run at a time. A newer run waits for the one in progress instead of cancelling it: a deployment
-# cut off half way helps nobody, and a cancelled build may already have paid for fresh lines.
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
-  build:
+  pages:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - name: Pull headlines and build the site      # standard library only, so the runner's own python3 does
-        run: python3 build.py
-        env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}   # for The Lines; without it the board is simply empty
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: public
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # One run at a time. A newer run waits for the one in progress instead of cancelling it: a deployment
+    # cut off half way helps nobody, and a cancelled build may already have paid for fresh lines.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+      # What the build keeps between runs: the bought betting lines and the time Google News was last asked.
+      # A new key each run, with the newest older copy as the fallback. The cache service having a bad moment
+      # must not stop the build (or, on saving, the deploy): the build reads the live site's copies as well.
+      - uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: |
+            public/odds.json
+            public/state.json
+          key: odds-${{ github.run_id }}
+          restore-keys: odds-
+      - name: Pull headlines and build the site      # standard library only, so the runner's own python3 does
+        run: python3 build.py
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}   # for The Lines; without it the board is simply empty
+      # Saved even if a later step fails, so a run that bought lines but could not deploy does not make
+      # the next run buy them again.
+      - uses: actions/cache/save@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: |
+            public/odds.json
+            public/state.json
+          key: odds-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Starts the next run. The "rebuild-timer" environment holds this job for 28 minutes (a waiting job uses
+  # no runner). It runs even when the build failed, so one bad run does not end the chain; the guards in
+  # relay.sh stop it when it should stop. It does not run when the run was cancelled: cancelling a run (or
+  # disabling the workflow) is how to stop the chain. It never enables a disabled workflow.
+  relay:
+    needs: pages
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5            # the wait does not count toward this
+    environment: rebuild-timer
+    permissions:
+      actions: write     # to start the next run
+      contents: read     # for the checkout of relay.sh; a job's own permissions replace the top-level ones
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
+      - name: Start the next run
+        run: bash .github/relay.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PAGES_RESULT: ${{ needs.pages.result }}

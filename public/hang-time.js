@@ -65,6 +65,7 @@
   function loadText(key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } }
   function save(key, v) { try { localStorage.setItem(key, String(v)); } catch (e) {} }
   var best = load("rollcorn-hang-best");               // longest hang time, in seconds
+  var bestDist = load("rollcorn-hang-bestdist") || distAt(best);   // how far down the field it came down (a save from before this was kept: as at normal speed)
   var bestPts = load("rollcorn-hang-bestscore");       // best score, in points
   var bank = load("rollcorn-hang-kernels");            // kernels picked up so far
   var earned = load("rollcorn-hang-earned") || bank;   // the count that unlocks balls
@@ -72,7 +73,7 @@
   var ballId = loadText("rollcorn-hang-ball") || "football";
   var muted = load("rollcorn-coffin-muted") === 1;
   var COB = 40;                                        // kernels it takes to fill the ear in the corner
-  var cob = load("rollcorn-hang-cob") % COB;
+  var cob = load("rollcorn-hang-cob");                 // over COB only in a save from before every full ear was paid: the block below pays them
   // A win left waiting when the page was put out of sight is noted under the page's own name, in case
   // the browser drops the page before the player is back: then the next page to load pays it, as Keep
   // would. Each page writes and clears only its own entry, so two tabs never erase each other's win.
@@ -92,15 +93,15 @@
   (function () {                                       // the wins of pages the browser dropped: paid as Keep pays them
     var n = notes(), owed = 0;
     for (var k in n) { var v = Number(n[k]); if (isFinite(v) && v > 0) owed += Math.floor(v); }
-    if (!owed) return;
+    if (!owed && cob < COB) return;
     bank += owed; earned += owed; cob += owed;
     while (cob >= COB) { cob -= COB; bank += 50; earned += 50; }      // the ear fills as it would have
-    save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned); save("rollcorn-hang-cob", cob); save("rollcorn-hang-owed", "{}");
+    save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned); save("rollcorn-hang-cob", cob); if (owed) save("rollcorn-hang-owed", "{}");
   })();
   var BEAT = 0.3185;                                   // half the time between taps when the ball is held level
   var NOTES = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];   // a scale to climb, one kernel at a time
-  function dayKey(back) {
-    var d = new Date(Date.now() - (back || 0) * 864e5);
+  function dayKey(back) {                              // `back` calendar days ago: a day is not always 24 hours (daylight saving)
+    var d = new Date(); d.setDate(d.getDate() - (back || 0));
     return "rollcorn-hang-day-" + d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
   }
   (function () {                                       // keys with a date in their name: two months are kept, older ones swept out
@@ -140,6 +141,7 @@
   };
   if (nem && !{ C: 1, R: 1, W: 1, K: 1, M: 1, H: 1, P: 1, G: 1 }[nem]) { nem = ""; nemFree = 0; }   // an obstacle that no longer exists
   function causeOf(code) { for (var k in CAUSES) if (CAUSES[k].code === code) return CAUSES[k]; return null; }
+  hist.forEach(function (h) { if (h.c !== "-" && !causeOf(h.c)) h.c = "-"; });   // a cause that no longer exists (the old storm, "S") can never be the nemesis
   var TYPES = {
     gambler: ["The Gambler", "You go for the big ears."],
     steady: ["The Steady Hand", "Your taps keep an even beat."],
@@ -228,14 +230,18 @@
     o.connect(g); g.connect(ac.destination);
     o.start(t); o.stop(t + dur + 0.02);
   }
+  var thudBuf = null;                                  // the burst of noise every thud plays, made once
   function thud(vol) {
     var ac = audio(); if (!ready(ac)) return;
-    var len = Math.floor(ac.sampleRate * 0.18), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    if (!thudBuf) {
+      var len = Math.floor(ac.sampleRate * 0.18), d;
+      thudBuf = ac.createBuffer(1, len, ac.sampleRate); d = thudBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
     var src = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
     f.type = "lowpass"; f.frequency.value = 500;
     g.gain.value = vol || 0.4;
-    src.buffer = buf; src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
+    src.buffer = thudBuf; src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
   }
   function buzz(ms) {
     // the browser only allows a buzz once the player has really touched the page
@@ -406,7 +412,7 @@
   }
   var blockNext = false;                               // won on the slots: three blockers run with the next punt
   function start() {
-    slotWrapUp(); flights.length = 0;
+    slotWrapUp(); pourDone(); flights.length = 0;          // a jackpot still pouring is finished: its corn is in the pile, and the chip goes on counting
     reset();
     if (savedLife) { savedLife = 0; save("rollcorn-hang-extra", 0); }
     if (lives <= 0 && extraLives > 0 && carry > 0) {       // a life won on the machine: the same game goes on
@@ -475,7 +481,10 @@
     if (paused) { resume(); return; }
     lastInput = now;
     if (S.phase === "intro" || (S.phase === "over" && S.wait > 0.25)) {
-      if (slotVisible()) { putAway(); return; }            // first the machine steps aside, then the punter gets the tap
+      if (slotVisible()) {                                 // first the machine steps aside, then the punter gets the tap
+        if (S.phase === "over" && S.wait < 0.8) return;    // but not to a tap left over from the punt: the machine has only just come up
+        putAway(); return;
+      }
       if (now - awayAt < 0.35) return;
       if (S.phase === "over" && S.rw < 1) return;          // the ball is still on its way back, and the gauge is not showing yet
       start(); return;
@@ -547,7 +556,7 @@
   // every kernel goes into the ear in the corner; a full ear pops and pays, then starts again
   function fillCob(n) {
     cob += n;
-    if (cob >= COB) {
+    while (cob >= COB) {                                   // a big keep can fill it more than once: every full ear pays
       cob -= COB;
       if (S.phase === "play") {                            // mid-punt it counts with the punt
         S.got += 50; sfx.gate(); burst(VW / 2, 120, 40);
@@ -601,7 +610,7 @@
     S.cause = cause;
     S.wait = 0;
     S.freeze = 0.13;
-    S.diedAt = now;
+    S.diedAt = now; S.downDist = S.dist;
     if (cause === "Downed") { thud(0.3); dust(BX, FEET, 10); divot(BX, FEET, 14); }     // it comes down on the grass
     else { S.bamAt = now; S.bamY = S.y; }
     if (S.vy < 0) S.vy = 0;
@@ -620,14 +629,17 @@
   // Three things tie the machine to the field, and all three sit outside those sums, as extras the player
   // earns by playing: a golden spin (a spin that cannot miss) for a golden ear, halftime, the final whistle
   // or a new best; every ear caught on the field added to the jackpot as well as to the player's pile; and
-  // power-ups won here carried onto the field, three at most, one in the hand at a time.
+  // power-ups won here carried onto the field, three at most, one in the hand at a time. The full ear in the
+  // corner, which corn kept from the machine fills, and the harvest row are announced bonuses on top as well.
   //
   // Where the return comes from:
   //   1. the jackpot: its seed, times the chance of hitting it, plus the share of every spin's
   //      stake that is fed into the pot (all of which is paid out eventually)
-  //   2. the ordinary wins in WINS, in the proportions given by their weights
+  //   2. the ordinary wins in WINS, in the proportions given by their weights, each at its worth (winWorth)
+  //   3. what comes with them: a spin back for three wins in a row, and help after a dry run (slotMath)
   // The paytable and the jackpot numbers are fixed. The one thing solved for is `hit`, the chance
   // that a spin which is not the jackpot lands an ordinary win. slotMath() works that out from RTP.
+  // A hot machine's extra is lent and paid back (careMath), so it is inside the 95% too.
   var SLOTS = {
     stake: 15,             // what one spin is counted as being worth, in kernels
     rtp: 0.95,             // the target: 95 kernels back for every 100 kernels of spins, over the long run
@@ -637,7 +649,8 @@
     helmetValue: 20,       // what a free helmet is counted as being worth
     superValue: 40,        // what a super punt is counted as being worth
     blockValue: 35,        // blockers for the next punt
-    lifeValue: 35          // an extra life
+    lifeValue: 35,         // an extra life
+    doubleValue: 25        // 2X points won while 2X is already waiting for the next punt: paid in corn instead
   };
   var REEL = "KFPHCSBLUTG";   // kernel, football, popcorn, helmet, the Roll Corn mark (jackpot), super punt
   var WINS = [
@@ -653,12 +666,22 @@
     { syms: "GGG", pay: 0, bonus: true, weight: 9, text: "BONUS KICK" },
     { pair: true, pay: 5, weight: 30, text: "PAIR  +5 CORN" }
   ];
+  // The bonus kick pays by its gauge (kickGauge, kickNow): within `band` of `sweet` a perfect kick, from half way a good
+  // one, short below that. The gauge is 0.5 - 0.5 cos(rate t), which spends acos(1 - 2g) / pi of its swing below g, so a
+  // tap at a random moment is perfect about 13 times in 100, good 37 and short 50, about 12 corn (KICK.mean). That
+  // average tapper is what the return sums count; a player who times it does better, as a game of skill should.
+  var KICK = { perfect: 30, good: 15, short: 5, sweet: 0.8, band: 0.08, rate: 4.6 };
+  function gaugeBelow(g) { return Math.acos(clamp(1 - 2 * g, -1, 1)) / Math.PI; }     // the share of the gauge's swing spent below g
+  KICK.mean = (function (top, low) { return KICK.perfect * top + KICK.good * (1 - top - low) + KICK.short * low; })(
+    gaugeBelow(KICK.sweet + KICK.band) - gaugeBelow(KICK.sweet - KICK.band), gaugeBelow(0.5));
   // what a prize that is not kernels is counted as being worth, for the return sums
-  var BOOSTS = { helmet: SLOTS.helmetValue, superPunt: SLOTS.superValue, blockers: SLOTS.blockValue, life: SLOTS.lifeValue, magnet: 30, wide: 25, wind: 25, bonus: 15 };
-  var KICK = { perfect: 30, good: 15, short: 5 };       // what the bonus kick pays; a fair kicker averages about fifteen
+  var BOOSTS = { helmet: SLOTS.helmetValue, superPunt: SLOTS.superValue, blockers: SLOTS.blockValue, life: SLOTS.lifeValue, magnet: 30, wide: 25, wind: 25, bonus: KICK.mean };
   function boostValue(o) { for (var k in BOOSTS) if (o[k]) return BOOSTS[k]; return 0; }
+  // What a win is worth in the return sums: its corn, a power-up's or a life's worth, and the 2X points three footballs
+  // bring, worth SLOTS.doubleValue (paid as that much corn when 2X is already waiting for the next punt).
+  function winWorth(w) { return w.pay + boostValue(w) + (w.syms === "FFF" ? SLOTS.doubleValue : 0); }
   function takeWin(sp, win) { sp.pay = win.pay; sp.text = win.text; for (var k in BOOSTS) sp[k] = !!win[k]; }
-  var RESPIN = 0.18;      // the chance a respun reel completes the three: worth about 4.8 corn against the pair's 5
+  var RESPIN = 0.17;      // the chance a respun reel completes the three: worth about 4.9 corn against the pair's 5
   var forced = "";        // testing only
   // Symbols that pay nothing are only there for show, so they are picked to show nothing more. As each reel
   // lands (left to right) it must not carry across the payline, in its last few rows, a symbol already on an
@@ -676,24 +699,48 @@
     do { s = [0, 1, 2].map(function () { return Math.floor(Math.random() * REEL.length); }); } while (s[0] === s[1] || s[0] === s[2] || s[1] === s[2] || flashes(s, false));
     return REEL.charAt(s[0]) + REEL.charAt(s[1]) + REEL.charAt(s[2]);
   }
+  // Help after a dry run (careMath): from the fourth miss in a row each miss adds `step` to the chance of a win, and
+  // the seventh in a row cannot miss.
+  var HELP = { from: 4, sure: 7, step: 0.15 };
+  function dryHit(h, d) { return d >= HELP.sure ? 1 : d >= HELP.from ? Math.min(1, h + HELP.step * (d - HELP.from + 1)) : h; }
+  // More comes back on a pull than the reels show: three wins in a row give a spin back for every spin staked (settle),
+  // each worth what a spin returns, rtp x stake, and after a dry run the odds go up (HELP). Both are inside the target,
+  // not on top of it. Both follow from the pulls before, so the sums follow that history: a pull comes after 0, 1 or 2
+  // wins in a row, or after 1 to 7 misses in a row, and in the long run each has a share of the pulls that the odds
+  // fix. slotMath finds the `hit` whose long-run return, all of it counted, is rtp. Every part of a pull is in
+  // proportion to the stake, so the return is the same at one, two or three spins a pull.
+  var mathMemo = {};
   function slotMath(rtp) {
-    var weights = 0, value = 0;
-    WINS.forEach(function (w) { weights += w.weight; value += w.weight * (boostValue(w) || w.pay); });
+    if (mathMemo[rtp]) return mathMemo[rtp];
+    var weights = 0, value = 0, jc = SLOTS.jackpotChance;
+    WINS.forEach(function (w) { weights += w.weight; value += w.weight * winWorth(w); });
     var avgWin = value / weights;                                               // what an ordinary win is worth on average
-    var fromJackpot = SLOTS.jackpotSeed * SLOTS.jackpotChance + SLOTS.stake * SLOTS.jackpotFeed;
-    var need = rtp * SLOTS.stake - fromJackpot;                           // what ordinary wins have to return per spin
-    var hit = clamp(need / avgWin / (1 - SLOTS.jackpotChance), 0, 1);           // chance of a win on a spin that is not the jackpot
-    var back = fromJackpot + (1 - SLOTS.jackpotChance) * hit * avgWin;
-    return { hit: hit, weights: weights, rtp: back / SLOTS.stake, hitRate: SLOTS.jackpotChance + (1 - SLOTS.jackpotChance) * hit };
+    var fromJackpot = SLOTS.jackpotSeed * jc + SLOTS.stake * SLOTS.jackpotFeed;
+    function back(h) {                                                          // corn back per spin in the long run, at chance h
+      var p = jc + (1 - jc) * h, reach = 1, misses = 0, helped = 0;
+      for (var d = 1; d <= HELP.sure; d++) {                                    // d misses in a row: how often, against one
+        misses += reach; helped += reach * dryHit(h, d);
+        reach *= (1 - jc) * (1 - dryHit(h, d));
+      }
+      var after = 1 / (1 + (1 - p) * misses);                                   // the share of pulls that come after a win
+      var hits = after * h + after * (1 - p) * helped;                          // the chance of an ordinary win, on average
+      var streaks = after * p * p / (1 + p + p * p);                            // the share of pulls that make three in a row
+      return fromJackpot + (1 - jc) * hits * avgWin + streaks * SLOTS.rtp * SLOTS.stake;
+    }
+    var lo = 0, hi = 1;
+    for (var i = 0; i < 50; i++) { var mid = (lo + hi) / 2; if (back(mid) < rtp * SLOTS.stake) lo = mid; else hi = mid; }
+    var hit = (lo + hi) / 2;                                                    // chance of a win on a spin that is not the jackpot
+    return (mathMemo[rtp] = { hit: hit, weights: weights, rtp: back(hit) / SLOTS.stake, hitRate: jc + (1 - jc) * hit, avgWin: avgWin });
   }
   var MATH = slotMath(SLOTS.rtp);
 
   // A lucky start, in three parts, so a new player wins early and is never dropped off a cliff:
   //   spins 1 to 3   are set: three footballs (25 corn), three corn (15), then a corn magnet.
-  //                  That is 40 corn, enough to unlock the first new ball on the spot.
-  //   spins 4 to 10  run at a 130% return, which pays about 79 times in 100 (measureStart).
+  //                  That is 40 corn, enough to unlock the first new ball on the spot. They go one spin at a time.
+  //   spins 4 to 10  run at a 130% return, which pays about 63 times in 100 (measureStart).
   //   spins 11 to 25 ease down, a little each spin, from 130% to the normal rate.
-  // Nothing on the page mentions this, and nothing on the page states a return rate either.
+  // Nothing on the page mentions this, and nothing on the page states a return rate either. It comes once, it is the
+  // same corn at any stake (boosted), and it is the one return over the 95% that is not paid back.
   var WELCOME = { script: ["FFF", "KKK", "PPP"], hot: 10, rtp: 1.3, until: 25 };
   var spun = load("rollcorn-hang-spun");               // spins this player has ever pulled
   function rtpAt(n) {                                  // the return the machine is set to on a player's nth spin (counting from 0)
@@ -701,9 +748,12 @@
     if (n >= WELCOME.until) return SLOTS.rtp;
     return WELCOME.rtp - (WELCOME.rtp - SLOTS.rtp) * (n - WELCOME.hot) / (WELCOME.until - WELCOME.hot);
   }
+  // The welcome is a return over the normal rate, and it is that much corn over it on a pull of two or three spins as
+  // on a pull of one: staking more does not multiply it. (A hot pull's corn is not multiplied either: careMath.)
+  function boosted(rtp) { return slotMath(SLOTS.rtp + (rtp - SLOTS.rtp) / (ui.betNow || 1)); }
   function spinOnce(m, nth) {
     nth = nth === undefined ? spun : nth;
-    m = m || (nth < WELCOME.until ? slotMath(rtpAt(nth)) : MATH);
+    m = m || (nth < WELCOME.until ? boosted(rtpAt(nth)) : MATH);
     var all = REEL, sp = { pay: 0 };
     pot += SLOTS.stake * SLOTS.jackpotFeed;
     if (forced) {                                                               // testing only: set through the hook at the foot of the file
@@ -735,7 +785,7 @@
         var oi = Math.floor(Math.random() * 3);
         if (all.charAt(a) === "C" && oi === 0) oi = 1 + Math.floor(Math.random() * 2);
         order = [[a, a, b], [a, b, a], [b, a, a]][oi];
-        while (flashes(order, oi === 0)) { b = (a + 1 + Math.floor(Math.random() * (REEL.length - 1))) % REEL.length; order = [[a, a, b], [a, b, a], [b, a, a]][oi]; }
+        while (flashes(order, false)) { b = (a + 1 + Math.floor(Math.random() * (REEL.length - 1))) % REEL.length; order = [[a, a, b], [a, b, a], [b, a, a]][oi]; }
         sp.pair = true; sp.pairSym = all.charAt(a); sp.odd = 2 - oi;
         sp.syms = all.charAt(order[0]) + all.charAt(order[1]) + all.charAt(order[2]);
       } else sp.syms = win.syms;
@@ -747,17 +797,18 @@
   }
   // for checking the maths: spin n times with a pot of its own and report what actually came back
   function tripleValue(sym) {
-    for (var i = 0; i < WINS.length; i++) if (WINS[i].syms === sym + sym + sym) return boostValue(WINS[i]) || WINS[i].pay;
+    for (var i = 0; i < WINS.length; i++) if (WINS[i].syms === sym + sym + sym) return winWorth(WINS[i]);
     return 0;
   }
   function measureRtp(n, rtp, respin) {
     var m = rtp ? slotMath(rtp) : MATH;
-    var keep = pot, paid = 0, wins = 0;
+    var keep = pot, paid = 0, wins = 0, d = 0, run = 0;
     pot = SLOTS.jackpotSeed;
     for (var i = 0; i < n; i++) {
-      var sp = spinOnce(m, 9999);
-      paid += sp.pay + boostValue(sp);
-      if (sp.pay || boostValue(sp)) wins++;
+      var sp = spinOnce(d >= HELP.from ? { hit: dryHit(m.hit, d), weights: m.weights } : m, 9999), got = winWorth(sp);
+      paid += got;
+      if (got) { wins++; d = 0; if (++run === 3) { run = 0; paid += SLOTS.rtp * SLOTS.stake; } }      // three in a row: a spin back
+      else { d++; run = 0; }
       if (respin && sp.pair && sp.pairSym !== "C") {                            // give up the pair, take the RESPIN shot
         paid -= sp.pay;
         if (Math.random() < RESPIN) paid += tripleValue(sp.pairSym);
@@ -774,7 +825,7 @@
     for (i = 0; i < players; i++) {
       pot = SLOTS.jackpotSeed;
       for (n = 0; n < count; n++) {
-        var sp = spinOnce(null, n), got = sp.pay + boostValue(sp);
+        var sp = spinOnce(null, n), got = winWorth(sp);
         perSpin[n] += got; if (got) wins[n]++;
       }
     }
@@ -800,13 +851,16 @@
   var ui = { state: "idle", sp: null, t: 0, stopAt: [0, 0, 0], stopped: 3, pend: 0, doubles: 0, msg: "" };
   var PANEL = { w: 280, h: 206, y: 270 };
   // The stake: one, two or three spins on a pull. Corn prizes are multiplied to match and pull() feeds the pot for every
-  // spin staked, so the return by the sums stays 95%. A power-up cannot be multiplied, so the rest of its worth comes as corn.
+  // spin staked, so the return by the sums stays 95%. A power-up cannot be multiplied, so the rest of its worth comes as corn;
+  // so does the rest of 2X points. Three in a row gives a spin back for each spin staked. A boost is not multiplied (boosted),
+  // and golden spins and the three set spins a new player starts with go one at a time (stakeNow).
   ui.bet = 1;
+  function stakeNow() { return golds > 0 || spun < WELCOME.script.length ? 1 : Math.max(1, Math.min(ui.bet, spins)); }
   function betScale(sp) {
     var b = ui.betNow || 1;
     if (b <= 1) return;
     if (sp.big) sp.pay += (b - 1) * SLOTS.jackpotSeed;
-    else if (sp.pay > 0) sp.pay *= b;
+    else if (sp.pay > 0) sp.pay = sp.pay * b + (sp.syms === "FFF" ? SLOTS.doubleValue * (b - 1) : 0);
     else if (boostValue(sp) && !sp.bonus) sp.pay = boostValue(sp) * (b - 1);      // a power-up cannot be doubled, so the rest comes as corn
     if (sp.pay > 0 && sp.text) sp.text = /\+[\d,]+/.test(sp.text) ? sp.text.replace(/\+[\d,]+/, "+" + sp.pay.toLocaleString("en-US")) : sp.text + "  +" + sp.pay + " CORN";
   }
@@ -814,19 +868,19 @@
   // kick), 2 one spin's worth or more, 3 two or more, 4 the jackpot. The show is sized to match, and nothing else.
   var SHOWN = { lights: [0, 0, 1.5, 3, 5], popcorn: [0, 0, 8, 24, 80], popSecs: [0, 0, 0.6, 1.0, 2.4], coins: [0, 3, 9, 18, 0],
                 buzz: [[], [20], [30, 40, 30], [40, 40, 60], [60, 40, 60, 40, 90]] };
-  var BEAT = 0.12, COIN = 0.065;                         // the pause after the last stop; one coin of a count
+  var SLOT_BEAT = 0.12, COIN = 0.065;                    // the pause after the last stop; one coin of a count (the field's BEAT is its own)
   function sizeOf(v) { return v === Infinity ? 4 : v >= 2 * SLOTS.stake ? 3 : v >= SLOTS.stake ? 2 : v > 0 ? 1 : 0; }
-  function worth(sp) { return sp.big ? Infinity : sp.bonus ? BOOSTS.bonus : (sp.pay + boostValue(sp)) / (ui.betNow || 1); }
-  function countIn(from, to, size) { ui.count = { from: from, to: to, n: SHOWN.coins[size], t0: now + BEAT, k: 0, step: COIN }; }
+  function worth(sp) { return sp.big ? Infinity : sp.bonus ? KICK.good : (sp.pay + boostValue(sp)) / (ui.betNow || 1); }   // three tees show as a good kick
+  function countIn(from, to, size) { ui.count = { from: from, to: to, n: SHOWN.coins[size], t0: now + SLOT_BEAT, k: 0, step: COIN }; }
   function counting() { return !!ui.count && ui.count.k < ui.count.n; }
   function countEnd() { return ui.count ? ui.count.t0 + ui.count.n * ui.count.step : -9; }
   function countShown() { var c = ui.count; return c ? Math.round(c.from + (c.to - c.from) * (c.n ? c.k / c.n : 1)) : 0; }
   function countDone() { var c = ui.count; if (c && c.k < c.n) { c.k = c.n; c.t0 = now - c.n * c.step; } }
   function pourJackpot(pay) {                            // the lights pour into the corn pile, one piece at a time
     var dur = clamp(1.6 + pay / 1000, 2.0, 3.2), at = spot("pot");
-    ui.pour = { t0: now + BEAT, dur: dur, pot0: shownPot < 0 ? pot + pay : shownPot, bank0: bank - pay, pay: pay };
-    for (var i = 0; i < 24; i++) flights.push({ sym: "K", x0: at.x + (Math.random() - 0.5) * 30, y0: at.y, to: "corn", t: -(BEAT + i * dur / 24), pour: i });
-    ui.count = { from: 0, to: pay, n: 24, t0: now + BEAT, k: 0, step: dur / 24, silent: true };
+    ui.pour = { t0: now + SLOT_BEAT, dur: dur, pot0: shownPot < 0 ? pot + pay : shownPot, bank0: bank - pay, pay: pay };
+    for (var i = 0; i < 24; i++) flights.push({ sym: "K", x0: at.x + (Math.random() - 0.5) * 30, y0: at.y, to: "corn", t: -(SLOT_BEAT + i * dur / 24), pour: i });
+    ui.count = { from: 0, to: pay, n: 24, t0: now + SLOT_BEAT, k: 0, step: dur / 24, silent: true };
   }
   function pourDone() {
     if (!ui.pour) return;
@@ -890,13 +944,37 @@
   // Keeping a player who is drifting. The game cannot read minds; it can see five things, and it leans their way on each:
   //   a dry run on the machine, a run of short punts, games getting worse through a session, a long pause at
   //   game over, and coming back after days away. None of it is announced.
-  var CARE = { dryFrom: 4, drySure: 7, hotRtp: 1.3, shortSecs: 6, idleSecs: 20, awayDays: 3 };
+  var CARE = { hotRtp: 1.3, payBack: 0.05, lendMax: 60, shortSecs: 6, idleSecs: 20, awayDays: 3 };
   var dry = 0, hotLeft = 0, mercyNext = false, idleGift = false, lastInput = 0, games = [];
+  // A hot pull carries (hotRtp - rtp) x stake corn more than the pull would (5.25, the same at any stake). That corn is
+  // lent, not given: it is kept in `lent`, and once the welcome is over, later pulls carry up to payBack x stake a spin
+  // less until it is back. With lendMax already out, none is hot. The corn is counted with what a win leads to (GAIN),
+  // so what is lent is what the player is given, and hot pulls come out of the 95% however often play brings them on.
+  var lent = load("rollcorn-hang-lent");
+  // What a win is worth on a pull, by where the pull comes: after 0, 1 or 2 wins in a row (0 to 2), or after 1 to 7
+  // misses in a row (3 to 9). Its corn (avgWin), a spin back if it makes three in a row, and how much better the pulls
+  // after a win go than those after a miss (nearer three in a row, against more help), at the normal rate, worked out
+  // by sweeping the same history the sums follow (slotMath) until it settles.
+  var GAIN = (function () {
+    var jc = SLOTS.jackpotChance, spin = SLOTS.rtp * SLOTS.stake, n = 3 + HELP.sure, v = [], k;
+    function hitAt(x) { return dryHit(MATH.hit, x < 3 ? 0 : x - 2); }
+    function onWin(x) { return x === 2 ? 0 : x < 2 ? x + 1 : 1; }                  // one more in a row (three: back to none)
+    function onMiss(x) { return x < 3 ? 3 : Math.min(n - 1, x + 1); }               // one more miss in a row
+    for (k = 0; k < n; k++) v.push(0);
+    for (k = 0; k < 400; k++) {
+      var next = v.map(function (_, x) { var h = hitAt(x), q = jc + (1 - jc) * h; return (1 - jc) * h * MATH.avgWin + (x === 2 ? q * spin : 0) + q * v[onWin(x)] + (1 - q) * v[onMiss(x)]; });
+      v = next.map(function (y) { return y - next[0]; });
+    }
+    return v.map(function (_, x) { return MATH.avgWin + (x === 2 ? spin : 0) + v[onWin(x)] - v[onMiss(x)]; });
+  })();
+  function normalMath() { return spun < WELCOME.until ? boosted(rtpAt(spun)) : MATH; }   // what the next pull runs at with no help: the welcome, then the normal rate
   function careMath() {                                    // the odds for the next pull, or nothing if no help is due
-    if (dry >= CARE.drySure) return { hit: 1, weights: MATH.weights };
-    if (dry >= CARE.dryFrom) return { hit: Math.min(1, MATH.hit + 0.15 * (dry - CARE.dryFrom + 1)), weights: MATH.weights };
-    if (hotLeft > 0) return slotMath(CARE.hotRtp);
-    return null;
+    var normal = normalMath(), b = ui.betNow || 1, h = dryHit(normal.hit, dry);       // with any help after a dry run
+    var want = hotLeft > 0 && lent < CARE.lendMax && spun >= WELCOME.script.length ? (CARE.hotRtp - SLOTS.rtp) * SLOTS.stake :   // corn to lend (a set spin is set)
+               lent > 0 && spun >= WELCOME.until ? -Math.min(CARE.payBack * SLOTS.stake * b, lent) : 0;    // or to pay back
+    if (!want || dry >= HELP.sure) return dry >= HELP.from ? { hit: h, weights: normal.weights, lend: 0 } : null;   // the seventh miss stays a sure win
+    var per = (1 - SLOTS.jackpotChance) * GAIN[dry ? 2 + dry : ui.streak || 0] * b, hit = clamp(h + want / per, 0, 1);   // per: corn for all of a win's chance
+    return { hit: hit, weights: normal.weights, lend: (hit - h) * per };
   }
   function shortRun() {                                    // the last three punts all came down early
     var last = hist.slice(-3);
@@ -947,15 +1025,18 @@
   }
   function slotTime() { return S.phase === "intro" || (S.phase === "over" && lives <= 0); }   // never between lives: the next punt is one tap away
   function slotVisible() { return !away && slotTime() && (spins > 0 || ui.state !== "idle" || ui.sp); }
+  // This runs every frame, as does the score: the page's text and buttons are written only when what they say changes.
+  function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+  function setHidden(el, hide) { if (el.hidden !== hide) el.hidden = hide; }
   function slotDom() {
     var show = !away && slotTime();
     var turning = ui.state === "spinning" || ui.state === "respin" || ui.state === "flip", choosing = ui.state === "double" || ui.state === "pair";
     var at = document.activeElement, was = keyed && (at === spinBtn || at === keepBtn || at === doubleBtn) ? at : null;
-    spinBtn.hidden = !(show && (turning || ui.state === "kick" || (ui.state === "idle" && spins > 0)));
-    spinBtn.textContent = ui.state === "kick" ? "Kick!" : turning ? "Stop the reel" : (golds > 0 ? "Golden spin" : "Spin" + (Math.min(ui.bet, spins) > 1 ? " x" + Math.min(ui.bet, spins) : "")) + " (" + spins + " left)";
-    keepBtn.hidden = doubleBtn.hidden = !(show && choosing);
-    keepBtn.textContent = "Keep " + ui.pend + " corn";
-    doubleBtn.textContent = ui.state === "pair" ? "Try for three of a kind" : "Double or nothing";
+    setHidden(spinBtn, !(show && (turning || ui.state === "kick" || (ui.state === "idle" && spins > 0))));
+    setText(spinBtn, ui.state === "kick" ? "Kick!" : turning ? "Stop the reel" : (golds > 0 ? "Golden spin" : "Spin" + (stakeNow() > 1 ? " x" + stakeNow() : "")) + " (" + spins + " left)");
+    setHidden(keepBtn, !(show && choosing)); setHidden(doubleBtn, !(show && choosing));
+    setText(keepBtn, "Keep " + ui.pend + " corn");
+    setText(doubleBtn, ui.state === "pair" ? "Try for three of a kind" : "Double or nothing");
     if (was && was.hidden) {                               // the keyboard goes to the button that took its place: Keep, never the gamble
       var next = !keepBtn.hidden ? keepBtn : !spinBtn.hidden ? spinBtn : null;
       if (next) next.focus({ preventScroll: true });
@@ -1022,22 +1103,28 @@
   function reelsLand() { for (var i = 0; i < 3; i++) if (reel[i].moving) { if (!reel[i].armed) reel[i].tb = Math.min(reel[i].tb, ui.t); reelAt(i, 1e9); } }
   function pull() {
     if (spins <= 0) return;
+    lastInput = now;                                       // a pull is the player at the machine, auto pulls included: not a pause
     countDone(); pourDone();
     var fresh = !ui.sp;
     golds = Math.min(golds, spins);
     ui.gold = golds > 0;                                   // golden spins go first, and one at a time
-    ui.betNow = ui.gold ? 1 : Math.max(1, Math.min(ui.bet, spins));
+    ui.betNow = stakeNow();
     spins -= ui.betNow;
     if (ui.gold) { golds -= 1; save("rollcorn-hang-golds", golds); }
     var care = careMath();
     ui.sp = ui.gold ? spinOnce({ hit: 1, weights: MATH.weights }) : care ? spinOnce(care) : spinOnce();
+    if (!ui.gold && care && care.lend) {                   // a hot pull lends its corn; a pull under the normal rate pays it back
+      lent = Math.max(0, lent + care.lend);
+      if (lent < 0.01) lent = 0;
+      save("rollcorn-hang-lent", lent.toFixed(2));
+    }
     if (hotLeft > 0) hotLeft -= 1;
     pot += SLOTS.stake * SLOTS.jackpotFeed * (ui.betNow - 1);
     betScale(ui.sp);
     ui.pullPts = 10 * ui.betNow;                           // added to the rewards bar with the result, once
     spun += 1; save("rollcorn-hang-spun", spun);
     ui.daily = false;
-    var tease = ui.sp.syms.charAt(0) === ui.sp.syms.charAt(1);        // two the same: the last reel takes its time
+    var syms = ui.sp.syms, tease = syms.charAt(0) === syms.charAt(1) && syms.charAt(1) === syms.charAt(2);   // three of a kind, a win: the last reel takes its time (never for a pair: a near miss)
     ui.t = 0; ui.stopped = 0; ui.state = "spinning"; ui.tease = tease;
     ui.pullNow = now; ui.stopNow = [0, 0, 0];
     ui.stopAt = ui.auto ? [0.3, 0.5, 0.7 + (tease ? 0.6 : 0)] : [0.7, 1.15, 1.6 + (tease ? 0.8 : 0)];
@@ -1058,60 +1145,67 @@
       sp.pay += boostValue(sp); for (var bk in BOOSTS) sp[bk] = false;
       sp.text = "SIDELINE FULL  +" + sp.pay + " CORN"; won = "";
     }
+    if (sp.life && (lives > 0 ? lives >= 5 : extraLives >= 2)) {   // no room for another life: it is paid in corn instead
+      sp.pay += boostValue(sp); sp.life = false;
+      sp.text = "LIVES FULL  +" + sp.pay + " CORN";
+    }
+    var twice = sp.syms === "FFF" && doubleNext;           // 2X points are already waiting for the next punt: this 2X is paid in corn
+    if (twice) { sp.pay += SLOTS.doubleValue; sp.text = "2X ALREADY ON  +" + sp.pay + " CORN"; }
     if (sp.life && lives <= 0) sp.text = "EXTRA LIFE: YOUR GAME GOES ON";
     ui.msg = sp.text; ui.quietAt = now; ui.count = null;
-    var size = ui.size = sizeOf(worth(sp));
-    ui.rewardAt = Math.max(ui.rewardAt || 0, now + BEAT + 0.3);
+    var size = ui.size = sizeOf(worth(sp) + (sp.syms === "FFF" && !twice ? SLOTS.doubleValue : 0));      // 2X points count in the show as in the sums
+    ui.rewardAt = Math.max(ui.rewardAt || 0, now + SLOT_BEAT + 0.3);
     harvestAdd((ui.pullPts || 0) + (sp.big ? SLOTS.jackpotSeed : sp.pay + boostValue(sp)) * (sp.pay > 0 || sp.big ? 1 : ui.betNow || 1)); ui.pullPts = 0;
     dry = sp.big || sp.pay > 0 || boostValue(sp) ? 0 : dry + 1;
     ui.streak = dry ? 0 : (ui.streak || 0) + 1;
+    ui.runBet = ui.streak === 1 ? ui.betNow || 1 : Math.min(ui.runBet || 1, ui.betNow || 1);   // the run's smallest stake
     if (ui.streak === 2) reward("2 WINS IN A ROW");
-    if (ui.streak >= 3) {
-      ui.streak = 0; spins += 1; save("rollcorn-hang-spins", spins);
-      reward("3 IN A ROW:  +1 SPIN", function () { slotSfx.token(); popcorn(12, 0.6); });
+    if (ui.streak >= 3) {                                  // a spin back for every spin of the run's smallest stake, so raising it on the cue gains nothing
+      ui.streak = 0; spins += ui.runBet; save("rollcorn-hang-spins", spins);
+      reward("3 IN A ROW:  +" + ui.runBet + (ui.runBet > 1 ? " SPINS" : " SPIN"), function () { slotSfx.token(); popcorn(12, 0.6); });
     }
-    if (SHOWN.popcorn[size]) popcorn(SHOWN.popcorn[size], SHOWN.popSecs[size], BEAT);
+    if (SHOWN.popcorn[size]) popcorn(SHOWN.popcorn[size], SHOWN.popSecs[size], SLOT_BEAT);
     if (won) flyWin(won, "kit" + wonAt);                   // the prize is seen going to the sideline
     if (size >= 2) { cheerAt = now; if (size >= 3) sparkAt = now; }     // and the crowd saw it too
     if (size >= 3 && !sp.big) { burst(VW / 2, PANEL.y + 70, 30); shake = Math.max(shake, 5); }
     if (size) buzz([10, 110].concat(SHOWN.buzz[size]));    // the last stop's tick, the beat, then one pattern sized to the win
     if (sp.bonus) {                                        // three tees: the prize is whatever the player kicks
       ui.state = "kick"; ui.kickAt = now; ui.winNow = now;
-      slotSfx.boost(BEAT, true);
+      slotSfx.boost(SLOT_BEAT, true);
       say("Bonus kick! Tap when the arrow is on the gold.");
       board();
       return;
     }
     if (sp.life) {
-      if (lives > 0) { if (lives < 5) { lives += 1; gameLives += 1; flyWin("L", "lives"); } }
+      if (lives > 0) { if (lives < 5) { lives += 1; gameLives += 1; savedLife = Math.min(2, savedLife + 1); save("rollcorn-hang-extra", savedLife); flyWin("L", "lives"); } }   // before the first punt: kept if the page is left
       else { if (extraLives < 2) flyWin("L", "lives"); extraLives = Math.min(2, extraLives + 1); save("rollcorn-hang-extra", extraLives); label("Keep going"); }      // at game over: the same game goes on
     }
-    if (sp.syms === "FFF") { doubleNext = true; save("rollcorn-hang-next2x", 1); flyWin("F", "next"); }
+    if (sp.syms === "FFF" && !twice) { doubleNext = true; save("rollcorn-hang-next2x", 1); flyWin("F", "next"); }
     ui.winNow = size ? now : -9;
     if (sp.big) {
       bank += sp.pay; earned += sp.pay;
       ui.tally = (ui.tally || 0) + sp.pay;
       pourJackpot(sp.pay);
-      slotSfx.jackpot(BEAT); burst(VW / 2, PANEL.y + 70, 90); shake = 14; flash = 1; fireworks();
+      slotSfx.jackpot(SLOT_BEAT); burst(VW / 2, PANEL.y + 70, 90); shake = 14; flash = 1; fireworks();
       ui.rewardAt = Math.max(ui.rewardAt, ui.pour.t0 + ui.pour.dur + 0.3);
       ui.state = "idle";
     } else if (sp.pay > 0) {
       ui.pend = sp.pay; ui.doubles = 0;
       ui.state = sp.pair && sp.pairSym !== "C" ? "pair" : "double";       // a pair can be respun; three of a kind can be doubled
-      if (size === 1) slotSfx.small(BEAT); else slotSfx.win(size >= 3, BEAT);
+      if (size === 1) slotSfx.small(SLOT_BEAT); else slotSfx.win(size >= 3, SLOT_BEAT);
       countIn(0, sp.pay, size);
       ui.rewardAt = Math.max(ui.rewardAt, countEnd() + 0.3);
     } else {
       ui.state = "idle";
-      if (boostValue(sp)) slotSfx.boost(BEAT, true);
+      if (boostValue(sp)) slotSfx.boost(SLOT_BEAT, true);
       if (sp.superPunt) { burst(VW / 2, PANEL.y + 70, 60); shake = 10; fireworks(); }
     }
     save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned); save("rollcorn-hang-pot", pot);
     say("Corn slots: " + sp.text.toLowerCase().replace(/\s+/g, " ") + "." + (ui.state === "double" ? " Keep it, or double or nothing?" : ui.state === "pair" ? " Keep it, or give it up to respin the odd reel?" : ""));
     board(); buildBalls(); buildShow();
   }
-  // Give up the pair for one more turn of the odd reel. The chance of completing the three is RESPIN (0.18), and the
-  // average three is worth 26.5, so a try is worth about 4.8 corn against the pair's 5: close to an even trade.
+  // Give up the pair for one more turn of the odd reel. The chance of completing the three is RESPIN (0.17), and the
+  // average three is worth about 28.7, so a try is worth about 4.9 corn against the pair's 5: close to an even trade.
   function respin() {
     if (ui.state !== "pair") return;
     countDone();
@@ -1145,15 +1239,15 @@
       board();
     }
   }
-  function kickGauge() { return 0.5 - 0.5 * Math.cos((now - ui.kickAt) * 4.6); }
+  function kickGauge() { return 0.5 - 0.5 * Math.cos((now - ui.kickAt) * KICK.rate); }
   function kickNow(unseen) {                               // unseen: the game is taking the kick for a player who is not there to time it
     if (ui.state !== "kick") return;
-    var g = kickGauge(), base = unseen === true ? KICK.good : Math.abs(g - 0.8) <= 0.08 ? KICK.perfect : g >= 0.5 ? KICK.good : KICK.short, pay = base * (ui.betNow || 1);
+    var g = kickGauge(), base = unseen === true ? KICK.good : Math.abs(g - KICK.sweet) <= KICK.band ? KICK.perfect : g >= 0.5 ? KICK.good : KICK.short, pay = base * (ui.betNow || 1);
     note(0);
     var size = ui.size = sizeOf(base);
     ui.pend = pay; ui.doubles = 0; ui.state = "double"; ui.winNow = now;
     ui.msg = base === KICK.perfect ? "PERFECT KICK" : base === KICK.good ? "GOOD KICK" : "SHORT KICK";
-    sfx.kick(); if (size === 1) slotSfx.small(BEAT); else slotSfx.win(size >= 3, BEAT);
+    sfx.kick(); if (size === 1) slotSfx.small(SLOT_BEAT); else slotSfx.win(size >= 3, SLOT_BEAT);
     countIn(0, pay, size); ui.rewardAt = Math.max(ui.rewardAt || 0, countEnd() + 0.3);
     if (size >= 2) cheerAt = now;
     if (size >= 3) { sparkAt = now; burst(VW / 2, PANEL.y + 70, 40); shake = 6; }
@@ -1201,7 +1295,7 @@
       var was = ui.pend, size; ui.pend *= 2; ui.doubles += 1;
       size = ui.size = sizeOf(ui.pend / (ui.betNow || 1));
       ui.msg = "DOUBLED"; ui.winNow = now; cheerAt = now; if (size >= 3) sparkAt = now;
-      slotSfx.doubled(ui.doubles, BEAT); burst(VW / 2, PANEL.y + 70, 20);
+      slotSfx.doubled(ui.doubles, SLOT_BEAT); burst(VW / 2, PANEL.y + 70, 20);
       countIn(was, ui.pend, size); buzz(SHOWN.buzz[size]); ui.rewardAt = Math.max(ui.rewardAt || 0, countEnd() + 0.3);
       say("Doubled to " + ui.pend + " corn.");
       if (ui.doubles >= 4) keep();
@@ -1248,7 +1342,7 @@
       var lead = -1, was = [reel[0].moving, reel[1].moving, reel[2].moving];
       for (var ri = 0; ri < 3; ri++) if (reel[ri].moving) { reelAt(ri, ui.t + dt); lead = ri; }
       if (ui.state === "flip") for (ri = 0; ri < 3; ri++) if (was[ri] && !reel[ri].moving) { ui.stopNow[ri] = now; slotSfx.stop(ri); }
-      var waitFor = ui.state === "spinning" && ui.tease && ui.stopped === 2;      // two the same: the ticks slow and climb
+      var waitFor = ui.state === "spinning" && ui.tease && ui.stopped === 2;      // three of a kind coming: the ticks slow and climb
       if (lead >= 0 && Math.floor(reel[lead].q) !== reel[lead].row) {
         reel[lead].row = Math.floor(reel[lead].q);
         if (now - (ui.tickAt || -9) > 0.045) { ui.tickAt = now; ui.tk = (ui.tk || 0) + 1; slotSfx.tick(ui.tk, waitFor ? clamp((ui.t - ui.stopAt[1]) / Math.max(0.2, ui.stopAt[2] - ui.stopAt[1]), 0.05, 1) : 0); }
@@ -1288,7 +1382,13 @@
     else if (ui.lever < 0.08) leverGo(false);
     else { ui.grab = false; tone(240, 0.08, "sine", 0.05); ui.springFrom = ui.lever; ui.springAt = now; ui.lever = 0; }
   }
-  spinBtn.addEventListener("click", function () { slotTap("main"); });
+  // The bonus kick is timed against its gauge, so a press on Kick! kicks as it goes down. The click that ends that press is
+  // the same press and does nothing more: by then the button would be answering the Keep question the kick raised.
+  var kickPressed = false, kickUpAt = -1e9;
+  spinBtn.addEventListener("pointerdown", function (e) { if (e.button || ui.state !== "kick") return; kickPressed = true; slotTap("main"); });
+  window.addEventListener("pointerup", function () { if (kickPressed) { kickPressed = false; kickUpAt = Date.now(); } });
+  window.addEventListener("pointercancel", function () { kickPressed = false; });
+  spinBtn.addEventListener("click", function () { if (kickPressed || Date.now() - kickUpAt < 700) return; slotTap("main"); });
   // The press that stopped the last reel must not also answer the question that reel raised.
   keepBtn.addEventListener("click", function () { if (now - Math.max(ui.winNow || -9, ui.quietAt || -9) > 0.4) keep(); });
   doubleBtn.addEventListener("click", function () { if (ui.state === "pair") respin(); else doubleUp(); });
@@ -1314,7 +1414,7 @@
     pot += feed; gameFeed += feed;
     S.pts = Math.floor(S.pts);
     var longest = S.t > best;
-    if (longest) { best = S.t; save("rollcorn-hang-best", best.toFixed(2)); }
+    if (longest) { best = S.t; save("rollcorn-hang-best", best.toFixed(2)); bestDist = Math.round(S.downDist || S.dist); save("rollcorn-hang-bestdist", bestDist); }
     if (S.pts > bestPts) { bestPts = S.pts; S.newBest = true; save("rollcorn-hang-bestscore", bestPts); }
     var today = dayStats(0), bestToday = S.t > today.best && today.count > 0;
     save(dayKey(0), [(today.sum + S.t).toFixed(2), today.count + 1, Math.max(today.best, S.t).toFixed(2)].join(","));
@@ -1344,7 +1444,6 @@
     }
     stepUp();
     save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned); save("rollcorn-hang-pot", pot);
-    BALLS.forEach(function (b) { if (before < b.need && earned >= b.need) S.unlocked = b.name; });
     S.kind = S.newBest ? "Your best score ever. Enjoy that one." :
              longest ? "Your longest hang ever." :
              bestToday ? "Your longest hang today." :
@@ -1384,6 +1483,7 @@
       last10.forEach(function (h) { if (h.c !== "-") { tally[h.c] = (tally[h.c] || 0) + 1; if (tally[h.c] > most) { most = tally[h.c]; worst = h.c; } } });
       if (worst) { nem = worst; nemFree = 0; }
     }
+    BALLS.forEach(function (b) { if (before < b.need && earned >= b.need) S.unlocked = b.name; });   // after the nemesis bonus, so a ball it unlocks is named
     // the type: say so when it changes
     var nowType = readType();
     if (nowType && nowType === ptype) typeWait = 0;
@@ -1514,7 +1614,7 @@
   function say(text) { statusEl.textContent = text; }
   function board() {
     slotDom();
-    scoreEl.textContent = Math.floor(S.pts).toLocaleString("en-US");
+    setText(scoreEl, Math.floor(S.pts).toLocaleString("en-US"));
     bestEl.textContent = bestPts.toLocaleString("en-US");
     kernEl.textContent = (bank + (S.phase === "over" ? 0 : S.got)).toLocaleString("en-US");
     potEl.textContent = Math.floor(pot).toLocaleString("en-US");
@@ -1590,7 +1690,7 @@
     if (paused) { resume(); return; }
     var box = canvas.getBoundingClientRect(), px = (e.clientX - box.left) / U, py = (e.clientY - box.top) / U;
     if (slotVisible() && px > VW / 2 - PANEL.w / 2 && px < VW / 2 + PANEL.w / 2 + 34 && py > PANEL.y && py < PANEL.y + PANEL.h) {
-      if (S.phase === "over" && S.wait < 0.5) return;        // the machine has only just come up under the player's thumb
+      if (S.phase === "over" && S.wait < 0.8) return;        // the machine has only just come up under the player's thumb
       if (ui.auto) {                                       // any tap ends an auto run; one on a bonus kick still kicks
         ui.auto = false; tone(300, 0.08, "sine", 0.06); board();
         if (ui.state !== "kick") return;
@@ -1606,7 +1706,7 @@
         return;
       }
       if (ui.state === "idle" && spins > 1 && px < VW / 2 - PANEL.w / 2 + 64 && py > PANEL.y + 147 && py < PANEL.y + 185) {
-        if (golds > 0) tone(240, 0.08, "sine", 0.05);             // a golden spin is always pulled on its own
+        if (golds > 0 || spun < WELCOME.script.length) tone(240, 0.08, "sine", 0.05);   // a golden spin, or a set one, is always pulled on its own
         else { ui.bet = ui.bet % Math.min(3, spins) + 1; tone(500 + ui.bet * 140, 0.06, "triangle", 0.08); }   // one, two, three, and round again
         board();
       } else if (ui.state === "idle" && spins <= 0) tap();
@@ -1646,7 +1746,19 @@
   // is closed here as kept, not offered again. Back in sight with the note still there, this page holds the
   // choice again and takes the note back, so nothing else can pay it as well.
   var wrote = 0;
-  window.addEventListener("pagehide", slotWrapUp);
+  // A punt still up when the page goes is saved as if it had landed then: its corn (and the jackpot's share of it),
+  // its spins, the golden spin for a new best, and the points toward the next level with that level's spins. Only
+  // what is saved changes, worked out afresh each time from the page's own counts, so if the browser keeps the page
+  // and the punt goes on, its landing saves the same things once.
+  function bankPunt() {
+    if (!S || (S.phase !== "play" && S.phase !== "dead")) return;
+    var got = Math.max(0, S.got), gain = Math.max(0, Math.floor(S.pts) - S.base);
+    var more = spinsFor(S.pts - S.base) + (S.bestGold ? 1 : 0) + 2 * (levelOf(xp + gain) - levelOf(xp));
+    save("rollcorn-hang-kernels", bank + got); save("rollcorn-hang-earned", earned + got); save("rollcorn-hang-pot", pot + got);
+    save("rollcorn-hang-spins", spins + more); save("rollcorn-hang-xp", xp + gain);
+    if (S.bestGold) save("rollcorn-hang-golds", golds + 1);
+  }
+  window.addEventListener("pagehide", function () { slotWrapUp(); bankPunt(); });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) {
       if (!wrote) return;
@@ -1666,6 +1778,29 @@
     var owed = ui.state === "kick" ? KICK.good * (ui.betNow || 1) : ui.state === "double" || ui.state === "pair" ? ui.pend : 0;
     if (owed > 0) { note(owed); wrote = owed; }
   });
+  // With the game open in two tabs, what one saves the other takes up at once, so neither spends its own stale copy
+  // of the spins and corn or writes it back over the other's.
+  window.addEventListener("storage", function (e) {
+    var k = e.key, t;
+    if (k === "rollcorn-hang-spins") spins = load(k);
+    else if (k === "rollcorn-hang-golds") golds = load(k);
+    else if (k === "rollcorn-hang-kernels") bank = load(k);
+    else if (k === "rollcorn-hang-earned") earned = load(k) || bank;
+    else if (k === "rollcorn-hang-pot") pot = load(k) || pot;
+    else if (k === "rollcorn-hang-cob") cob = load(k) % COB;
+    else if (k === "rollcorn-hang-xp") xp = load(k);
+    else if (k === "rollcorn-hang-spun") spun = load(k);
+    else if (k === "rollcorn-hang-refill") refillAt = load(k) || refillAt;
+    else if (k === "rollcorn-hang-next2x") doubleNext = load(k) === 1;
+    else if (k === "rollcorn-hang-lent") lent = load(k);
+    else if (k === "rollcorn-hang-harvest") { t = loadText(k).split("|"); hvLevel = parseInt(t[0], 10) || 0; hvPts = parseFloat(t[1]) || 0; }
+    else if (k === "rollcorn-hang-kit") { t = loadText(k).replace(/[^HSBPUT]/g, "").slice(0, KIT); pocket = t.charAt(0); rack = t.slice(1).split(""); }
+    else if (k === "rollcorn-hang-build") { t = loadText(k).split("|"); stadium = parseInt(t[0], 10) || 1; built = (t[1] || "0,0,0,0,0").split(",").map(function (v) { return clamp(parseInt(v, 10) || 0, 0, 3); }); while (built.length < BUILD.length) built.push(0); }
+    else return;
+    board();
+    if (k === "rollcorn-hang-kernels" || k === "rollcorn-hang-build") buildShow();
+    if (k === "rollcorn-hang-earned") buildBalls();
+  });
   function ownButton(el) { return !!(el && el.tagName === "BUTTON" && el.closest && el.closest("#game")); }
   var spaceTaken = false;
   document.addEventListener("keyup", function (e) {
@@ -1681,6 +1816,14 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target && e.target.tagName, playing = S.phase === "play" && !paused;
     if (t === "A" || t === "INPUT" || t === "TEXTAREA" || t === "SUMMARY") return;
+    // Space on Punt or on Kick! is timed against a gauge, so it acts as the key goes down (a button's own Space acts as it
+    // comes up, later than the player pressed). The key coming up is then the game's, and presses nothing.
+    if (e.key === " " && !playing && (e.target === btn || (e.target === spinBtn && ui.state === "kick"))) {
+      e.preventDefault(); spaceTaken = true;
+      if (e.repeat) return;
+      if (e.target === btn) { held = true; tap(); } else slotTap("main");
+      return;
+    }
     // In the air these keys are the game's, whichever of its buttons was clicked last. Otherwise a button keeps its own keys.
     if (t === "BUTTON" && !(playing && ownButton(e.target))) {
       if (e.repeat && e.key === "Enter" && ownButton(e.target)) e.preventDefault();   // a held Enter is one press, not a run of them
@@ -1889,7 +2032,7 @@
       floaters.push({ text: "+1 SPIN", life: 0.2, color: "#fff" });
       slotSfx.token();
     }
-    scoreEl.textContent = Math.floor(S.pts).toLocaleString("en-US");
+    setText(scoreEl, Math.floor(S.pts).toLocaleString("en-US"));
 
     if (S.nextX - S.dist < VW + 120) spawn();
     var bx = S.dist + BX, by = S.y, hit = "", killer = null, i;
@@ -2067,7 +2210,7 @@
       }
       if ((cr.x - bx) * (cr.x - bx) + (cr.y - by) * (cr.y - by) < 20 * 20) { hit = cr.bomb ? "Corn bombed by the mascot" : cr.punt ? "Hit by their punt" : "Flag on the play"; killer = null; }
     }
-    if (!S.passedLong && S.bestWas > 2 && S.t > S.bestWas) S.passedLong = true;   // past the longest-hang line
+    if (!S.passedLong && S.bestWas > 2 && S.dist > bestDist) S.passedLong = true;   // past the longest-hang line
     if (!S.passedBest && S.bestPtsWas > 0 && S.pts > S.bestPtsWas) {
       S.passedBest = true;
       sfx.gate(); burst(BX, S.y, 30); shake = 6;
@@ -2094,6 +2237,13 @@
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
   }
+  // Gradients are made once and kept, under a key that names everything they depend on, so a frame that looks like the
+  // last one makes none. Something that moves (the barn and the light poles sliding by, the sun setting) has its gradient
+  // made where it would stand at the origin, and is filled with the transform moved onto it (fillAt): the outline, traced
+  // already, stays put and only the gradient moves with it, so it looks exactly as it did.
+  var grads = {}, gradN = 0;
+  function gradKeep(key, g) { if (++gradN > 400) { grads = {}; gradN = 1; } return (grads[key] = g); }
+  function fillAt(dx, dy) { ctx.save(); ctx.translate(dx, dy); ctx.fill(); ctx.restore(); }
 
   function player(x, y, o) {
     var run = o.run ? Math.sin(now * 16 + (o.seed || 0)) : 0, d = o.dir;
@@ -2196,9 +2346,12 @@
       ctx.beginPath(); ctx.arc(6, -2.5, 1.2, 0, Math.PI * 2); ctx.arc(11.4, 0, 0.8, 0, Math.PI * 2); ctx.arc(12.8, 2, 0.8, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(-13.5, -2, 2.4, 0.4, Math.PI * 1.6); ctx.stroke();
     } else {
-      var skin = ctx.createLinearGradient(0, -9, 0, 9);
-      skin.addColorStop(0, ballId === "gold" ? "#FFE98A" : "#B86A30");
-      skin.addColorStop(1, ballId === "gold" ? "#D9A300" : "#6B3513");
+      var skin = grads[ballId === "gold" ? "skin-gold" : "skin"];
+      if (!skin) {
+        skin = gradKeep(ballId === "gold" ? "skin-gold" : "skin", ctx.createLinearGradient(0, -9, 0, 9));
+        skin.addColorStop(0, ballId === "gold" ? "#FFE98A" : "#B86A30");
+        skin.addColorStop(1, ballId === "gold" ? "#D9A300" : "#6B3513");
+      }
       ctx.fillStyle = skin;
       ctx.beginPath();
       ctx.moveTo(-13, 0); ctx.quadraticCurveTo(0, -11.5, 13, 0); ctx.quadraticCurveTo(0, 11.5, -13, 0);
@@ -2295,10 +2448,9 @@
   // the sky runs from afternoon to sunset to dusk to night the longer the punt stays up
   function sky() {
     var a = clamp(tod, 0, 1), b = clamp(tod - 1, 0, 1), i;
-    var g = ctx.createLinearGradient(0, 0, 0, GY);
-    g.addColorStop(0, mix3(mix("#2F8FDD", "#2A3C92", a), "#241B5A", "#040716", b));
-    g.addColorStop(0.55, mix3(mix("#8CCEF5", "#E56F5C", a), "#7A3F86", "#0E1840", b));
-    g.addColorStop(1, mix3(mix("#FFF3CC", "#FFC465", a), "#E67E9B", "#27306E", b));
+    var sky0 = mix3(mix("#2F8FDD", "#2A3C92", a), "#241B5A", "#040716", b), sky1 = mix3(mix("#8CCEF5", "#E56F5C", a), "#7A3F86", "#0E1840", b);
+    var sky2 = mix3(mix("#FFF3CC", "#FFC465", a), "#E67E9B", "#27306E", b), skyKey = "sky" + sky0 + sky1 + sky2, g = grads[skyKey];
+    if (!g) { g = gradKeep(skyKey, ctx.createLinearGradient(0, 0, 0, GY)); g.addColorStop(0, sky0); g.addColorStop(0.55, sky1); g.addColorStop(1, sky2); }
     ctx.fillStyle = g; ctx.fillRect(-20, -20, VW + 40, VH + 40);
 
     if (b > 0) {
@@ -2308,8 +2460,8 @@
         ctx.beginPath(); ctx.arc(stars[i].x * VW, stars[i].y * GY * 0.9, stars[i].r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = b;
-      var mx = VW * 0.8, my = 92, halo = ctx.createRadialGradient(mx, my, 10, mx, my, 90);
-      halo.addColorStop(0, "rgba(220,230,255,.35)"); halo.addColorStop(1, "rgba(220,230,255,0)");
+      var mx = VW * 0.8, my = 92, halo = grads["halo" + mx];
+      if (!halo) { halo = gradKeep("halo" + mx, ctx.createRadialGradient(mx, my, 10, mx, my, 90)); halo.addColorStop(0, "rgba(220,230,255,.35)"); halo.addColorStop(1, "rgba(220,230,255,0)"); }
       ctx.fillStyle = halo; ctx.fillRect(mx - 95, my - 95, 190, 190);
       ctx.fillStyle = "#F6F2DC";
       ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
@@ -2319,15 +2471,17 @@
     }
     if (tod < 1.35) {                                   // the sun, with slow rays, sinking as the punt goes on
       var sx = VW * 0.72, sy = lerp(235, GY + 14, clamp(tod, 0, 1.15)), fade = clamp(1.35 - tod, 0, 1);
-      var bloom = ctx.createRadialGradient(sx, sy, 6, sx, sy, 190);
-      bloom.addColorStop(0, a > 0.5 ? "rgba(255,196,120," + fade + ")" : "rgba(255,246,190," + fade + ")");
-      bloom.addColorStop(0.35, "rgba(255,220,150," + (0.35 * fade).toFixed(2) + ")");
-      bloom.addColorStop(1, "rgba(255,220,150,0)");
-      ctx.fillStyle = bloom; ctx.fillRect(sx - 200, sy - 200, 400, 400);
-      var disc = ctx.createRadialGradient(sx - 6, sy - 6, 2, sx, sy, 27);
-      disc.addColorStop(0, "#FFFDF0"); disc.addColorStop(1, mix("#FFE98A", "#FF8A4C", a));
+      var glow0 = a > 0.5 ? "rgba(255,196,120," + fade + ")" : "rgba(255,246,190," + fade + ")", glow1 = "rgba(255,220,150," + (0.35 * fade).toFixed(2) + ")";
+      var bloom = grads["bloom" + glow0 + glow1];                    // made around the origin, and moved to the sun as it sinks
+      if (!bloom) {
+        bloom = gradKeep("bloom" + glow0 + glow1, ctx.createRadialGradient(0, 0, 6, 0, 0, 190));
+        bloom.addColorStop(0, glow0); bloom.addColorStop(0.35, glow1); bloom.addColorStop(1, "rgba(255,220,150,0)");
+      }
+      ctx.save(); ctx.translate(sx, sy); ctx.fillStyle = bloom; ctx.fillRect(-200, -200, 400, 400); ctx.restore();
+      var rim = mix("#FFE98A", "#FF8A4C", a), disc = grads["disc" + rim];
+      if (!disc) { disc = gradKeep("disc" + rim, ctx.createRadialGradient(-6, -6, 2, 0, 0, 27)); disc.addColorStop(0, "#FFFDF0"); disc.addColorStop(1, rim); }
       ctx.fillStyle = disc;
-      ctx.beginPath(); ctx.arc(sx, sy, 27, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sx, sy, 27, 0, Math.PI * 2); fillAt(sx, sy);
     }
     var cc = mix3(mix("#FFFFFF", "#FFDCC0", a), "#C295BC", "#2F3766", b);
     var cu = mix3(mix("#CFE2F1", "#E8957A", a), "#7E5796", "#1A2046", b);
@@ -2340,19 +2494,19 @@
     var bx = ((520 - S.dist * 0.2) % 1300 + 1300) % 1300 - 120, by = GY - 16, u = 1.7;
     ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(bx + 24 * u, by + 1, 30 * u, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.lineJoin = "round";
-    var silo = ctx.createLinearGradient(bx + 30 * u, 0, bx + 40 * u, 0);
-    silo.addColorStop(0, "#F1EEE2"); silo.addColorStop(1, "#B9B5A5");
+    var silo = grads.silo;                               // the barn slides by: its gradients are made at x = 0 and moved with it
+    if (!silo) { silo = gradKeep("silo", ctx.createLinearGradient(30 * u, 0, 40 * u, 0)); silo.addColorStop(0, "#F1EEE2"); silo.addColorStop(1, "#B9B5A5"); }
     ctx.fillStyle = silo;
-    rr(bx + 30 * u, by - 34 * u, 10 * u, 34 * u, 2); ctx.fill(); ctx.stroke();
+    rr(bx + 30 * u, by - 34 * u, 10 * u, 34 * u, 2); fillAt(bx, 0); ctx.stroke();
     ctx.fillStyle = "#8E8A7B";
     ctx.beginPath(); ctx.arc(bx + 35 * u, by - 34 * u, 5 * u, Math.PI, 0); ctx.fill(); ctx.stroke();
-    var red = ctx.createLinearGradient(bx, 0, bx + 26 * u, 0);
-    red.addColorStop(0, "#C8302A"); red.addColorStop(1, "#8F1C18");
+    var red = grads.barn;
+    if (!red) { red = gradKeep("barn", ctx.createLinearGradient(0, 0, 26 * u, 0)); red.addColorStop(0, "#C8302A"); red.addColorStop(1, "#8F1C18"); }
     ctx.fillStyle = red;
     ctx.beginPath();
     ctx.moveTo(bx, by); ctx.lineTo(bx, by - 16 * u); ctx.lineTo(bx + 5 * u, by - 24 * u); ctx.lineTo(bx + 13 * u, by - 28 * u);
     ctx.lineTo(bx + 21 * u, by - 24 * u); ctx.lineTo(bx + 26 * u, by - 16 * u); ctx.lineTo(bx + 26 * u, by); ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    fillAt(bx, 0); ctx.stroke();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(bx + 1, by - 16 * u); ctx.lineTo(bx + 25 * u, by - 16 * u); ctx.stroke();
     ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
@@ -2360,13 +2514,13 @@
     ctx.fillRect(bx + 9 * u, by - 11 * u, 8 * u, 11 * u); ctx.strokeRect(bx + 9 * u, by - 11 * u, 8 * u, 11 * u);
     ctx.beginPath(); ctx.moveTo(bx + 9 * u, by - 11 * u); ctx.lineTo(bx + 17 * u, by); ctx.moveTo(bx + 17 * u, by - 11 * u); ctx.lineTo(bx + 9 * u, by); ctx.stroke();
     if (b > 0.4) {                                      // a light in the barn at night
-      var lamp = ctx.createRadialGradient(bx + 13 * u, by - 5 * u, 2, bx + 13 * u, by - 5 * u, 46);
-      lamp.addColorStop(0, "rgba(255,230,128," + (0.45 * b).toFixed(2) + ")"); lamp.addColorStop(1, "rgba(255,230,128,0)");
-      ctx.fillStyle = lamp; ctx.fillRect(bx - 40, by - 60, 130, 90);
+      var lit = "rgba(255,230,128," + (0.45 * b).toFixed(2) + ")", lamp = grads["lamp" + lit];
+      if (!lamp) { lamp = gradKeep("lamp" + lit, ctx.createRadialGradient(13 * u, by - 5 * u, 2, 13 * u, by - 5 * u, 46)); lamp.addColorStop(0, lit); lamp.addColorStop(1, "rgba(255,230,128,0)"); }
+      ctx.save(); ctx.translate(bx, 0); ctx.fillStyle = lamp; ctx.fillRect(-40, by - 60, 130, 90); ctx.restore();
     }
     // haze where the land meets the sky
-    var haze = ctx.createLinearGradient(0, GY - 90, 0, GY);
-    haze.addColorStop(0, "rgba(255,255,255,0)"); haze.addColorStop(1, "rgba(255,255,255," + (0.22 * (1 - b)).toFixed(2) + ")");
+    var mist = "rgba(255,255,255," + (0.22 * (1 - b)).toFixed(2) + ")", haze = grads["haze" + mist];
+    if (!haze) { haze = gradKeep("haze" + mist, ctx.createLinearGradient(0, GY - 90, 0, GY)); haze.addColorStop(0, "rgba(255,255,255,0)"); haze.addColorStop(1, mist); }
     ctx.fillStyle = haze; ctx.fillRect(-20, GY - 90, VW + 40, 90);
   }
 
@@ -2388,9 +2542,11 @@
   // good happens. What is built under "Build your stadium" grows from there: more rows of bleachers,
   // a scoreboard that keeps the score, a press box, light poles, and a tunnel in the end zone. A finished
   // stadium stays, and each new one adds pennants along the top.
+  var stadiumLv = [];                                  // what is built, as drawn: filled in place each frame
   function stadiumBack() {
     if (typeof built === "undefined") return;
-    var lv = built.map(function (v) { return stadium > 1 ? 3 : v; });
+    for (var li = 0; li < built.length; li++) stadiumLv[li] = stadium > 1 ? 3 : built[li];
+    var lv = stadiumLv;
     var base = GY - 12, off = S.dist * 0.42, P = 720, night = clamp(tod - 1, 0, 1), i, r;
     var joy = clamp(1 - (now - cheerAt) / 1.7, 0, 1);              // how much of the cheer is left
     var spark = clamp(1 - (now - sparkAt) / 1.6, 0, 1);            // and of the camera flashes, for a big win on the machine
@@ -2404,9 +2560,9 @@
           ctx.fillStyle = night > 0.2 ? "#FFF6C2" : "#D9D6C6";
           for (r = 0; r < 4; r++) { ctx.beginPath(); ctx.arc(lx - 9 + r * 6, base - lh - 4, 2, 0, Math.PI * 2); ctx.fill(); }
           if (night > 0.2) {
-            var glow = ctx.createRadialGradient(lx, base - lh - 4, 2, lx, base - lh - 4, 90);
-            glow.addColorStop(0, "rgba(255,244,190," + (0.5 * night).toFixed(2) + ")"); glow.addColorStop(1, "rgba(255,244,190,0)");
-            ctx.fillStyle = glow; ctx.fillRect(lx - 90, base - lh - 94, 180, 180);
+            var beam = "rgba(255,244,190," + (0.5 * night).toFixed(2) + ")", glow = grads["pole" + lh + beam];     // made at x = 0, moved to the pole
+            if (!glow) { glow = gradKeep("pole" + lh + beam, ctx.createRadialGradient(0, base - lh - 4, 2, 0, base - lh - 4, 90)); glow.addColorStop(0, beam); glow.addColorStop(1, "rgba(255,244,190,0)"); }
+            ctx.save(); ctx.translate(lx, 0); ctx.fillStyle = glow; ctx.fillRect(-90, base - lh - 94, 180, 180); ctx.restore();
           }
         }
       }
@@ -2499,9 +2655,12 @@
       cornEar(ez, GY + TURF_H * 0.5 + 2, 24);
     }
     // light falls across the grass: darker under the corn, brighter toward the near sideline
-    var shade = ctx.createLinearGradient(0, GY, 0, GY + TURF_H);
-    shade.addColorStop(0, "rgba(0,0,0,.30)"); shade.addColorStop(0.25, "rgba(0,0,0,.04)");
-    shade.addColorStop(0.7, "rgba(255,255,255,.07)"); shade.addColorStop(1, "rgba(0,0,0,.12)");
+    var shade = grads.shade;
+    if (!shade) {
+      shade = gradKeep("shade", ctx.createLinearGradient(0, GY, 0, GY + TURF_H));
+      shade.addColorStop(0, "rgba(0,0,0,.30)"); shade.addColorStop(0.25, "rgba(0,0,0,.04)");
+      shade.addColorStop(0.7, "rgba(255,255,255,.07)"); shade.addColorStop(1, "rgba(0,0,0,.12)");
+    }
     ctx.fillStyle = shade; ctx.fillRect(-20, GY, VW + 40, TURF_H);
     ctx.fillStyle = "#fff";
     ctx.fillRect(-20, GY, VW + 40, 2.5);
@@ -2566,7 +2725,7 @@
       ctx.fillStyle = GOLD; ctx.fillRect(cx - 5.6, FEET - 18, 11.2, 5);
     }
     ctx.fillStyle = RED; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;                            // ribbons on the tips, in the wind
-    [l, r].forEach(function (ux) { ctx.beginPath(); ctx.moveTo(ux, o.tip); ctx.lineTo(ux + 10 + wv, o.tip + 3.5 + wv * 1.5); ctx.lineTo(ux, o.tip + 8); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+    for (var side = 0; side < 2; side++) { var ux = side ? r : l; ctx.beginPath(); ctx.moveTo(ux, o.tip); ctx.lineTo(ux + 10 + wv, o.tip + 3.5 + wv * 1.5); ctx.lineTo(ux, o.tip + 8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   }
 
   // the other team's bench: three of them sitting it out, helmets on, and the water cooler at the end of it
@@ -2833,7 +2992,7 @@
     if (st === "flip") return "DOUBLE, OR NOTHING...";
     if (st === "kick") return "BONUS KICK: UP TO " + KICK.perfect * (ui.betNow || 1) + " CORN";
     if (st === "pair") return "PAIR: KEEP " + ui.pend + " CORN, OR TRY FOR 3 OF A KIND";
-    if (st === "double") return (ui.msg === "DOUBLED" ? "NOW " : ui.msg.indexOf("SIDELINE") === 0 ? "SIDELINE FULL, SO " : "YOU WON ") + ui.pend + " CORN: KEEP, OR FLIP FOR " + ui.pend * 2;
+    if (st === "double") return (ui.msg === "DOUBLED" ? "NOW " : ui.msg.indexOf("SIDELINE") === 0 ? "SIDELINE FULL, SO " : ui.msg.indexOf("LIVES FULL") === 0 ? "LIVES FULL, SO " : ui.msg.indexOf("2X ALREADY") === 0 ? "2X ALREADY ON, SO " : "YOU WON ") + ui.pend + " CORN: KEEP, OR FLIP FOR " + ui.pend * 2;
     if (ui.daily && ui.msg) return ui.msg;
     if (sp && (spins > 0 || now - (ui.quietAt || -9) < 3.2)) return ui.msg;
     if (spins <= 0) {                                      // out of spins: what the round came to, and how the field earns more
@@ -2970,6 +3129,7 @@
   }
 
   // the machine, under the sign: the jackpot in lights, the reels, then what to do next
+  var WORDMARK = ["R", null, "LL", " ", "C", null, "RN"];   // ROLL CORN across its plate, the mark standing in for each O
   function slotPanel() {
     var w = PANEL.w, h = PANEL.h, x = VW / 2 - w / 2, y = PANEL.y, sp = ui.sp, i, g;
     var won = ui.state === "double" || ui.state === "pair" || ui.state === "kick" || (ui.state === "idle" && sp && (sp.big || boostValue(sp) || ui.msg.indexOf("KEPT") === 0 || ui.msg === "DOUBLED"));
@@ -2977,16 +3137,18 @@
     var golden = ui.state === "idle" ? golds > 0 && spins > 0 : !!ui.gold;          // a golden spin is next, or is on the reels now
     // the cabinet
     ctx.fillStyle = "rgba(0,0,0,.34)"; rr(x + 5, y + 7, w, h, 14); ctx.fill();
-    g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "#3A342B"); g.addColorStop(0.45, "#171717"); g.addColorStop(1, "#070707");
+    g = grads.cabinet;
+    if (!g) { g = gradKeep("cabinet", ctx.createLinearGradient(0, y, 0, y + h)); g.addColorStop(0, "#3A342B"); g.addColorStop(0.45, "#171717"); g.addColorStop(1, "#070707"); }
     ctx.fillStyle = g; ctx.strokeStyle = celebrating && !CALM && Math.sin(now * 14) > 0 ? "#fff" : GOLD; ctx.lineWidth = 4;
     rr(x, y, w, h, 14); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = "rgba(255,255,255,.10)"; ctx.lineWidth = 1.5; rr(x + 5.5, y + 5.5, w - 11, h - 11, 9); ctx.stroke();
     // the plate across the top: the wordmark, with the mark standing in for each O, and the jackpot in lights
-    g = ctx.createLinearGradient(0, y + 7, 0, y + 37); g.addColorStop(0, "#FFE873"); g.addColorStop(1, "#E2AC00");
+    g = grads.plate;
+    if (!g) { g = gradKeep("plate", ctx.createLinearGradient(0, y + 7, 0, y + 37)); g.addColorStop(0, "#FFE873"); g.addColorStop(1, "#E2AC00"); }
     ctx.fillStyle = g; ctx.strokeStyle = INK; ctx.lineWidth = 2;
     rr(x + 8, y + 7, w - 16, 30, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = INK; ctx.font = "700 20px " + DISPLAY; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-    var parts = ["R", null, "LL", " ", "C", null, "RN"], wx = x + 17, m = 18, pw;
+    var parts = WORDMARK, wx = x + 17, m = 18, pw;
     for (var pi = 0; pi < parts.length; pi++) {
       pw = parts[pi] === null ? m + 1 : parts[pi] === " " ? 7 : ctx.measureText(parts[pi]).width;
       if (parts[pi] === null) mark(wx + pw / 2, y + 22, m);
@@ -3002,14 +3164,15 @@
     ctx.fillStyle = golden ? "#FFE873" : GOLD; ctx.font = "700 12px " + LABEL;
     ctx.fillText(slotLine(), VW / 2, y + 47, w - 20);
     var winTop = y + 56, winH = 86, mid = winTop + winH / 2, strip = REEL, row = 38;   // the rows above and below peek in
-    g = ctx.createLinearGradient(0, winTop - 5, 0, winTop + winH + 5); g.addColorStop(0, "#F4F4F4"); g.addColorStop(0.5, "#8F8F8F"); g.addColorStop(1, "#DCDCDC");
+    g = grads.chrome;
+    if (!g) { g = gradKeep("chrome", ctx.createLinearGradient(0, winTop - 5, 0, winTop + winH + 5)); g.addColorStop(0, "#F4F4F4"); g.addColorStop(0.5, "#8F8F8F"); g.addColorStop(1, "#DCDCDC"); }
     ctx.fillStyle = g; ctx.strokeStyle = INK; ctx.lineWidth = 2;                         // the chrome the reels sit in
     rr(VW / 2 - 115, winTop - 5, 230, winH + 10, 10); ctx.fill(); ctx.stroke();
     var sy = sp ? sp.syms : "", three = !!sp && sy.charAt(0) === sy.charAt(1) && sy.charAt(1) === sy.charAt(2);
     var showWin = !!sp && (ui.state === "double" || ui.state === "pair" || ui.state === "kick" || now - (ui.winNow || -9) < 2.2) && ui.msg.indexOf("NO MATCH") < 0;
     for (i = 0; i < 3; i++) {
       var cx = reelX(i), rl = reel[i], spinning = rl.moving;
-      var waiting = spinning && i === 2 && ui.tease && ui.stopped === 2;          // two the same: all eyes on the last reel
+      var waiting = spinning && i === 2 && ui.tease && ui.stopped === 2;          // three of a kind coming: all eyes on the last reel
       var inWin = !spinning && showWin && (three || (sp.pair && i !== sp.odd));
       ctx.fillStyle = golden ? "#FFF2B8" : "#FFFDF5"; ctx.strokeStyle = waiting ? GOLD : INK; ctx.lineWidth = waiting ? 4 : 2.5;
       rr(cx - 33, winTop, 66, winH, 7); ctx.fill(); ctx.stroke();
@@ -3041,8 +3204,8 @@
         } else drawSym(symAt(i, j0), cx, mid + bounce);
         drawSym(symAt(i, j0 + 1), cx, mid + row + bounce);
       } else drawSym(SHOW.charAt(Math.floor(now / 1.7) % SHOW.length), cx, mid);        // the prize list, turning over
-      g = ctx.createLinearGradient(0, winTop, 0, winTop + winH);                        // the reel is a drum: it falls into shadow above and below the line
-      g.addColorStop(0, "rgba(0,0,0,.66)"); g.addColorStop(0.32, "rgba(0,0,0,0)"); g.addColorStop(0.68, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.66)");
+      g = grads.drum;                                                                   // the reel is a drum: it falls into shadow above and below the line
+      if (!g) { g = gradKeep("drum", ctx.createLinearGradient(0, winTop, 0, winTop + winH)); g.addColorStop(0, "rgba(0,0,0,.66)"); g.addColorStop(0.32, "rgba(0,0,0,0)"); g.addColorStop(0.68, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.66)"); }
       ctx.fillStyle = g; ctx.fillRect(cx - 31, winTop + 2, 62, winH - 4);
       ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(cx - 31, winTop + 2, 62, 2.5);   // a line of light on the glass
       ctx.restore();
@@ -3087,7 +3250,8 @@
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     var by = y + 151, bh = 30;
     function pill(px0, pw0, top, bot, edge) {                  // a button, with a little shine along the top of it
-      var pg = ctx.createLinearGradient(0, by, 0, by + bh); pg.addColorStop(0, top); pg.addColorStop(1, bot);
+      var pg = grads["pill" + top + bot];
+      if (!pg) { pg = gradKeep("pill" + top + bot, ctx.createLinearGradient(0, by, 0, by + bh)); pg.addColorStop(0, top); pg.addColorStop(1, bot); }
       ctx.fillStyle = pg; ctx.strokeStyle = edge || INK; ctx.lineWidth = 2.5; rr(px0, by, pw0, bh, 8); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255,.26)"; rr(px0 + 3, by + 3, pw0 - 6, 9, 4.5); ctx.fill();
     }
@@ -3128,7 +3292,7 @@
         ctx.fillStyle = ui.auto ? INK : GOLD; ctx.font = "700 14px " + DISPLAY;
         ctx.fillText(ui.auto ? "STOP" : "AUTO", x + w - 35, by + bh / 2 + 1);
       }
-      var bet = golds > 0 ? 1 : Math.max(1, Math.min(ui.bet, spins));              // the stake chip: tap it to play two or three spins at once
+      var bet = stakeNow();                                                        // the stake chip: tap it to play two or three spins at once
       if (bet > 1) pill(x + 10, 50, "#FFFFFF", "#D9D5C6"); else pill(x + 10, 50, "#3A3A3A", "#1E1E1E", GOLD);
       ctx.fillStyle = bet > 1 ? INK : GOLD; ctx.font = "700 8px " + LABEL;
       ctx.fillText("BET", x + 35, by + 8);
@@ -3243,7 +3407,7 @@
     var i, x;
 
     if (S.phase === "play" && S.bestWas > 2 && !S.passedLong) {      // where the longest hang came down
-      var bxLine = distAt(S.bestWas) + BX - S.dist;
+      var bxLine = bestDist + BX - S.dist;                      // where it came down, whatever the speed of either punt
       if (bxLine < VW + 60) {
         ctx.strokeStyle = GOLD; ctx.lineWidth = 4; ctx.setLineDash([10, 9]);
         ctx.beginPath(); ctx.moveTo(bxLine, 96); ctx.lineTo(bxLine, GY + TURF_H); ctx.stroke();
@@ -3444,13 +3608,13 @@
     if (eve > 0.01) { ctx.fillStyle = "rgba(255,120,60," + (eve * 0.08).toFixed(3) + ")"; ctx.fillRect(0, 0, VW, VH); }
     if (S.dreaming > 0 && S.phase === "play") {          // a soft glow while it lasts
       var dg = clamp(Math.min(10 - S.dreaming, S.dreaming) / 1.2, 0, 1) * 0.16;
-      var glow = ctx.createRadialGradient(VW / 2, VH * 0.4, 20, VW / 2, VH * 0.4, Math.max(VW, VH) * 0.7);
-      glow.addColorStop(0, "rgba(255,244,214," + dg.toFixed(3) + ")"); glow.addColorStop(1, "rgba(255,190,220," + (dg * 0.8).toFixed(3) + ")");
+      var dkey = "dream" + VW + "|" + dg.toFixed(3) + "|" + (dg * 0.8).toFixed(3), glow = grads[dkey];
+      if (!glow) { glow = gradKeep(dkey, ctx.createRadialGradient(VW / 2, VH * 0.4, 20, VW / 2, VH * 0.4, Math.max(VW, VH) * 0.7)); glow.addColorStop(0, "rgba(255,244,214," + dg.toFixed(3) + ")"); glow.addColorStop(1, "rgba(255,190,220," + (dg * 0.8).toFixed(3) + ")"); }
       ctx.fillStyle = glow; ctx.fillRect(0, 0, VW, VH);
     }
     if (night > 0.01) { ctx.fillStyle = "rgba(10,14,60," + (night * 0.30).toFixed(3) + ")"; ctx.fillRect(0, 0, VW, VH); }
-    var vig = ctx.createRadialGradient(VW / 2, VH * 0.48, VH * 0.5, VW / 2, VH * 0.48, Math.max(VW, VH) * 0.78);
-    vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.30)");
+    var vig = grads["vig" + VW];
+    if (!vig) { vig = gradKeep("vig" + VW, ctx.createRadialGradient(VW / 2, VH * 0.48, VH * 0.5, VW / 2, VH * 0.48, Math.max(VW, VH) * 0.78)); vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.30)"); }
     ctx.fillStyle = vig; ctx.fillRect(0, 0, VW, VH);
     if (flash > 0.01 && !CALM) { ctx.fillStyle = "rgba(255,255,255," + (flash * 0.6).toFixed(2) + ")"; ctx.fillRect(0, 0, VW, VH); }
 
@@ -3484,11 +3648,17 @@
   }
 
   var last = 0;
+  // While the field is scrolled out of view the game goes on but nothing is drawn. (No IntersectionObserver: always drawn.)
+  var inView = true;
+  if (typeof IntersectionObserver === "function") {
+    new IntersectionObserver(function (seen) { inView = seen[seen.length - 1].isIntersecting; }).observe(canvas);
+  }
   function frame(ts) {
     var dt = Math.min(0.034, (ts - last) / 1000 || 0);
     last = ts;
     requestAnimationFrame(frame);                         // asked for first, so one bad frame can never stop the game
     if (!paused) update(dt);
+    if (!inView) return;
     draw();
     if (paused) {
       ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 0, VW, VH);
@@ -3503,12 +3673,14 @@
                     hits: function (o, y) { return touches(o, S.dist + BX, y); },
                     geo: function () { return { FEET: FEET, FLOOR: FLOOR, BASE: BASE, BED: BED, GY: GY, VW: VW }; },
                     dream: function () { S.dreamAt = S.t + 0.3; }, hold: function (on) { held = on; },
-                    rtp: measureRtp, start: measureStart, rtpAt: rtpAt, gauge: gaugeNow, superPunt: function () { pocket = "S"; }, care: function (d) { if (d !== undefined) dry = d; return { dry: dry, hotLeft: hotLeft, mercyNext: mercyNext, idleGift: idleGift, math: careMath() }; }, popcorn: popcorn, use: usePower, pocket: function (c) { if (c !== undefined) pocket = c; return pocket; }, played: function (n) { if (n !== undefined) played = n; return played; }, blockers: function () { pocket = "B"; }, lives: function (n) { if (n !== undefined) lives = n; return lives; },
+                    rtp: measureRtp, start: measureStart, rtpAt: rtpAt, gauge: gaugeNow, superPunt: function () { pocket = "S"; }, care: function (d, hot) { if (d !== undefined && d !== null) dry = d; if (hot !== undefined) hotLeft = hot; return { dry: dry, hotLeft: hotLeft, mercyNext: mercyNext, idleGift: idleGift, math: careMath() }; }, popcorn: popcorn, use: usePower, pocket: function (c) { if (c !== undefined) pocket = c; return pocket; }, played: function (n) { if (n !== undefined) played = n; return played; }, blockers: function () { pocket = "B"; }, lives: function (n) { if (n !== undefined) lives = n; return lives; },
                     force: function (syms) { forced = syms; }, golds: function (n) { if (n !== undefined) golds = n; return golds; },
                     kit: function (k) { if (k !== undefined) { pocket = k.charAt(0); rack = k.slice(1).split(""); kitSave(); } return pocket + rack.join(""); },
                     extra: function () { return extraLives; }, fx: function () { return { flights: flights.length, shownBank: shownBank, shownPot: shownPot, bank: bank }; }, pot: function (n) { if (n !== undefined) pot = n; return pot; }, pull: pull, keepIt: keep, tapSlot: slotTap, finishNow: function () { die("Downed"); },
-                    spins: function (n) { spins += n; board(); }, slot: function () { return ui; },
+                    spins: function (n) { spins += n || 0; board(); return spins; }, slot: function () { return ui; },
                     spin: function () { return spinOnce(MATH, 9999); },                     // one raw result at the normal odds (it feeds the pot)
+                    settleNow: function () { if (ui.state === "spinning") { reelsLand(); ui.stopped = 3; settle(); } },   // the reels land at once and the pull is settled
+                    slots: function () { return { SLOTS: SLOTS, BOOSTS: BOOSTS, KICK: KICK, MATH: MATH, lent: lent }; },
                     reels: function () { return reel.map(function (r, i) { var j = Math.round(r.q); return { q: r.q, v: r.v, moving: r.moving, armed: !!r.armed, J: r.J, seam: r.seam, kind: r.kind, line: symAt(i, j), above: symAt(i, j - 1), below: symAt(i, j + 1) }; }); },
                     symAt: symAt, missSyms: missSyms, flashes: flashes,
                     cob: function (n) { if (n !== undefined) cob = n; return cob; },

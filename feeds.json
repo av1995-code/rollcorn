@@ -9,7 +9,7 @@
     {"id": "womens-basketball", "name": "Women's basketball", "keywords": ["women's basketball", "womens basketball", "women's hoops", "wbb", "women + basketball"], "hints": ["jan jensen"]},
     {"id": "football", "name": "Football", "keywords": ["football"], "hints": ["kinnick", "ferentz", "quarterback", "touchdown", "bowl game", "nfl draft", "offensive line", "running back", "linebacker"]},
     {"id": "mens-basketball", "name": "Men's basketball", "keywords": ["men's basketball", "mens basketball", "mbb"], "hints": ["mccollum"], "plain": ["basketball"], "loose": ["carver-hawkeye"], "not_if": ["women", "wbb"]},
-    {"id": "wrestling", "name": "Wrestling", "keywords": ["wrestl"], "hints": ["brands", "dual meet"]},
+    {"id": "wrestling", "name": "Wrestling", "keywords": ["wrestl"], "hints": ["brands"]},
     {"id": "volleyball", "name": "Volleyball", "keywords": ["volleyball"]},
     {"id": "baseball", "name": "Baseball", "keywords": ["baseball"], "hints": ["heller"]},
     {"id": "softball", "name": "Softball", "keywords": ["softball"]}
@@ -24,9 +24,9 @@
     {"google_news": "\"Iowa Hawkeyes\" men's basketball", "sport": "mens-basketball"},
     {"google_news": "\"Iowa Hawkeyes\" women's basketball", "sport": "womens-basketball"},
     {"google_news": "\"Iowa Hawkeyes\" wrestling", "sport": "wrestling"},
-    {"google_news": "\"Iowa Hawkeyes\" volleyball", "sport": "volleyball"},
-    {"google_news": "\"Iowa Hawkeyes\" baseball", "sport": "baseball"},
-    {"google_news": "\"Iowa Hawkeyes\" softball", "sport": "softball"}
+    {"google_news": "\"Iowa Hawkeyes\" volleyball", "sport": "volleyball", "strict": true},
+    {"google_news": "\"Iowa Hawkeyes\" baseball", "sport": "baseball", "strict": true},
+    {"google_news": "\"Iowa Hawkeyes\" softball", "sport": "softball", "strict": true}
   ],
   "skip_sources": [],
   "iowa_words": ["iowa", "hawkeye", "hawks", "kinnick", "carver", "ferentz", "cy-hawk"],
