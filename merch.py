@@ -52,7 +52,7 @@ def art(name, cx, cy, width, shape, fill, husk):
 
 def logo(cx, cy, width, fill=GOLD, husk=WHITE):
     """The full logo: the name as an ear of corn."""
-    return art("logo", cx, cy, width, 236 / 505, fill, husk)
+    return art("logo", cx, cy, width, 280 / 550, fill, husk)
 
 
 def one_line(cx, cy, width, fill=BLACK):

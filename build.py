@@ -1743,7 +1743,7 @@ def render(items, sports):
         sports, current="odds", title="Iowa betting lines: %s" % SITE["name"],
         description="Point spreads, totals and moneylines for Iowa's next games.",
         path="odds.html", skip_href="#page", skip_text="Skip to the lines",
-        main=page_main("Odds", "The next games with a line", board), **common)
+        main=page_main("Odds", "The next games with a line", board, art="odds"), **common)
     return pages, common
 
 
@@ -1763,10 +1763,11 @@ def site_data(items, sports, teams):
 
 
 def page_main(title, meta, body, band="", cls="", art=""):
-    """An inside page: a black band with the title on its sport's field (and the season), then the page."""
-    return ('<main class="page%s" id="page"><header class="page-head">%s<a class="crumb" href="./">Home</a>'
+    """An inside page: a black band with the title in its own venue (public/venue-<art>.jpg, placed by the
+    style sheet), the season under it, then the page."""
+    return ('<main class="page%s" id="page"><header class="page-head%s"><a class="crumb" href="./">Home</a>'
             '<h1 class="page-title">%s</h1>%s%s</header>%s</main>' % (
-                " " + cls if cls else "", turf(art), esc(title), '<p class="page-meta">%s</p>' % esc(meta) if meta else "", band, body))
+                " " + cls if cls else "", " venue venue-" + art if art else "", esc(title), '<p class="page-meta">%s</p>' % esc(meta) if meta else "", band, body))
 
 
 def sport_links(sports, current=""):
@@ -1820,7 +1821,7 @@ def render_merch(sports, common):
         sports, current="merch", title="%s merch" % SITE["name"],
         description="%s shirts, a cap and a can cooler with the logo on them." % SITE["name"],
         path="merch.html", skip_href="#page", skip_text="Skip to merch", search=common["search"], data=common["data"],
-        main=page_main("Merch", "Nothing is for sale yet.", merch.page(json.loads((ROOT / "merch.json").read_text(encoding="utf-8")))),
+        main=page_main("Merch", "Nothing is for sale yet.", merch.page(json.loads((ROOT / "merch.json").read_text(encoding="utf-8"))), art="merch"),
         footer="      " + DISCLAIMER)
 
 
