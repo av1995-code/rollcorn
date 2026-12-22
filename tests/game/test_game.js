@@ -381,15 +381,18 @@ test("auto is not idle: twenty-five seconds of auto pulls at game over is not a 
   for (var f = 0; f < 60 * 25 && !cc.care().idleGift; f++) { if (ui.state === "idle") cc.force("KFP"); cc.step(1 / 60, true); }
   assert.strictEqual(cc.care().idleGift, false);
 });
-test("LONGEST line at best distance: it stands where the longest punt came down", function () {
-  var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-best": "10", "rollcorn-hang-bestdist": "3000" }, { record: true }), cc = H.cc;
-  toPlay(cc);
-  var S = cc.state();
-  S.dist = 2500; S.safe = 9; S.y = 200; S.vy = 0;
-  H.log.length = 0;
-  cc.step(1 / 60, false);
-  var drawn = H.log.filter(function (c) { return c[0] === "fillText" && c[1][0] === "LONGEST"; })[0];
-  assert(drawn && Math.abs(drawn[1][1] - (3000 + cc.ballX() - S.dist)) < 1e-6, "LONGEST drawn at " + (drawn ? drawn[1][1] : "nowhere") + ", want " + (3000 + cc.ballX() - S.dist));
+test("no words on the field: while the ball is up, all the writing is on the scoreboard, the corners and the painted grass", function () {
+  var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-used": "9", "rollcorn-hang-spinday": today, "rollcorn-hang-best": "1" }, { record: true }), cc = H.cc;
+  toPlay(cc); keepUp(cc, 30);
+  var S = cc.state(), codes = "TBPUS";
+  cc.step(1 / 60, false); H.log.length = 0;
+  for (var i = 0; i < 300 && S.phase === "play"; i++) {
+    if (i % 60 === 0) { cc.kit(codes.charAt(i / 60)); cc.use(); cc.momentum(0.7); }
+    S.safe = 9; if (S.y > 250) cc.tap();
+    cc.step(1 / 60, false);
+  }
+  var low = H.log.filter(function (c) { return (c[0] === "fillText" || c[0] === "strokeText") && c[1][2] > 78 && c[1][2] < 400 && /[A-Z]{3}/.test(c[1][0]); });
+  assert(!low.length, "written on the field: " + low.slice(0, 3).map(function (c) { return c[1][0]; }).join(", "));
 });
 test("best distance saved: a new longest punt saves the distance it came down at", function () {
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today }), cc = H.cc;
@@ -601,6 +604,72 @@ test("old save: storage from 2026-11-17 (no kit, cob 95, old cause codes) loads,
   assert.strictEqual(ui.state, "idle");
   toPlay(cc); land(cc);
   assert.strictEqual(JSON.parse(H.store["rollcorn-hang-hist"]).length, 6);
+});
+
+// ---------- the power-ups
+function flying(cc) { toPlay(cc); var S = cc.state(); S.obs.length = S.refs.length = S.crows.length = S.kernels.length = S.helmets.length = 0; S.nextX = 1e9; S.laid = 99; S.dreamAt = 0; S.safe = 0; S.shield = false; S.hotT = S.mo = 0; S.y = 220; S.vy = 0; return S; }
+function man(S, cc, ahead) { var g = cc.geo(), o = { kind: "wall", x: S.dist + cc.ballX() + ahead - 24, w: 48, bot: g.FEET - 150 }; S.obs.push(o); return o; }
+test("slow motion: the field covers less than half the ground, then runs at full speed again", function () {
+  var a = fresh().cc, b = fresh().cc, A = flying(a), B = flying(b), da = A.dist, db = B.dist;
+  b.kit("T"); b.use(); keepUp(a, 120); keepUp(b, 120);
+  var k = (B.dist - db) / (A.dist - da); assert(k > 0.38 && k < 0.55, "ran at " + k.toFixed(2));
+  keepUp(b, 60 * 5); assert(B.phase === "play" && Math.abs(B.pace - 1) < 0.05, "still slow: " + B.pace);
+});
+test("afterburner: hold climbs, letting go sinks, it never touches the grass, and it goes through a tower", function () {
+  var cc = fresh().cc, S = flying(cc); cc.kit("S"); cc.use(); S.y = 300;
+  cc.hold(true); steps(cc, 0.4); var up = S.y; assert(up < 290, "held, and did not climb");
+  cc.hold(false); var o = man(S, cc, 500); steps(cc, 2.5);
+  assert.strictEqual(S.phase, "play"); assert(S.y > up, "let go, and did not sink"); assert(o.down && S.smashed === 1, "the tower stood");
+});
+test("shockwave: everyone in reach goes down, uprights stand, and the ball is thrown up", function () {
+  var cc = fresh().cc, S = flying(cc), a = man(S, cc, 150), b = man(S, cc, 450), g = { kind: "gate", x: S.dist + cc.ballX() + 300, w: 34, bot: 300, tip: 195 };
+  S.obs.push(g); cc.kit("B"); cc.use(); var y = S.y; steps(cc, 0.5);
+  assert(a.down && b.down && !g.down, "wrong ones fell"); assert(S.y < y, "the ball was not lifted");
+});
+test("lock-on: a dive from anywhere in reach lands square on the target", function () {
+  [80, 240, 430].forEach(function (ahead) {
+    var cc = fresh().cc, S = flying(cc), o = man(S, cc, ahead); S.y = 120; cc.kit("U"); cc.use(); cc.dive(true);
+    for (var i = 0; i < 90 && !o.down; i++) cc.step(1 / 60, true);
+    assert(o.down && S.trucks === 1 && S.phase === "play", "missed from " + ahead);
+  });
+});
+test("vortex: corn a long way off the path is drawn in and caught", function () {
+  var cc = fresh().cc, S = flying(cc); cc.kit("P"); cc.use(); keepUp(cc, 150); assert(S.got >= 8, "caught " + S.got);
+});
+test("rewind: a hit that would end the punt runs it back, keeps the score, and is spent", function () {
+  var cc = fresh().cc, S = flying(cc); keepUp(cc, 90); cc.kit("H"); S.safe = 0; S.y = 220; S.vy = 0; var pts = S.pts, d = S.dist;
+  S.obs.push({ kind: "wall", x: S.dist + cc.ballX() + 12, w: 48, bot: 60 }); steps(cc, 0.3);
+  assert(S.back, "it was not taken back"); assert.strictEqual(cc.kit(), "");
+  steps(cc, 0.6); assert(S.phase === "play" && !S.back && S.dist < d - 80, "not run back"); assert(S.pts >= pts, "lost points"); assert(S.safe > 0);
+});
+test("two alike in a row go as one charged one; a rewind in the hand steps behind one that can be pressed", function () {
+  var cc = fresh().cc, S = flying(cc); cc.kit("TT"); cc.use(); assert.strictEqual(cc.kit(), ""); assert(S.slowmo > 7.5, "not charged");
+  cc = fresh().cc; S = flying(cc); cc.kit("TH"); cc.use(); assert.strictEqual(cc.kit(), "H"); cc.use(); assert.strictEqual(cc.kit(), "H", "a rewind was pressed");
+});
+test("a pair of power-ups: taking one lets the other go", function () {
+  var cc = fresh().cc, S = flying(cc), x = S.dist + cc.ballX() + 40;
+  S.helmets.push({ x: x, y: 220, ph: 0, kind: "T", pair: 5 }, { x: x, y: 380, ph: 0, kind: "B", pair: 5 });
+  S.safe = 9; for (var i = 0; i < 30; i++) { S.y = i < 14 ? 220 : 380; S.vy = 0; cc.step(1 / 60, true); }
+  assert.strictEqual(cc.kit(), "T");
+});
+
+// ---------- the machine's drive and season card
+test("touchdown: three balls hold 3, 5 and 7, the pick is paid once, and one left waiting is paid when the punt goes up", function () {
+  var cc = fresh().cc, ui = cc.slot(), seen = {};
+  for (var n = 0; n < 60; n++) {
+    cc.spins(3); cc.pull(); cc.settleNow(); if (ui.state === "kick") cc.tapSlot("main"); cc.keepIt(); ui.rewardQ = []; cc.touchdown();
+    for (var i = 0; i < 900 && ui.state !== "pick"; i++) cc.step(1 / 60, true);
+    assert.strictEqual(ui.state, "pick"); assert.strictEqual(JSON.stringify(ui.picks.slice().sort()), "[3,5,7]");
+    var had = cc.spins(), want = ui.picks[0]; cc.pick(0); cc.pick(0); assert.strictEqual(cc.spins(), had + want); seen[want] = 1; steps(cc, 2.6); assert.strictEqual(ui.state, "idle");
+  }
+  assert.strictEqual(Object.keys(seen).length, 3, "always the same ball");
+  cc.touchdown(); for (i = 0; i < 600 && ui.state !== "pick"; i++) cc.step(1 / 60, true);
+  had = cc.spins(); toPlay(cc); assert(cc.spins() >= had + 3, "a pick was lost");
+});
+test("season card: a symbol is stamped once, and a full card pays and starts again", function () {
+  var H = fresh(), cc = H.cc; cc.card(""); cc.stamp("K"); cc.stamp("K"); assert.strictEqual(cc.card(), "K");
+  "CBSLPTUHGF".split("").forEach(function (c, i) { if (i < 9) cc.stamp(c); }); var golds = cc.golds(); cc.stamp("F");
+  assert.strictEqual(cc.card(), ""); assert.strictEqual(cc.golds(), golds + 3); assert.strictEqual(H.store["rollcorn-hang-cards"], "1");
 });
 
 // ---------- run (SHARD=1/4 runs every fourth test from the first, so the suite can be split across processes)

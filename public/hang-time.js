@@ -175,15 +175,14 @@
   var lastPts = 0;                                     // what the punt before this one scored, this visit
   var held = false;                                    // finger, mouse button or key is down
   var superNext = false;                               // won on the slots: the next punt is a super punt
-  var SUPER = { secs: 6, speed: 380, smash: 20, bonus: 100 };
+  var SUPER = { speed: 380, smash: 20 };
   var doubleNext = load("rollcorn-hang-next2x") === 1; // won on the slots: the next punt scores double
-  var freeHelmet = false;                              // won on the slots: the next punt starts with a helmet
 
   var COARSE = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);              // a finger, not a mouse
   var CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);  // the player asked for less motion
   var S = null;                                        // the current punt
   var now = 0, shake = 0, tod = 0, flash = 0, zoom = 0, cheerAt = -9, sparkAt = -9;
-  var particles = [], floaters = [], stars = [];
+  var particles = [], stars = [];
   (function () {
     for (var st = 0; st < 90; st++) stars.push({ x: Math.random(), y: Math.random() * 0.4, r: 0.6 + Math.random() * 1.2, p: Math.random() * 6 });
   })();
@@ -200,7 +199,8 @@
           combo: 0, slowT: 0, sq: 0, mo: 0, hotT: 0, pin: -1, laid: -1, pins: 0, run: [], lastK: null, todayBest: dayStats(0).best,
           newSpins: 0, br: {}, q: 0, beatT: 0, beatN: 0,
           hot: 0, heat: 0, hotMax: 1, fire: false, fired: false, fires: 0, rush: 0, flow: 0, ang: -0.6, av: 0,
-          skid: 0, skidAt: 0, skidV: 0, drops: 0, dropRun: 0, dominoes: 0, bodies: [], gusts: [], inGust: false, pops: [], trailT: 0, trucks: 0, chain: 0, chainMax: 0, chainAt: -99, diveAt: -9, perfect: 0, ptsAt: -9, ptsWas: 0 };
+          tape: [], back: null, home: null, wave: null, slowmo: 0, lock: 0, vortex: 0, burn: 0, pace: 1, used: 0,
+          skid: 0, skidAt: 0, skidV: 0, drops: 0, dropRun: 0, dominoes: 0, bodies: [], gusts: [], inGust: false, trailT: 0, trucks: 0, chain: 0, chainMax: 0, chainAt: -99, diveAt: -9, perfect: 0, ptsAt: -9, ptsWas: 0 };
   }
 
   // ---------- sound: a few synthesized blips, no files ----------
@@ -282,7 +282,7 @@
     kick: function () { tone(170, 0.22, "sine", 0.35, 45); thud(0.35); buzz(20); },
     kernel: function (n) { tone(900 + 70 * Math.min(n || 0, 12), 0.09, "triangle", 0.05); },
     note: function (n) { tone(NOTES[Math.min(n, NOTES.length) - 1] || NOTES[0], 0.14, "triangle", 0.07); },
-    power: function () { [660, 880, 1320].forEach(function (f, i) { tone(f, 0.14, "square", 0.07, 0, i * 0.06); }); },
+    power: function () { tone(587, 0.12, "triangle", 0.12, 880); tone(1175, 0.35, "sine", 0.08, 0, 0.09); },
     saved: function () { tone(220, 0.25, "square", 0.1, 660); thud(0.4); buzz(60); },
     gate: function () { cheerAt = now; roar(0.5); [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.2, "triangle", 0.16, 0, i * 0.07); }); buzz(40); },
     truck: function (n) { thud(0.75); roar(0.25 + 0.05 * n); tone(110, 0.22, "square", 0.12, 42); tone(NOTES[Math.min(n, 9)], 0.2, "triangle", 0.13, NOTES[Math.min(n, 9)] * 1.5, 0.03); buzz(35); },
@@ -364,7 +364,14 @@
   function gaugeNow() { return 0.5 - 0.5 * Math.cos(now * 5.4); }
   // every point is filed under where it came from, so the final score can be shown as a sum
   function times() { return (S.mult || 1) * (S.hotT > 0 ? S.hot || 2 : 1); }      // what a point is worth right now
-  function addPts(n, why) { n *= times(); S.pts += n; S.br[why || "bonus"] = (S.br[why || "bonus"] || 0) + n; }
+  function addPts(n, why) {
+    n *= times(); S.pts += n; S.br[why || "bonus"] = (S.br[why || "bonus"] || 0) + n;
+    if (why === "air" || why === "kernels") return;
+    S.gain = now - (S.gainAt || -9) < 0.9 ? S.gain + n : n; S.gainAt = now;                 // shown beside the score, never on the field
+  }
+  // Nothing is written on the field while the ball is up. The few things worth words take the clock's place on the
+  // scoreboard for a moment; everything else is told by light and sound.
+  function call(text) { S.call = text; S.callAt = now; }
 
   // Momentum: tackles, close calls, kicks through the uprights, corn and pins fill the meter. Full, it is double points for
   // as long as it lasts. Doing more of the same keeps it going, and filling it again while it lasts makes it 3X, 4X, 5X.
@@ -386,9 +393,7 @@
       S.mo = 0; S.heat = 0; S.hot = 2; S.hotT = hotSecs();
     }
     S.hotAt = now; cheerAt = now; S.hotMax = Math.max(S.hotMax, S.hot);
-    floaters.push({ text: S.hot === 2 ? "MOMENTUM: DOUBLE POINTS" : S.hot === MO.top && !S.fired ? "5X: YOU ARE ON FIRE" : S.hot + "X POINTS", life: -0.4, color: GOLD, big: true });
     roar(0.8); tone(330, 0.3, "sawtooth", 0.05, 990); shake = Math.max(shake, 6); cam.kick = 0.06; buzz(40);
-    if (S.hot > 3) fireworks();
     if (S.hot === MO.top && !S.fired) {
       S.fired = S.fire = true; S.fires += 1; S.superT = Math.max(S.superT, FIRE); S.safe = Math.max(S.safe, FIRE + 1.2); S.skid = 0;
       [392, 523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.3, "sawtooth", 0.05, f * 1.5, i * 0.06); }); buzz([40, 40, 80]);
@@ -406,7 +411,7 @@
     return hit;
   }
   function floatFor() { return ballId === "popcorn" ? 1.3 : 0.9; }
-  function pop(text, y, color, big) { S.pops.push({ x: S.dist + BX + 18, y: y, text: text, t: 0, color: color || "#fff", big: big }); if (S.pops.length > 6) S.pops.shift(); }
+
 
   // The drop kick: tap just as the ball meets the grass and it is booted back up. There is a moment before the landing and
   // a moment after it; each one in a row, with nothing cleared in between, leaves less time than the last.
@@ -419,7 +424,7 @@
     S.y = Math.min(S.y, FLOOR); S.safe = Math.max(S.safe, 0.25); S.drops += 1; S.dropRun += 1; S.perfectDrops = (S.perfectDrops || 0) + (clean ? 1 : 0);
     dropsEver += 1; save("rollcorn-hang-drops", dropsEver);
     if (now - S.chainAt < TRUCK.secs) S.chainAt = now;                                      // it keeps a run of tackles alive
-    addPts(pay, "drops"); pop((clean ? "PERFECT DROP KICK  +" : "DROP KICK  +") + pay * times(), FLOOR - 54, clean ? GOLD : "#fff", clean);
+    addPts(pay, "drops");
     sfx.kick(); if (clean) { tone(784, 0.1, "triangle", 0.12); tone(1175, 0.18, "triangle", 0.12, 0, 0.07); S.freeze = 0.045; cam.kick = 0.05; }
     divot(BX, FEET, clean ? 20 : 12); dust(BX, FEET, 9); shake = Math.max(shake, clean ? 8 : 4); S.ringAt = now; S.ringY = FEET;
     momentum(clean ? 0.2 : 0.08);
@@ -436,7 +441,6 @@
     var pay = TRUCK.pay * Math.min(TRUCK.top, S.chain), x = o.x + o.w / 2 - S.dist;
     o.down = true; o.downAt = now; o.passed = true;
     fling(o, 0, false); addPts(pay, "trucks");
-    S.pops.push({ x: o.x + o.w / 2, y: clamp(crestOf(o) - 30, 110, 360), text: (b.hits > 1 ? "DOUBLE " : "") + "DOMINO  +" + pay * times(), t: 0, color: GOLD, big: true });
     burst(x, b.y, 16); dust(x, FEET, 10); shake = Math.max(shake, 10); S.slowT = CALM ? 0 : 0.12; cheerAt = now; sfx.truck(Math.min(9, S.chain + 1));
     momentum(MO.truck);
   }
@@ -466,9 +470,8 @@
     var n = Math.min(TRUCK.top, S.chain), pay = TRUCK.pay * n, x = o.x + o.w / 2 - S.dist;
     var hit = spring(540), square = Math.abs(x - BX) < FLESH.square * (ballId === "pig" ? 1.7 : 1);
     o.down = true; o.downAt = now; o.passed = true; fling(o, hit, square);
-    S.dropRun = 0; S.safe = Math.max(S.safe, 0.45); S.freeze = 0.035 + 0.035 * hit / FASTEST + (square ? 0.02 : 0);
+    S.dropRun = 0; S.home = null; S.safe = Math.max(S.safe, 0.45); S.freeze = 0.035 + 0.035 * hit / FASTEST + (square ? 0.02 : 0);
     addPts(pay, "trucks");
-    pop((n > 1 ? n + " IN A ROW  +" : square ? "BIG HIT  +" : "TRUCKED  +") + pay * times(), Math.max(90, S.y - 34), n > 1 || square ? GOLD : "#fff", n > 2 || square);
     shake = Math.max(shake, 6 + n + 6 * hit / FASTEST); cam.kick = 0.04 + 0.01 * n + (square ? 0.03 : 0); cheerAt = now; S.bamAt = now; S.bamY = S.y; S.ringAt = now; S.ringY = S.y;
     sfx.truck(n); burst(x, S.y, 12 + n * 4); dust(x, S.y, 8);
     momentum(MO.truck);
@@ -487,7 +490,6 @@
     var yard = Math.max(1, Math.ceil(left / YARD)), pay = POINTS.pin - (yard - 1) * POINTS.pinYard;
     S.pin = n; S.pins += 1; S.pinAt = now; pinsEver += 1; save("rollcorn-hang-pins", pinsEver);
     addPts(pay, "pins");
-    floaters.push({ text: "PINNED AT THE " + yard + "  +" + pay * times(), life: -0.3, color: GOLD });
     S.y = FLOOR; spring(540); S.dropRun = 0; S.safe = Math.max(S.safe, 1.1); S.ringAt = now; S.ringY = FEET;
     sfx.gate(); thud(0.5); divot(BX, FEET, 16); burst(BX, FEET - 10, 14); shake = Math.max(shake, 8);
     momentum(MO.pin);
@@ -496,10 +498,7 @@
   var pinsEver = load("rollcorn-hang-pins");
 
   // Lives: a game is three punts. The score carries from one to the next, and the game ends with the third.
-  // Blockers, won on the slots: for a while three teammates run out in front, flatten whatever stands
-  // in the way and swat flags and punts out of the air.
-  var BLOCK = { secs: 10, knock: 15, swat: 10 };
-  var WIND = 10;                                       // seconds of tailwind
+  var BLOCK = { knock: 15, swat: 10 };
   // Quarters: a punt is played in fifteen-second quarters. Each one ends with a bonus and a moment of open field,
   // and the day moves on: dusk by halftime, night by the final whistle. After four it is overtime.
   var QUARTER = { secs: 15, bonus: [50, 75, 100, 200], overtime: 100 };
@@ -511,7 +510,7 @@
     for (var rk = 0; rk < 16; rk++) S.kernels.push({ x: S.dist + VW + 60 + rk * 36, y: 215 + 78 * Math.sin(rk * 0.42 + q), got: false, ph: rk * 0.3, free: true });
     var gold = q === 2 || q === 4;                         // halftime and the final whistle each pay a golden spin
     if (gold) goldSpin();
-    floaters.push({ text: (q === 1 ? "END OF 1ST QUARTER" : q === 2 ? "HALFTIME" : q === 3 ? "END OF 3RD QUARTER" : q === 4 ? "FINAL WHISTLE" : "OVERTIME") + "  +" + pay * times() + (gold ? "  \u00B7  GOLDEN SPIN" : ""), life: -0.5, color: GOLD });
+    call(q === 1 ? "2ND QUARTER" : q === 2 ? "HALFTIME" : q === 3 ? "4TH QUARTER" : q === 4 ? "FINAL WHISTLE" : "OVERTIME");
     sfx.gate(); burst(BX, S.y, 24); shake = Math.max(shake, 5);
   }
   // Spins are earned inside one punt, and each costs more than the last, so the third is a real punt's work.
@@ -550,30 +549,90 @@
     var at = 0;
     if (!pocket) { pocket = code; at = 1; }
     else if (rack.length < KIT - 1) { rack.push(code); at = rack.length + 1; }
-    if (at) kitSave();
+    if (at) { arrange(); kitSave(); }
     return at;
   }
   function stepUp() { if (!pocket && rack.length) { pocket = rack.shift(); kitSave(); return true; } return false; }
-  var POWERS = { H: "HELMET", S: "SUPER PUNT", B: "BLOCKERS", P: "CORN MAGNET", U: "BIG UPRIGHTS", T: "TAILWIND" };
+  // The six. Each one changes how the ball is flown for a few seconds, and they can run together.
+  //   T slow motion: the field slows to a crawl and the ball does not lose its touch
+  //   S afterburner: hold to climb, let go to sink, and go through whatever is in the way; each hit pays more
+  //   B shockwave: a ring that flattens everyone it passes
+  //   U lock-on: a dive flies itself to the nearest target and hits it square
+  //   P vortex: corn from all over spirals in
+  //   H rewind: not pressed. The hit that would have ended the punt is taken back
+  // Two alike in a row go together as one charged one.
+  var POWERS = { H: "REWIND", S: "AFTERBURNER", B: "SHOCKWAVE", P: "VORTEX", U: "LOCK-ON", T: "SLOW MOTION" };
+  var TINT = { H: "#B7A4FF", S: "#FF8A2B", B: "#F3F6FA", P: "#FFCD00", U: "#FF5A48", T: "#74D4FF" };
+  var PW = { slow: 5, pace: 0.42, burn: 4.2, lock: 8, reach: 560, vortex: 8, pull: 330, wave: 640, waveV: 1250, charged: 1.6, tape: 1.7 };
+  var usedEver = load("rollcorn-hang-used");
+  function arrange() { if (pocket === "H" || !pocket) for (var i = 0; i < rack.length; i++) if (rack[i] !== "H") { var h = pocket; pocket = rack[i]; if (h) rack[i] = h; else rack.splice(i, 1); break; } }   // a rewind waits behind: the hand holds one that can be pressed
+  function hasRewind() { return S.shield || pocket === "H" || rack.indexOf("H") >= 0; }
   function usePower() {
-    if (S.phase !== "play" || !pocket || paused) return;
-    var code = pocket; pocket = ""; S.stepT = 0; kitSave();
-    if (code === "H") S.shield = true;
-    else if (code === "B") { S.blockT = BLOCK.secs; S.knocked = S.knocked || 0; }
-    else if (code === "P") S.magnet = true;
-    else if (code === "U") S.wide = true;
-    else if (code === "T") S.windT = WIND;
-    else if (code === "S") {                                // a huge boot: it rockets downfield and nothing can stop it
-      S.superT = SUPER.secs; S.kick = "super"; S.vy = Math.min(S.vy, TAP); S.safe = SUPER.secs + 1.2;
-      addPts(SUPER.bonus);
-      fireworks(); shake = 16; flash = 0.8;
-      tone(110, 0.5, "sawtooth", 0.14, 440); thud(0.6);
+    if (S.phase !== "play" || !pocket || pocket === "H" || paused || S.back) return;
+    var code = pocket, two = rack[0] === code, k = two ? PW.charged : 1; pocket = ""; if (two) rack.shift();
+    stepUp(); arrange(); S.steppedAt = now; kitSave();
+    usedEver += 1; save("rollcorn-hang-used", usedEver); S.used = (S.used || 0) + 1;
+    S.powAt = now; S.powC = TINT[code];
+    if (code === "T") { S.slowmo = S.slowFull = PW.slow * k; tone(620, 0.7, "sine", 0.12, 90); tone(310, 0.9, "triangle", 0.06, 60); }
+    else if (code === "S") {
+      S.burn = S.superT = S.burnFull = PW.burn * k; S.kick = "super"; S.smashRun = 0; S.vy = Math.min(S.vy, -120); S.safe = Math.max(S.safe, S.burn + 1.2); S.skid = 0;
+      shake = Math.max(shake, 9); cam.kick = 0.07; tone(70, 0.9, "sawtooth", 0.13, 320); thud(0.7); roar(0.4);
+    } else if (code === "B") {
+      S.wave = { x: S.dist + BX, y: S.y, r: 10, max: PW.wave * k, n: 0 }; S.vy = Math.min(S.vy, -430); S.safe = Math.max(S.safe, 0.7); S.skid = 0; diving = false; S.freeze = 0.05;
+      shake = Math.max(shake, 12); cam.kick = 0.08; thud(0.9); tone(150, 0.6, "sine", 0.3, 32);
+    } else if (code === "U") { S.lock = S.lockFull = PW.lock * k; tone(880, 0.06, "square", 0.05); tone(1320, 0.12, "square", 0.05, 0, 0.08); }
+    else if (code === "P") {
+      S.vortex = S.vortexFull = PW.vortex * k; tone(180, 0.8, "sine", 0.12, 720);
+      for (var i = 0; i < 14 * k; i++) S.kernels.push({ x: S.dist + BX + 260 + i * 46, y: 210 + 120 * Math.sin(i * 0.9), got: false, ph: i, free: true });
     }
-    floaters.push({ text: POWERS[code] + (code === "S" ? "!  +" + SUPER.bonus * times() : code === "T" ? ": HOLD TO STAY UP" : "!"), life: -0.4, color: GOLD });
-    burst(BX, S.y, code === "S" ? 60 : 16);
-    sfx.power();
+    buzz(30);
   }
-  var blockNext = false;                               // won on the slots: three blockers run with the next punt
+  // Rewind. The last moments of flight are always on tape; a hit that would end the punt runs them backwards instead.
+  function rewind() {
+    if (S.shield) S.shield = false; else { if (pocket === "H") { pocket = ""; stepUp(); } else rack.splice(rack.indexOf("H"), 1); arrange(); kitSave(); }
+    S.back = { t: 0, secs: 0.75, tape: S.tape }; S.tape = []; S.rewinds = (S.rewinds || 0) + 1;
+    S.crows.length = 0; S.skid = 0; S.home = null; S.freeze = 0.09; diving = false; S.powAt = now; S.powC = TINT.H;
+    tone(140, 0.8, "sawtooth", 0.05, 900); tone(90, 0.8, "sine", 0.16, 520); buzz([20, 30, 20]);
+  }
+  function rewindTick(dt) {
+    var b = S.back, e, at;
+    b.t = Math.min(b.secs, b.t + dt); e = b.t / b.secs; e = e * e * (3 - 2 * e);
+    at = b.tape[Math.round((b.tape.length - 1) * (1 - e))];
+    if (at) { S.dist = at.d; S.y = at.y; S.ang = at.a; }
+    if (b.t < b.secs) return;
+    S.back = null; S.trail.length = 0; S.vy = TAP * 0.75; S.av = 0; S.rush = 0; S.safe = 1.5; S.floatLeft = floatFor();
+    S.obs.forEach(function (o) { if (o.kind === "jump" && !o.down && o.x > S.dist + BX) { o.jy = 0; o.jv = 0; o.st = 0; o.crouchAt = 0; } });
+  }
+  // Lock-on. The nearest one that can be reached, and the dive that takes the ball to him.
+  function lockOn() {
+    for (var i = 0, best = null; i < S.obs.length; i++) {
+      var o = S.obs[i], gap = o.x + o.w / 2 - S.dist - BX;
+      if (o.kind === "gate" || o.down || o.passed || o.dream || gap < 6 || gap > PW.reach || crestOf(o) - R - S.y < 24) continue;
+      if (!best || o.x < best.x) best = o;
+    }
+    return best;
+  }
+  function homeIn(dt) {
+    var o = S.home, gap = o.x + o.w / 2 - S.dist - BX, drop = crestOf(o) - R - S.y, left = Math.max(gap / 1500, drop / 900);
+    S.diveAt = now; S.vy = 900; S.safe = Math.max(S.safe, 0.2);
+    if (left > dt) { S.dist += gap * dt / left; S.y += drop * dt / left; return; }
+    S.dist += gap; S.y += drop; truck(o);
+  }
+  // Shockwave: it opens out from the ball, and whoever it reaches goes down.
+  function waveTick(dt) {
+    var w = S.wave, i, o, gap;
+    w.r += PW.waveV * dt; w.x = Math.max(w.x, S.dist + BX);
+    for (i = 0; i < S.obs.length; i++) {
+      o = S.obs[i]; gap = Math.abs(o.x + o.w / 2 - w.x);
+      if (o.down || o.kind === "gate" || o.passed || gap > w.r) continue;
+      o.down = true; o.downAt = now; o.passed = true; w.n += 1; S.knocked = (S.knocked || 0) + 1;
+      fling(o, 500, false); S.bodies[S.bodies.length - 1].vx = S.speed + 160; addPts(BLOCK.knock * Math.min(5, w.n), "trucks");
+      dust(o.x + o.w / 2 - S.dist, FEET, 10); burst(o.x + o.w / 2 - S.dist, crestOf(o), 10); thud(0.4); shake = Math.max(shake, 6); momentum(0.1);
+    }
+    for (i = S.crows.length - 1; i >= 0; i--) if (Math.abs(S.crows[i].x - w.x) < w.r) { burst(S.crows[i].x - S.dist, S.crows[i].y, 6); S.crows.splice(i, 1); addPts(BLOCK.swat, "trucks"); }
+    S.refs.forEach(function (rf) { if (Math.abs(rf.x - w.x) < w.r) rf.st = 2; });
+    if (w.r > w.max) S.wave = null;
+  }
   function start() {
     slotWrapUp(); pourDone(); flights.length = 0;          // a jackpot still pouring is finished: its corn is in the pile, and the chip goes on counting
     reset();
@@ -586,24 +645,23 @@
       gameFeed = 0; gameSpins = 0; gameGolds = 0;
       if (played > 0 && games.length) sceneBase = (sceneBase + 1) % SCENES.length;
     }
-    stepUp();
+    stepUp(); arrange();
     S.base = carry; S.pts = carry;
     punts += 1;
     S.rookie = rookieAt(played);
     if (mercyNext || shortRun()) { S.rookie = Math.max(S.rookie, 0.6); S.mercy = true; mercyNext = false; }   // a kinder punt after a rough patch
-    if (played < ROOKIE.helmets) S.shield = true;          // the first few punts start with a helmet on
+    if (played < ROOKIE.helmets) S.shield = true;          // the first few punts carry a rewind
     S.puntAt = QUARTER.secs * 3 + 1;                       // the other team only punts back in the fourth quarter
     played += 1; save("rollcorn-hang-played", played);
     // A dream punt: rare and never announced. For ten seconds everything gets out of the way.
     if (punts > 3 && Math.random() < 0.04) S.dreamAt = 3 + Math.random() * 4;
-    particles.length = 0; floaters.length = 0;
+    particles.length = 0;
     S.phase = "play";
     // the kick: how well the tap was timed against the gauge
     var g = gaugeNow();
     if (Math.abs(g - SWEET) <= 0.07 + 0.08 * S.rookie) {
       S.kick = "perfect"; S.perfect = 1; S.vy = PUNT * 1.14; S.safe = 1.6; S.pts += POINTS.perfect * (doubleNext ? 2 : 1); S.br.bonus = POINTS.perfect * (doubleNext ? 2 : 1);
       burst(BX, FEET - 34, 26); shake = 7; cheerAt = now; S.mo = MO.perfect; roar(0.4);
-      floaters.push({ text: "PERFECT PUNT  +" + POINTS.perfect * (doubleNext ? 2 : 1), life: 0, color: GOLD });
       tone(660, 0.12, "triangle", 0.12); tone(990, 0.2, "triangle", 0.12, 0, 0.09);
     } else if (g >= 0.5) {
       S.kick = "good"; S.vy = PUNT * (0.9 + 0.2 * (g - 0.5)); S.pts += POINTS.good * (doubleNext ? 2 : 1); S.br.bonus = POINTS.good * (doubleNext ? 2 : 1);
@@ -613,7 +671,6 @@
     if (doubleNext) { S.mult = 2; doubleNext = false; save("rollcorn-hang-next2x", 0); }    // won on the slots: this punt scores double
     if (lives === 1 && carry > 0) {                        // the last life: everything on it counts double
       S.mult += 1; S.lastLife = true;
-      floaters.push({ text: "LAST LIFE: DOUBLE POINTS", life: -0.6, color: GOLD });
     }
     S.speed = S.flow = 210 - 30 * S.rookie; S.floatLeft = floatFor(); S.av = -16;
     S.nextX = BX + 520 + 160 * S.rookie;
@@ -653,12 +710,12 @@
       if (S.phase === "over" && S.rw < 1) return;          // the ball is still on its way back, and the gauge is not showing yet
       start(); return;
     }
-    if (S.phase !== "play") return;
+    if (S.phase !== "play" || S.back) return;
     if (S.skid) { dropKick(S.skidV, now - S.skidAt); S.taps.push(S.t); return; }                       // it has just landed: is the boot there in time?
     var soon = S.vy > 260 ? (FLOOR - S.y) / S.vy : 9;
     if (soon < DROP.early * dropEase()) { dropKick(S.vy, soon); S.taps.push(S.t); return; }            // it is just about to
     S.av -= 2.5; S.rush *= 0.95;                           // a tap costs a little of the speed
-    S.vy = TAP; diving = false;                            // a tap always pulls out of a dive
+    S.vy = S.burn > 0 ? Math.min(S.vy, -200) : TAP; diving = false; S.home = null;                            // a tap always pulls out of a dive
     S.floatLeft = floatFor();
     S.sq = 1;
     S.taps.push(S.t);
@@ -691,7 +748,7 @@
     reach += (Math.max(reach, BASE - 170) - reach) * rk;         // and a new player meets shorter ones
     if (kind === "gate") {
       reach = clamp(reach, 180, BASE - 110);
-      o = { kind: kind, x: x, w: 34, bot: reach, tip: reach - (S.wide ? 210 : 105) };   // crossbar at `bot`, uprights up to `tip`
+      o = { kind: kind, x: x, w: 34, bot: reach, tip: reach - 105 };   // crossbar at `bot`, uprights up to `tip`
       ky = reach - 52;
     } else if (kind === "jump") {
       o = { kind: kind, x: x, w: 48, bot: BASE, apex: 88 + tall * 140, jy: 0, jv: 0, st: 0 };   // a returner who leaps as the ball arrives; apex is how far his feet leave the grass
@@ -718,17 +775,18 @@
     S.lastK = { x: kx, y: ky };
     if (S.mercy && n === 2) S.kernels.push({ x: x - step * 0.45, y: clamp(S.lastC - 80, 90, BASE - 120), got: false, ph: 0, spin: true });   // and a golden ear early on
     if (n > 3 && Math.random() < 0.045) S.kernels.push({ x: x - step * 0.45, y: clamp(S.lastC - 90 + (Math.random() - 0.5) * 120, 70, BASE - 110), got: false, ph: Math.random() * 6, spin: true });
-    if (n % 9 === 5 || (n > 6 && n % 9 === 1)) {                 // something to catch: a helmet, or now and then another boost
-      var pk = n % 9 === 5 && Math.random() < 0.55 ? "H" : "PTB".charAt(Math.floor(Math.random() * 3));
-      S.helmets.push({ x: x - step / 2, y: (S.lastC + reach) / 2 - 70, ph: Math.random() * 6, kind: pk });
+    if (n % 8 === 5) {                                           // two power-ups, one high and one low: taking one lets the other go
+      var pool = "TTTBBBUUUPPPHHS", k1 = pool.charAt(Math.floor(Math.random() * pool.length)), k2 = k1, my = clamp((S.lastC + reach) / 2 - 60, 160, BASE - 170);
+      while (k2 === k1) k2 = pool.charAt(Math.floor(Math.random() * pool.length));
+      S.helmets.push({ x: x - step / 2, y: my - 78, ph: n, kind: k1, pair: n }, { x: x - step / 2, y: my + 78, ph: n + 2, kind: k2, pair: n });
     }
     // an updraft between two of them, with corn up the middle of it
-    var gust = q >= 1 && n % 5 === 3 && !blitz && S.dreaming <= 0 && x - og !== PIN.clear && step > 230;
+    var gust = q >= 1 && n % 5 === 3 && n % 8 !== 5 && !blitz && S.dreaming <= 0 && x - og !== PIN.clear && step > 230;
     if (gust) {
       S.gusts.push({ x: x - step / 2 - 60, w: 120 });
       for (var gk = 0; gk < 4; gk++) S.kernels.push({ x: x - step / 2 - 24 + gk * 16, y: 300 - gk * 48, got: false, big: gk === 3, ph: gk, free: true });
     }
-    if (!gust && n > 4 && n % 9 !== 5 && S.dreaming <= 0 && q >= 1 && x - og !== PIN.clear && Math.random() < 0.28 * (1 - rk)) S.refs.push({ x: x - step / 2, st: 0, wind: 0 });
+    if (!gust && n > 4 && n % 8 !== 5 && S.dreaming <= 0 && q >= 1 && x - og !== PIN.clear && Math.random() < 0.28 * (1 - rk)) S.refs.push({ x: x - step / 2, st: 0, wind: 0 });
     if (beat === 5) o.blitz = true;                              // first of the three: blow the whistle when it gets close
     if (S.dreaming > 0) o.dream = true;
     S.obs.push(o);
@@ -743,7 +801,6 @@
       cob -= COB;
       if (S.phase === "play") {                            // mid-punt it counts with the punt
         S.got += 50; sfx.gate(); burst(VW / 2, 120, 40);
-        floaters.push({ text: "FULL EAR  +50", life: 0, color: GOLD });
       } else {                                             // on the machine it is banked at once, and the rewards row says so
         bank += 50; earned += 50; save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned);
         reward("FULL EAR:  +50 CORN", function () { flyCorn(8, VW / 2, PANEL.y + 193, "corn"); bankAt = now + FLY; slotSfx.boost(); });
@@ -754,6 +811,7 @@
   }
 
   function fireworks() {
+    if (S.phase === "play") return;                      // not across the player's view
     var colors = [GOLD, "#FFFFFF", "#FFE88A"];
     for (var f = 0; f < 3; f++) {
       var fx = VW * (0.3 + f * 0.2), fy = 110 + Math.random() * 70, col = colors[f % colors.length];
@@ -836,14 +894,14 @@
   };
   var REEL = "KFPHCSBLUTG";   // kernel, football, popcorn, helmet, the Roll Corn mark (jackpot), super punt
   var WINS = [
-    { syms: "PPP", pay: 0, magnet: true, weight: 6, text: "CORN MAGNET READY" },
-    { syms: "UUU", pay: 0, wide: true, weight: 6, text: "BIG UPRIGHTS READY" },
-    { syms: "TTT", pay: 0, wind: true, weight: 6, text: "TAILWIND READY" },
-    { syms: "HHH", pay: 0, helmet: true, weight: 6, text: "HELMET READY" },
+    { syms: "PPP", pay: 0, magnet: true, weight: 6, text: "VORTEX READY" },
+    { syms: "UUU", pay: 0, wide: true, weight: 6, text: "LOCK-ON READY" },
+    { syms: "TTT", pay: 0, wind: true, weight: 6, text: "SLOW MOTION READY" },
+    { syms: "HHH", pay: 0, helmet: true, weight: 6, text: "REWIND READY" },
     { syms: "FFF", pay: 25, weight: 10, text: "+25 CORN, 2X POINTS NEXT PUNT" },
     { syms: "KKK", pay: 15, weight: 12, text: "+15 CORN" },
-    { syms: "SSS", pay: 0, superPunt: true, weight: 5, text: "SUPER PUNT READY" },
-    { syms: "BBB", pay: 0, blockers: true, weight: 8, text: "BLOCKERS READY" },
+    { syms: "SSS", pay: 0, superPunt: true, weight: 5, text: "AFTERBURNER READY" },
+    { syms: "BBB", pay: 0, blockers: true, weight: 8, text: "SHOCKWAVE READY" },
     { syms: "LLL", pay: 0, life: true, weight: 4, text: "EXTRA LIFE" },
     { syms: "GGG", pay: 0, bonus: true, weight: 9, text: "BONUS KICK" },
     { pair: true, pay: 5, weight: 30, text: "PAIR  +5 CORN" }
@@ -1031,7 +1089,7 @@
     save("rollcorn-hang-spins", spins); save("rollcorn-hang-golds", golds);
   }
   var ui = { state: "idle", sp: null, t: 0, stopAt: [0, 0, 0], stopped: 3, pend: 0, doubles: 0, msg: "" };
-  var PANEL = { w: 280, h: 206, y: 270 };
+  var PANEL = { w: 280, h: 228, y: 249 };
   // The stake: one, two or three spins on a pull. Corn prizes are multiplied to match and pull() feeds the pot for every
   // spin staked, so the return by the sums stays 95%. A power-up cannot be multiplied, so the rest of its worth comes as corn;
   // so does the rest of 2X points. Three in a row gives a spin back for each spin staked. A boost is not multiplied (boosted),
@@ -1071,7 +1129,7 @@
   }
   function reward(text, fx) { (ui.rewardQ = ui.rewardQ || []).push({ text: text, fx: fx }); }
   function payNext() {                                   // the rewards row: one at a time, and never on top of a result
-    if (!ui.rewardQ || !ui.rewardQ.length || now < (ui.rewardAt || 0) || !slotVisible() || ui.state === "spinning" || ui.state === "respin" || ui.state === "flip" || ui.state === "kick") return;
+    if (!ui.rewardQ || !ui.rewardQ.length || now < (ui.rewardAt || 0) || !slotVisible() || ui.state === "spinning" || ui.state === "respin" || ui.state === "flip" || ui.state === "kick" || ui.state === "pick") return;
     var r = ui.rewardQ.shift();
     ui.reward = r.text; ui.rewardNow = now; ui.rewardAt = now + 1.4;
     if (r.fx) r.fx();
@@ -1083,9 +1141,10 @@
       slotSfx.boost(); popcorn(14, 0.7);
     };
   }
-  // The harvest: every pull and every win adds to a track with five rewards along it. Finish it and it starts again, a little longer.
+  // The drive: every pull and every win moves the ball up a field with five rewards along it. The last is a touchdown, and a pick
+  // of three balls (see pickStart). Then a new drive starts, a little longer.
   var HARVEST = [{ at: 100, spins: 2, text: "2 SPINS" }, { at: 250, corn: 50, text: "50 CORN" }, { at: 450, gold: true, text: "GOLDEN SPIN" },
-                 { at: 700, boost: true, text: "POWER-UP" }, { at: 1000, spins: 5, text: "5 SPINS" }];
+                 { at: 700, boost: true, text: "POWER-UP" }, { at: 1000, td: true, text: "TOUCHDOWN" }];
   var hv = loadText("rollcorn-hang-harvest").split("|"), hvLevel = parseInt(hv[0], 10) || 0, hvPts = parseFloat(hv[1]) || 0;
   function hvAt(i) { return Math.round(HARVEST[i].at * (1 + 0.25 * hvLevel)); }
   function hvNext() { for (var i = 0; i < HARVEST.length; i++) if (hvPts < hvAt(i)) return i; return HARVEST.length - 1; }
@@ -1096,18 +1155,51 @@
       if (before < hvAt(i) && hvPts >= hvAt(i)) {
         r = HARVEST[i];
         if (r.spins) spins += r.spins;
+        if (r.td) { ui.td = (ui.td || 0) + 1; save("rollcorn-hang-td", ui.td); }
         if (r.corn) { bank += r.corn; earned += r.corn; ui.tally = (ui.tally || 0) + r.corn; }
         if (r.gold) { spins += 1; golds += 1; }
         var gift = r.boost ? "BSPTUH".charAt(Math.floor(Math.random() * 6)) : "", giftAt = gift ? gain(gift) : 0;
         if (gift && !giftAt) { gift = ""; spins += 2; }                    // no room on the sideline: two spins instead
         var hold = gift ? { sym: gift, x0: VW / 2, y0: PANEL.y + 193, to: "kit" + giftAt, t: -Infinity } : null;   // waits, out of sight, for its line
         if (hold) flights.push(hold);
-        reward("REWARD:  " + (gift ? POWERS[gift] : r.boost ? "2 SPINS" : r.text), harvestFx(gift, hold, r.corn));
+        reward(r.td ? "TOUCHDOWN" : "REWARD:  " + (gift ? POWERS[gift] : r.boost ? "2 SPINS" : r.text), harvestFx(gift, hold, r.corn));
         if (i === HARVEST.length - 1) { hvLevel += 1; hvPts = 0; }
       }
     }
     save("rollcorn-hang-harvest", hvLevel + "|" + hvPts.toFixed(0)); save("rollcorn-hang-spins", spins); save("rollcorn-hang-golds", golds);
     save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned);
+  }
+  // A touchdown: three balls, holding 3, 5 and 7 spins in an order drawn at random before the player picks. It is a straight
+  // one in three, 5 on average; what the other two held is shown afterwards, and is what they really held.
+  var PICK = [3, 5, 7];
+  ui.td = load("rollcorn-hang-td");
+  function pickStart() {
+    ui.picks = PICK.slice();
+    for (var i = 2; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = ui.picks[i]; ui.picks[i] = ui.picks[j]; ui.picks[j] = t; }
+    ui.state = "pick"; ui.pickAt = now; ui.auto = false; ui.count = null; roar(0.6); slotSfx.boost();
+    say("Touchdown! Pick one of three balls for 3, 5 or 7 spins."); board();
+  }
+  function pickNow(i) {
+    if (ui.state !== "pick") return;
+    ui.state = "picked"; ui.pickI = i; ui.pickAt = now; ui.td -= 1; spins += ui.picks[i];
+    save("rollcorn-hang-td", ui.td); save("rollcorn-hang-spins", spins);
+    ui.msg = "+" + ui.picks[i] + " SPINS"; ui.quietAt = now; ui.winNow = now; ui.size = ui.picks[i] > 5 ? 3 : 2; cheerAt = now;
+    sfx.kick(); slotSfx.win(ui.picks[i] > 5, SLOT_BEAT); popcorn(ui.picks[i] * 4, 1); buzz([20, 60, 40]);
+    say(ui.picks[i] + " spins."); board();
+  }
+  // The season card: a square for every symbol. Three of a kind stamps its square; a full card pays, and a new one starts.
+  var CARD = { corn: 150, golds: 3 };
+  var card = loadText("rollcorn-hang-card"), cards = load("rollcorn-hang-cards");
+  function stamp(ch) {
+    if (card.indexOf(ch) >= 0) return;
+    card += ch; ui.stampAt = now; ui.stampC = ch;
+    if (card.length >= SHOW.length) {
+      card = ""; cards += 1; bank += CARD.corn; earned += CARD.corn; ui.tally = (ui.tally || 0) + CARD.corn;
+      for (var i = 0; i < CARD.golds; i++) goldSpin();
+      save("rollcorn-hang-cards", cards); save("rollcorn-hang-kernels", bank); save("rollcorn-hang-earned", earned);
+      reward("CARD FULL:  +" + CARD.corn + " CORN, " + CARD.golds + " GOLDEN SPINS", function () { flyCorn(10, VW / 2, PANEL.y + 214, "corn"); bankAt = now + FLY; sfx.gate(); popcorn(50, 1.6); });
+    }
+    save("rollcorn-hang-card", card);
   }
   // Spins come back on their own: one every ten minutes, while there are fewer than five.
   var REFILL = { ms: 600000, cap: 5 };
@@ -1169,7 +1261,7 @@
   }
   save("rollcorn-hang-seen", Date.now());
   var SHOW = "CBSLPTUHGFK";                             // the order the prize list turns over in
-  var PRIZE = { B: "BLOCKERS", S: "SUPER PUNT", L: "EXTRA LIFE", P: "CORN MAGNET", T: "TAILWIND", U: "BIG UPRIGHTS", H: "HELMET", G: "BONUS KICK", F: "+25 CORN AND 2X POINTS", K: "+15 CORN" };
+  var PRIZE = { B: "SHOCKWAVE", S: "AFTERBURNER", L: "EXTRA LIFE", P: "VORTEX", T: "SLOW MOTION", U: "LOCK-ON", H: "REWIND", G: "BONUS KICK", F: "+25 CORN AND 2X POINTS", K: "+15 CORN" };
   var streak = load("rollcorn-hang-streak"), spinDay = "";
   // Daily spins: three, and one more for each day in a row, up to seven. (site.js tells the front page the
   // same thing from the same two keys; if this rule changes, change it there too.)
@@ -1217,8 +1309,8 @@
     var turning = ui.state === "spinning" || ui.state === "respin" || ui.state === "flip", choosing = ui.state === "double" || ui.state === "pair";
     var at = document.activeElement, was = keyed && (at === spinBtn || at === keepBtn || at === doubleBtn) ? at : null;
     var waiting = away && S.phase === "intro" && spins > 0;
-    setHidden(spinBtn, !waiting && !(show && (turning || ui.state === "kick" || (ui.state === "idle" && spins > 0))));
-    setText(spinBtn, waiting ? "Slots (" + spins + (spins === 1 ? " spin)" : " spins)") : ui.state === "kick" ? "Kick!" : turning ? "Stop the reel" : (golds > 0 ? "Golden spin" : "Spin" + (stakeNow() > 1 ? " x" + stakeNow() : "")) + " (" + spins + " left)");
+    setHidden(spinBtn, !waiting && !(show && (turning || ui.state === "kick" || ui.state === "pick" || (ui.state === "idle" && spins > 0))));
+    setText(spinBtn, waiting ? "Slots (" + spins + (spins === 1 ? " spin)" : " spins)") : ui.state === "kick" ? "Kick!" : ui.state === "pick" ? "Pick the middle ball" : turning ? "Stop the reel" : (golds > 0 ? "Golden spin" : "Spin" + (stakeNow() > 1 ? " x" + stakeNow() : "")) + " (" + spins + " left)");
     setHidden(keepBtn, !(show && choosing)); setHidden(doubleBtn, !(show && choosing));
     setText(keepBtn, "Keep " + ui.pend + " corn");
     setText(doubleBtn, ui.state === "pair" ? "Try for three of a kind" : "Double or nothing");
@@ -1288,6 +1380,7 @@
   function reelsLand() { for (var i = 0; i < 3; i++) if (reel[i].moving) { if (!reel[i].armed) reel[i].tb = Math.min(reel[i].tb, ui.t); reelAt(i, 1e9); } }
   function pull() {
     away = false;
+    pickNow(1); if (ui.state === "picked") ui.state = "idle";
     if (spins <= 0) return;
     lastInput = now;                                       // a pull is the player at the machine, auto pulls included: not a pause
     countDone(); pourDone();
@@ -1338,6 +1431,7 @@
     var twice = sp.syms === "FFF" && doubleNext;           // 2X points are already waiting for the next punt: this 2X is paid in corn
     if (twice) { sp.pay += SLOTS.doubleValue; sp.text = "2X ALREADY ON  +" + sp.pay + " CORN"; }
     if (sp.life && lives <= 0) sp.text = "EXTRA LIFE: YOUR GAME GOES ON";
+    if (sp.syms.charAt(0) === sp.syms.charAt(1) && sp.syms.charAt(1) === sp.syms.charAt(2)) stamp(sp.syms.charAt(0));
     ui.msg = sp.text; ui.quietAt = now; ui.count = null;
     var size = ui.size = sizeOf(worth(sp) + (sp.syms === "FFF" && !twice ? SLOTS.doubleValue : 0));      // 2X points count in the show as in the sums
     ui.rewardAt = Math.max(ui.rewardAt || 0, now + SLOT_BEAT + 0.3);
@@ -1347,7 +1441,7 @@
     ui.runBet = ui.streak === 1 ? ui.betNow || 1 : Math.min(ui.runBet || 1, ui.betNow || 1);   // the run's smallest stake
     if (ui.streak === 2) reward("2 WINS IN A ROW");
     if (ui.streak >= 3) {                                  // a spin back for every spin of the run's smallest stake, so raising it on the cue gains nothing
-      ui.streak = 0; spins += ui.runBet; save("rollcorn-hang-spins", spins);
+      ui.streak = 0; ui.threeAt = now; spins += ui.runBet; save("rollcorn-hang-spins", spins);
       reward("3 IN A ROW:  +" + ui.runBet + (ui.runBet > 1 ? " SPINS" : " SPIN"), function () { slotSfx.token(); popcorn(12, 0.6); });
     }
     if (SHOWN.popcorn[size]) popcorn(SHOWN.popcorn[size], SHOWN.popSecs[size], SLOT_BEAT);
@@ -1499,6 +1593,7 @@
     if (ui.state === "respin") landRespin();
     if (ui.state === "flip") landFlip();
     if (ui.state === "kick") kickNow(true);
+    pickNow(1); if (ui.state === "picked") ui.state = "idle";
     if (ui.state === "double" || ui.state === "pair") keep();
     ui.rewardQ = []; flights.forEach(function (f) { if (f.t === -Infinity) f.t = 0; });   // lines still waiting are dropped; their prizes are already given
   }
@@ -1507,6 +1602,8 @@
     wake();
     lastInput = now;
     if (ui.state === "spinning") stopReel();
+    else if (ui.state === "pick") { if (now - ui.pickAt > 0.4) pickNow(side === "main" || ui.tapX === undefined ? 1 : ui.tapX < VW / 2 - 38 ? 0 : ui.tapX > VW / 2 + 38 ? 2 : 1); }
+    else if (ui.state === "picked") { if (now - ui.pickAt > 0.8) ui.state = "idle"; }
     else if (ui.state === "kick") kickNow();
     else if (ui.state === "respin" || ui.state === "flip") { for (var bi = 0; bi < 3; bi++) reelBrake(bi, ui.t); ui.until = Math.max(ui.t, reel[0].moving ? reel[0].T : 0, reel[1].moving ? reel[1].T : 0, reel[2].moving ? reel[2].T : 0); }
     else if (ui.state === "pair") { if (side === "right") respin(); else keep(); }
@@ -1524,6 +1621,8 @@
       while (ui.count.k < ck) { ui.count.k += 1; if (!ui.count.silent) slotSfx.coin(ui.count.k); }
     }
     payNext();
+    if (ui.state === "picked" && now - ui.pickAt > 2.4) { ui.state = "idle"; board(); }
+    if (ui.td > 0 && ui.state === "idle" && slotVisible() && !counting() && !ui.pour && !(ui.rewardQ && ui.rewardQ.length) && now - (ui.rewardNow || -9) > 1.1 && now >= (ui.rewardAt || 0)) pickStart();
     if (ui.state === "respin" || ui.state === "flip" || ui.state === "spinning") {
       var lead = -1, was = [reel[0].moving, reel[1].moving, reel[2].moving];
       for (var ri = 0; ri < 3; ri++) if (reel[ri].moving) { reelAt(ri, ui.t + dt); lead = ri; }
@@ -1799,11 +1898,10 @@
       if (d.done || drillAt(d) < d.need) continue;
       d.done = true; d.doneAt = now; drill.stars += 1; S.drills = (S.drills || 0) + 1;
       var pay = 15 * (drillLevel() + 1); S.got += pay; S.drillPay = (S.drillPay || 0) + pay;       // what a drill pays does not count as corn caught
-      floaters.push({ text: "DRILL DONE: " + drillText(d).toUpperCase(), life: -0.7, color: "#fff" });
-      sfx.drill(); burst(VW / 2, 120, 24);
+      sfx.drill();
       if (drill.stars >= 3) {
         drill.stars = 0; drill.rank += 1; S.rankUp = rankName(drill.rank); spins += 2; save("rollcorn-hang-spins", spins);
-        floaters.push({ text: "PROMOTED: " + S.rankUp.toUpperCase(), life: -1.2, color: GOLD, big: true }); fireworks(); roar(0.9);
+        call(S.rankUp.toUpperCase()); roar(0.9);
       }
       drillSave();
     }
@@ -1839,34 +1937,19 @@
   var tutor = played === 0, tutorStep = 0;
   var trucksEver = load("rollcorn-hang-trucks");
   function tutorText() {
-    if (S.phase === "play" && !tutor && trucksEver + S.trucks < 3 && S.t > 2) {                // and until it has been done a few times, when to dive on somebody
-      for (var ti = 0; ti < S.obs.length; ti++) {
-        var to = S.obs[ti], tg = to.x - S.dist - BX;
-        if (to.kind !== "gate" && !to.down && !to.passed && tg > 0 && tg < 330 && S.y < crestOf(to) - 40) return (COARSE ? "DRAG DOWN" : "DOWN ARROW") + " WHEN THE RING CLOSES";
-      }
-    }
-    if (S.phase === "play" && pinsEver < 2 && S.pin < 0) {  // until it has been done twice, say what the gold is for
-      var gap = goalX(openGoal(S.dist + BX)) - S.dist - BX;
-      if (gap < 460 && gap > 40) return (COARSE ? "DRAG DOWN" : "DOWN ARROW") + ": DIVE INTO THE GOLD";
-    }
-    if (S.phase === "play" && !tutor && dropsEver < 3 && S.vy > 240 && S.y > FLOOR - 190 && S.safe <= 0) return "TAP AS IT LANDS: DROP KICK";
     if (!tutor || S.phase !== "play") return "";
     var touch = COARSE;
     if (tutorStep === 0) { if (S.taps.length >= 3) tutorStep = 1; return touch ? "TAP TO RISE" : "CLICK TO RISE"; }
     if (tutorStep === 1) { if (S.floating) S.floated = (S.floated || 0) + 1; if ((S.floated || 0) > 25 || S.t > 9) { tutorStep = 2; if (!pocket) { pocket = "B"; kitSave(); } } return "HOLD AFTER A " + (touch ? "TAP" : "CLICK") + " TO FLOAT"; }
-    if (tutorStep === 2) { if (!pocket) tutorStep = 3; return (touch ? "TAP THE BADGE TO USE YOUR " : "PRESS SPACE TO USE YOUR ") + (POWERS[pocket] || "POWER-UP"); }
+    if (tutorStep === 2) { if (!pocket) tutorStep = 3; return (touch ? "TAP THE RING TOP RIGHT" : "PRESS SPACE") ; }
     if (tutorStep === 3) { if (S.dove || S.t > (S.tutorAt = S.tutorAt || S.t) + 5) { tutor = false; } return touch ? "DRAG DOWN TO DIVE" : "DOWN ARROW TO DIVE"; }
     return "";
   }
-  var tutorOn = false;                                 // a prompt is showing: what the game says goes under it
-  function tutorDraw() {
-    var text = tutorText();
-    tutorOn = !!text;
-    if (!text) return;
-    ctx.font = "700 15px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    var tw = Math.min(VW - 16, ctx.measureText(text).width + 30);
-    panel(VW / 2 - tw / 2, 106, tw, 28); ctx.fillStyle = GOLD; ctx.fillRect(VW / 2 - tw / 2, 106, tw, 2);
-    ctx.fillStyle = Math.sin(now * 6) > -0.4 ? GOLD : "#fff"; ctx.fillText(text, VW / 2, 121, tw - 16);
+  // Between punts, one thing worth trying that has not been done much yet.
+  function tip() {
+    var down = COARSE ? "Drag down" : "Down arrow";
+    return played < 1 ? "" : trucksEver < 3 ? down + " over a player to flatten him" : pinsEver < 2 ? down + " into the gold strip to pin the punt" :
+      dropsEver < 3 ? "Tap just as the ball lands to kick it back up" : usedEver < 3 ? (COARSE ? "Tap the power-up to use it" : "Press space to use a power-up") : "";
   }
   // Five things to build, three levels each. Each build costs corn and pays a spin; finishing the lot pays ten and starts a bigger stadium.
   var BUILD = [["Bleachers", 150], ["Scoreboard", 250], ["Press box", 400], ["Lights", 600], ["Tunnel", 900]];
@@ -1979,7 +2062,7 @@
     downY = e.clientY; pressed = true;
     if (paused) { resume(); return; }
     var box = canvas.getBoundingClientRect(), px = (e.clientX - box.left) / U, py = (e.clientY - box.top) / U;
-    if (slotVisible() && px > VW / 2 - PANEL.w / 2 && px < VW / 2 + PANEL.w / 2 + 34 && py > PANEL.y && py < PANEL.y + PANEL.h) {
+    if (slotVisible() && px > VW / 2 - PANEL.w / 2 && px < VW / 2 + PANEL.w / 2 + 34 && py > PANEL.y && py < PANEL.y + PANEL.h) { ui.tapX = px;
       if (S.phase === "over" && S.wait < 0.8) return;        // the machine has only just come up under the player's thumb
       if (ui.auto) {                                       // any tap ends an auto run; one on a bonus kick still kicks
         ui.auto = false; tone(300, 0.08, "sine", 0.06); board();
@@ -2151,7 +2234,13 @@
   // ---------- particles ----------
 
   function burst(x, y, n) {            // confetti, thrown up
-    if (S.phase === "play") n = Math.ceil(n * 0.5);       // fewer while the ball is in the air
+    if (S.phase === "play") {                             // in the air it is sparks: quick, bright and gone
+      for (var k = 0; k < Math.min(18, n); k++) {
+        var sa = Math.random() * Math.PI * 2, sv = 160 + Math.random() * 420;
+        particles.push({ kind: "spark", x: x, y: y, vx: Math.cos(sa) * sv + 90, vy: Math.sin(sa) * sv - 60, life: 0, max: 0.18 + Math.random() * 0.3, size: 1 + Math.random() * 1.6 });
+      }
+      return;
+    }
     for (var i = 0; i < n; i++) {
       var a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, v = 120 + Math.random() * 260;
       particles.push({ kind: "kernel", x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
@@ -2173,7 +2262,6 @@
     }
   }
 
-  function popsTick(dt) { for (var i = S.pops.length - 1; i >= 0; i--) { S.pops[i].t += dt; if (S.pops[i].t > 0.95) S.pops.splice(i, 1); } }
 
   // ---------- the clock ----------
 
@@ -2194,7 +2282,7 @@
       var p = particles[j];
       p.life += dt;
       if (p.life < 0) continue;                           // fireworks go up one after another
-      p.vy += (p.kind === "kernel" ? 520 : p.kind === "grass" ? 640 : p.kind === "dust" ? 120 : p.kind === "fw" ? 70 : 0) * dt;
+      p.vy += (p.kind === "kernel" ? 520 : p.kind === "grass" ? 640 : p.kind === "spark" ? 700 : p.kind === "dust" ? 120 : p.kind === "fw" ? 70 : 0) * dt;
       if (p.kind === "fw") {
         p.vx *= 1 - dt * 1.6; p.vy *= 1 - dt * 1.6; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.life > p.max) particles.splice(j, 1);
@@ -2204,11 +2292,6 @@
       if (p.kind === "kernel" && p.y > FEET && p.vy > 0) { p.y = FEET; p.vy *= -0.35; p.vx *= 0.6; }
       if (p.life > p.max) particles.splice(j, 1);
     }
-    for (var k = floaters.length - 1; k >= 0; k--) {
-      floaters[k].life += dt;
-      if (floaters[k].life > 1.4) floaters.splice(k, 1);
-    }
-
     slotTick(dt);
     slotDom();
     if (S.freeze > 0) { S.freeze -= dt; return; }       // a beat of stillness on impact
@@ -2240,13 +2323,16 @@
         }
       } else if (!S.landed) S.landed = now;
       if (S.landed && (now - S.landed > 0.6 || (S.vy === 0 && now - S.landed > 0.3))) { S.spin = S.ang; finish(); return; }
-      flesh(dt); popsTick(dt);
+      flesh(dt);
       return;
     }
 
     // in the air
+    if (S.back) { rewindTick(dt); return; }
     var raw = dt;
-    if (S.slowT > 0) { S.slowT -= dt; dt *= 0.45; }     // time stretches while the ball threads a tight gap
+    S.pace = lerp(S.pace || 1, S.slowmo > 0.25 ? PW.pace : 1, Math.min(1, raw * 9));
+    if (S.slowmo > 0) S.slowmo -= raw;
+    if (S.slowT > 0) { S.slowT -= dt; dt *= 0.45; } else dt *= S.pace;     // time stretches on a big hit, and in slow motion
     S.t += dt;
     S.sq = Math.max(0, S.sq - raw * 6);
     S.safe = Math.max(0, S.safe - dt);
@@ -2270,16 +2356,11 @@
     }
     S.flow = 210 - 30 * (S.rookie || 0) + Math.min(150, S.t * 3.2);
     S.rush *= Math.exp(-RUSH.fade * dt); S.speed = S.flow + S.rush;
-    if (S.blockT > 0) S.blockT -= raw;
-    if (!pocket && rack.length && !(S.blockT > 0 || S.windT > 0 || S.superT > 0)) {      // the hand is free: the next one steps up from the sideline
-      S.stepT = (S.stepT || 0) + raw;
-      if (S.stepT > 0.9 && stepUp()) {
-        S.stepT = 0; S.steppedAt = now;
-        floaters.push({ text: "NEXT UP: " + POWERS[pocket], life: 0.3, color: "#fff" });
-        tone(660, 0.07, "triangle", 0.07); tone(990, 0.1, "triangle", 0.07, 0, 0.07);
-      }
-    }
-    S.beatT -= raw;                                        // a drumline that quickens with the ball
+    if (S.lock > 0) S.lock -= raw;
+    if (S.vortex > 0) S.vortex -= raw;
+    if (S.burn > 0) S.burn -= raw;
+    if (S.wave) waveTick(dt);
+    S.beatT -= dt;                                        // a drumline that quickens with the ball
     if (S.beatT <= 0) {
       S.beatT += BEAT * 2 * 210 / Math.max(210, S.speed - (S.superT > 0 ? SUPER.speed : 0));
       S.beatN += 1;
@@ -2288,26 +2369,25 @@
     if (Math.floor(S.t / QUARTER.secs) > S.q) { S.q += 1; endQuarter(S.q); }
     if (rival && !S.beatRival && S.base <= rival && S.pts > rival) {          // past the score on the challenge link, on the punt that passes it
       S.beatRival = true;
-      floaters.push({ text: "CHALLENGE BEATEN!", life: -0.4, color: GOLD });
+      call("CHALLENGE BEATEN");
       sfx.gate(); fireworks(); burst(BX, S.y, 30);
     }
-    if (S.windT > 0) { S.windT -= raw; S.speed *= 0.75; }          // a tailwind: everything arrives a quarter slower
     if (S.superT > 0) {
       S.superT -= raw; if (S.superT <= 0) S.fire = false;
       S.speed += SUPER.speed * clamp(S.superT / 1.2, 0, 1);       // full tilt, easing off over the last second
       S.safe = Math.max(S.safe, 1.2);
       shake = Math.max(shake, 2.2);
     }
-    S.dist += S.speed * dt;
-    var dive = diving && S.dreaming <= 0;
-    if (dive) { S.dove = true; S.diveAt = now; }
-    var glide = held && !dive && S.windT > 0;                      // a tailwind: hold, and the ball stays up for as long as it blows
-    S.floating = held && !dive && S.vy > 0 && (glide || S.floatLeft > 0);   // holding after a tap: the ball hangs, for a moment
-    if (S.floating && !glide) S.floatLeft -= raw;
+    var dive = (diving || !!S.home) && S.dreaming <= 0;
+    if (dive) { S.dove = true; S.diveAt = now; if (S.lock > 0 && !S.home) S.home = lockOn(); }
+    if (S.home && (S.home.down || S.obs.indexOf(S.home) < 0)) S.home = null;
+    if (!S.home) S.dist += S.speed * dt;
+    S.floating = held && !dive && S.vy > 0 && S.floatLeft > 0;   // holding after a tap: the ball hangs, for a moment
+    if (S.floating) S.floatLeft -= dt;
     var air = 1 + 0.06 * wx.rain - 0.1 * wx.snow;                  // a wet ball is heavy, and cold air holds one up
     var weight = S.dreaming > 0 ? 0.45 : dive ? 3 : S.floating ? 0.22 : air;
     if (dive && S.vy < 0) S.vy = 0;                              // a dive cuts the climb short, there and then, so it can be timed
-    if (glide && S.vy >= 0) S.vy *= Math.max(0, 1 - dt * 9);       // riding the wind: it levels off and holds
+    if (S.burn > 0 && !dive) S.vy = lerp(S.vy, held ? -330 : 210, Math.min(1, dt * 7));       // the afterburner flies: hold to climb, let go to sink
     else S.vy = Math.min(S.vy + GRAV * weight * dt, S.dreaming > 0 ? 300 : dive ? 980 : S.floating ? 110 : 640);
     S.inGust = false;
     for (var gi = S.gusts.length - 1; gi >= 0; gi--) {             // an updraft carries it, unless it is diving through
@@ -2315,7 +2395,10 @@
       if (gin > gu.w + BX + 200) { S.gusts.splice(gi, 1); continue; }
       if (gin > 0 && gin < gu.w && !dive) { S.inGust = true; S.vy = Math.max(-300, S.vy - 3300 * Math.sin(Math.PI * gin / gu.w) * dt); S.floatLeft = floatFor(); if (!gu.on) { gu.on = true; tone(300, 0.5, "sine", 0.05, 900); } }
     }
-    S.y += S.vy * dt;
+    if (S.home) homeIn(dt); else S.y += S.vy * dt;
+    if (S.burn > 0 && S.y > FLOOR - 16) { S.y = FLOOR - 16; S.vy = Math.min(S.vy, 0); }
+    S.tapeT = (S.tapeT || 0) + dt;
+    if (S.tapeT >= 1 / 60) { S.tapeT = 0; S.tape.push({ d: S.dist, y: S.y, a: S.ang }); if (S.tape.length > PW.tape * 60) S.tape.shift(); }
     // The ball points where it is going, like a spiral, and a knock sets it tumbling until the air brings it round again.
     var nose = Math.atan2(S.vy, S.speed * 1.7), off = nose - S.ang; off -= Math.PI * Math.round(off / Math.PI);        // either end will do
     S.av += (off * 90 - S.av * 6) * dt; S.ang += S.av * dt;
@@ -2323,17 +2406,15 @@
     S.trailT += raw;
     if (S.trailT >= 1 / 61) { S.trailT = 0; S.trail.push({ x: S.dist, y: S.y }); if (S.trail.length > 16) S.trail.shift(); }
     if (S.hotT > 0 && !CALM && Math.random() < raw * 22 * S.hot) particles.push({ kind: "ember", x: BX - 4, y: S.y + (Math.random() - 0.5) * 12, vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 70, life: 0, max: 0.35 + Math.random() * 0.45, size: 1.4 + Math.random() * 2.2 });
-    addPts(POINTS.second * dt * (1 + S.rush / RUSH.top), "air");          // up to double at full speed
+    addPts(POINTS.second * (S.slowmo > 0 ? raw : dt) * (1 + S.rush / RUSH.top), "air");          // up to double at full speed
     var sn = spinsFor(S.pts - S.base);
     if (sn > (S.spinN || 0)) {                             // a segment of the meter just filled: a spin for the machine
       S.spinN = sn; S.spinAt = now;
-      floaters.push({ text: "+1 SPIN", life: 0.2, color: "#fff" });
-      slotSfx.token();
     }
     setText(scoreEl, Math.floor(S.pts).toLocaleString("en-US"));
 
     if (S.nextX - S.dist < VW + 120) spawn();
-    flesh(dt); popsTick(dt);
+    flesh(dt);
     var bx = S.dist + BX, by = S.y, hit = "", killer = null, i;
 
     for (i = S.obs.length - 1; i >= 0; i--) {
@@ -2341,18 +2422,9 @@
       if (o.blitz && !o.called && o.x - bx < 520 && S.dreaming <= 0) {
         o.called = true;
         tone(1900, 0.09, "square", 0.05); tone(1900, 0.2, "square", 0.05, 0, 0.13);
-        floaters.push({ text: "BLITZ", life: 0, color: "#fff" });
       }
-      if (o.x + o.w - S.dist < -160) { S.obs.splice(i, 1); continue; }
+      if (o.x + o.w - S.dist < -640) { S.obs.splice(i, 1); continue; }
       if (o.down) continue;                             // flattened: nothing left to hit
-      if (S.blockT > 0 && o.kind !== "gate" && !o.passed && o.x - bx < 120) {     // the blockers get there first
-        o.down = true; o.downAt = now; S.knocked += 1;
-        addPts(BLOCK.knock);
-        burst(o.x + o.w / 2 - S.dist, BASE - 50, 14); dust(o.x + o.w / 2 - S.dist, FEET, 10);
-        shake = Math.max(shake, 6); thud(0.4);
-        floaters.push({ text: "KNOCKED DOWN  +" + BLOCK.knock * times(), life: 0, color: "#fff" });
-        continue;
-      }
       if (o.dream && S.dreamNem !== { wall: "C", jump: "R", cam: "M", bench: "H", gate: "P" }[o.kind]) {
         // in a dream everything sinks out of the way, except the nemesis, which stays as a ghost
         if (o.kind === "jump") o.st = 2;
@@ -2381,13 +2453,14 @@
       }
       if (S.superT > 0 && hit !== hitWas) {             // a super punt goes straight through whatever it meets
         hit = hitWas;
-        S.smashed += 1;
-        addPts(SUPER.smash);
-        burst(o.x + o.w / 2 - S.dist, Math.min(by, BASE - 20), 18);
+        S.smashed += 1; S.smashRun = (S.smashRun || 0) + 1;
+        addPts(SUPER.smash + 10 * Math.min(4, S.smashRun - 1), "trucks");
+        burst(o.x + o.w / 2 - S.dist, Math.min(by, BASE - 20), 16);
         dust(o.x + o.w / 2 - S.dist, by, 8);
-        shake = Math.max(shake, 8);
-        thud(0.35);
-        S.obs.splice(i, 1);
+        shake = Math.max(shake, 8); cam.kick = Math.max(cam.kick, 0.03);
+        thud(0.5); tone(NOTES[Math.min(S.smashRun, 9)], 0.16, "triangle", 0.1);
+        if (o.kind === "gate") S.obs.splice(i, 1);
+        else { o.down = true; o.downAt = now; o.passed = true; fling(o, 700, false); S.bodies[S.bodies.length - 1].vx = S.speed + 120; }
         continue;
       }
       if (hit !== hitWas && canTruck(o, by, crest, dt)) { hit = hitWas; truck(o); by = S.y; continue; }
@@ -2405,15 +2478,13 @@
           S.got += pay;
           fillCob(pay);
           sfx.note(Math.min(10, 4 + S.closeRun));
-          pop("CLOSE  +" + POINTS.close * Math.min(5, S.closeRun) * times(), Math.max(90, S.y - 30), GOLD);
           kernEl.textContent = (bank + S.got).toLocaleString("en-US");
         } else S.closeRun = 0;
         if (o.kind === "gate" && o.good) {
           S.got += 5; S.gates += 1;
-          addPts(POINTS.uprights * (S.wide ? 2 : 1), "kicks");
+          addPts(POINTS.uprights, "kicks");
           sfx.gate(); shake = 6; momentum(MO.kick);
           burst(BX, S.y, 24);
-          floaters.push({ text: "IT'S GOOD  +" + POINTS.uprights * (S.wide ? 2 : 1) * times(), life: 0, color: GOLD });
           fillCob(5);
           kernEl.textContent = (bank + S.got).toLocaleString("en-US");
         }
@@ -2422,14 +2493,14 @@
     for (i = S.kernels.length - 1; i >= 0; i--) {
       var kn = S.kernels[i];
       if (kn.x - S.dist < -40) { if (!kn.got && !kn.spin && !kn.free) { S.combo = 0; if (kn.big) S.bigSeen += 1; } S.kernels.splice(i, 1); continue; }
-      if (S.magnet && !kn.got) {                        // the magnet: anything close flies to the ball
-        var mdx = bx - kn.x, mdy = by - kn.y;
-        if (mdx * mdx + mdy * mdy < 190 * 190) { var mp = Math.min(1, dt * 7); kn.x += mdx * mp; kn.y += mdy * mp; }
+      if (S.vortex > 0 && !kn.got) {                    // the vortex: corn swings round the ball as it is drawn in
+        var mdx = bx - kn.x, mdy = by - kn.y, md = Math.sqrt(mdx * mdx + mdy * mdy);
+        if (md < PW.pull) { var mp = Math.min(1, dt * (2.5 + 900 / (md + 60))), turn = 260 * dt * (1 - md / PW.pull); kn.x += mdx * mp - mdy / (md + 1) * turn; kn.y += mdy * mp + mdx / (md + 1) * turn; }
       }
       if (!kn.got && (kn.x - bx) * (kn.x - bx) + (kn.y - by) * (kn.y - by) < (ballId === "gold" ? 1764 : 576)) {
         if (kn.spin) {                                  // a golden ear: a spin, there and then
           kn.got = true; goldSpin(); S.goldEars = (S.goldEars || 0) + 1;
-          floaters.push({ text: "GOLDEN EAR:  GOLDEN SPIN", life: 0, color: GOLD });
+          call("GOLDEN SPIN");
           sfx.gate(); burst(BX, kn.y, 18); buzz(30);
           continue;
         }
@@ -2448,13 +2519,11 @@
     for (i = S.helmets.length - 1; i >= 0; i--) {
       var hm = S.helmets[i];
       if (hm.x - S.dist < -40) { S.helmets.splice(i, 1); continue; }
-      if (!pocket && (hm.x - bx) * (hm.x - bx) + (hm.y - by) * (hm.y - by) < 28 * 28) {
-        S.helmets.splice(i, 1);
-        pocket = hm.kind || "H"; kitSave();
-        floaters.push({ text: POWERS[pocket] + " READY", life: 0.3, color: "#fff" });
-        burst(BX, S.y, 10);
-        S.caught = (S.caught || 0) + 1;
-        sfx.power();
+      if (!hm.gone && (hm.x - bx) * (hm.x - bx) + (hm.y - by) * (hm.y - by) < 34 * 34) {
+        S.helmets.forEach(function (h2) { if (h2.pair === hm.pair) h2.gone = now; });
+        S.powAt = now; S.powC = TINT[hm.kind]; S.caught = (S.caught || 0) + 1;
+        if (gain(hm.kind)) S.steppedAt = now; else addPts(25);                      // no room: points instead
+        burst(BX, S.y, 10); sfx.power();
       }
     }
     S.highT = S.y < 150 ? S.highT + raw : Math.max(0, S.highT - raw * 2);
@@ -2488,14 +2557,6 @@
       cr.x += cr.vx * dt; cr.y += cr.vy * dt;
       if (cr.y > FEET + 4) { dust(cr.x - S.dist, FEET, 3); S.crows.splice(i, 1); continue; }     // it lands on the grass
       if (cr.x - S.dist < -60) { S.crows.splice(i, 1); continue; }
-      if (S.blockT > 0 && cr.x - bx < 150 && cr.x - bx > -30) {      // swatted out of the air
-        S.swatAt = now; S.swatX = cr.x - S.dist; S.swatY = cr.y; S.knocked += 1;
-        addPts(BLOCK.swat);
-        burst(cr.x - S.dist, cr.y, 12); shake = Math.max(shake, 4);
-        tone(700, 0.08, "square", 0.07, 300);
-        floaters.push({ text: "SWATTED  +" + BLOCK.swat * times(), life: 0, color: "#fff" });
-        S.crows.splice(i, 1); continue;
-      }
       if ((cr.x - bx) * (cr.x - bx) + (cr.y - by) * (cr.y - by) < 20 * 20) { hit = cr.punt ? "Hit by their punt" : "Flag on the play"; killer = null; }
     }
     if (!S.passedLong && S.bestWas > 2 && S.dist > bestDist) S.passedLong = true;   // past the longest-hang line
@@ -2504,7 +2565,7 @@
       sfx.gate(); burst(BX, S.y, 30); shake = 6;
       fireworks();
       S.bestGold = S.base < S.bestPtsWas;                  // only the punt that began below the old best earns the golden spin; it is banked when the punt lands
-      floaters.push({ text: S.bestGold ? "NEW BEST!  GOLDEN SPIN" : "NEW BEST!", life: 0, color: GOLD });
+      call("NEW BEST");
     }
     if (S.hotT > 0 && !S.fire) { S.hotT -= raw; if (S.hotT <= 0) { S.hot = 0; S.heat = 0; S.fired = false; } }
     drillTick();
@@ -2523,13 +2584,8 @@
     }
     if (hit && S.safe > 0) {                            // just saved: nothing can touch it for a moment
       if (hit === "Downed") { S.vy = TAP; S.skid = 0; }
-    } else if (hit && S.shield) {                       // the helmet takes one hit
-      S.shield = false; S.safe = 1.4; S.skid = 0;
-      S.vy = hit === "Downed" ? PUNT * 0.75 : TAP * 0.6;
-      shake = 9; flash = 0.6;
-      sfx.saved();
-      burst(BX, S.y, 14);
-      floaters.push({ text: "SAVED BY THE HELMET", life: 0, color: "#fff" });
+    } else if (hit && hasRewind()) {                    // taken back
+      rewind();
     } else if (hit) {
       var behind = bx - goalX(goalAhead(bx) - 1);        // past a goal line, and still in the end zones
       S.killer = killer; die(hit === "Downed" && goalAhead(bx) > 0 && behind < PIN.cycle - PIN.field ? "Touchback" : hit);
@@ -2976,9 +3032,8 @@
     ctx.strokeStyle = "rgba(255,232,140,.9)"; ctx.lineWidth = 2; ctx.stroke();
     if (!beam) { beam = gradKeep("beam", ctx.createLinearGradient(0, FEET - 230, 0, FEET)); beam.addColorStop(0, "rgba(255,205,0,0)"); beam.addColorStop(1, "rgba(255,214,60,.42)"); }
     ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = beam; ctx.fillRect(x - w, FEET - 230, w - 2, 230); ctx.restore();
-    ctx.fillStyle = "#fff"; ctx.font = "700 14px " + LABEL; ctx.fillText("PIN IT", x - w / 2, FEET - 112);
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.8; ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (var i = 0; i < 2; i++) { var ay = FEET - 94 + i * 10 + pulse * 6; ctx.beginPath(); ctx.moveTo(x - w / 2 - 9, ay); ctx.lineTo(x - w / 2, ay + 8); ctx.lineTo(x - w / 2 + 9, ay); ctx.stroke(); }
+    for (var i = 0; i < 1; i++) { var ay = FEET - 94 + i * 10 + pulse * 6; ctx.beginPath(); ctx.moveTo(x - w / 2 - 9, ay); ctx.lineTo(x - w / 2, ay + 8); ctx.lineTo(x - w / 2 + 9, ay); ctx.stroke(); }
   }
   // The far sideline: both teams, half as tall as the men in play because they are twice as far off. Painted once and slid past.
   var SIDE = { w: 1100, h: 44, k: 0.54, canvas: null };
@@ -3153,41 +3208,8 @@
       ctx.beginPath(); ctx.moveTo(x - 6, y - 1.5); ctx.lineTo(x + 6, y - 1.5);
       for (var l = -4.5; l <= 4.5; l += 3) { ctx.moveTo(x + l, y - 4); ctx.lineTo(x + l, y + 1); }
       ctx.stroke();
-    } else if (ch === "P") {                             // the kernel magnet: a red horseshoe with silver tips
-      ctx.lineCap = "butt";
-      ctx.strokeStyle = INK; ctx.lineWidth = 11;
-      ctx.beginPath(); ctx.moveTo(x - 9, y + 12); ctx.lineTo(x - 9, y - 2); ctx.arc(x, y - 2, 9, Math.PI, 0); ctx.lineTo(x + 9, y + 12); ctx.stroke();
-      ctx.strokeStyle = "#D62828"; ctx.lineWidth = 7.4;
-      ctx.beginPath(); ctx.moveTo(x - 9, y + 11); ctx.lineTo(x - 9, y - 2); ctx.arc(x, y - 2, 9, Math.PI, 0); ctx.lineTo(x + 9, y + 11); ctx.stroke();
-      ctx.strokeStyle = "#E6E6E6";
-      ctx.beginPath(); ctx.moveTo(x - 9, y + 11); ctx.lineTo(x - 9, y + 5); ctx.moveTo(x + 9, y + 11); ctx.lineTo(x + 9, y + 5); ctx.stroke();
-    } else if (ch === "U") {                             // big uprights: gold goalposts
-      ctx.lineCap = "round";
-      ctx.strokeStyle = INK; ctx.lineWidth = 6.5;
-      ctx.beginPath(); ctx.moveTo(x - 11, y - 14); ctx.lineTo(x - 11, y + 2); ctx.lineTo(x + 11, y + 2); ctx.lineTo(x + 11, y - 14); ctx.moveTo(x, y + 2); ctx.lineTo(x, y + 14); ctx.stroke();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 3.4; ctx.stroke();
-    } else if (ch === "T") {                             // tailwind: three blue gusts
-      ctx.lineCap = "round";
-      for (var gz = 0; gz < 3; gz++) {
-        var gy2 = y - 9 + gz * 9, gl = gz === 1 ? 15 : 10;
-        ctx.strokeStyle = INK; ctx.lineWidth = 5.5;
-        ctx.beginPath(); ctx.moveTo(x - 14, gy2); ctx.lineTo(x + gl - 6, gy2); ctx.arc(x + gl - 6, gy2 - 3.5, 3.5, Math.PI / 2, -Math.PI * 0.7, true); ctx.stroke();
-        ctx.strokeStyle = "#5AA9E6"; ctx.lineWidth = 2.8; ctx.stroke();
-      }
-    } else if (ch === "H") {
-      ctx.fillStyle = GOLD;
-      ctx.beginPath(); ctx.arc(x - 2, y, 12, Math.PI * 0.95, Math.PI * 2.05); ctx.lineTo(x + 2, y + 3); ctx.lineTo(x + 1, y + 10); ctx.lineTo(x - 10, y + 9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(x + 9, y + 1); ctx.lineTo(x + 14, y + 5); ctx.lineTo(x + 13, y + 10); ctx.lineTo(x + 2, y + 10); ctx.moveTo(x + 14, y + 6); ctx.lineTo(x + 3, y + 6); ctx.stroke();
-    } else if (ch === "B") {                             // a blocker: gold jersey, black helmet, arms out
-      ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(x - 13, y + 1); ctx.lineTo(x + 13, y + 1); ctx.stroke();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 3.4; ctx.stroke();
-      ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-      ctx.fillStyle = GOLD; rr(x - 7, y - 4, 14, 17, 3.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK; ctx.fillRect(x - 3, y + 1, 6, 2); ctx.fillRect(x - 3, y + 5, 6, 2);
-      ctx.fillStyle = "#151515"; ctx.beginPath(); ctx.arc(x, y - 9, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y - 15); ctx.lineTo(x, y - 9); ctx.stroke();
+    } else if (TINT[ch]) {
+      ctx.save(); ctx.translate(x, y); badge(ch, 16); ctx.restore();
     } else if (ch === "L") {                             // an extra life: a ball with a plus
       ctx.fillStyle = "#8A4B1F";
       ctx.beginPath(); ctx.ellipse(x - 3, y + 2, 12, 8, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -3201,16 +3223,6 @@
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 2); ctx.moveTo(x - 2.5, y - 6); ctx.lineTo(x + 2.5, y - 6); ctx.moveTo(x - 2.5, y - 2); ctx.lineTo(x + 2.5, y - 2); ctx.stroke();
       ctx.fillStyle = "#F26A1B"; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.moveTo(x - 10, y + 15); ctx.lineTo(x - 5, y + 8); ctx.lineTo(x + 5, y + 8); ctx.lineTo(x + 10, y + 15); ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else if (ch === "S") {                             // super punt: a bolt on a black ball
-      ctx.fillStyle = "#151515"; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(x + 3, y - 11); ctx.lineTo(x - 7, y + 2); ctx.lineTo(x - 1, y + 2); ctx.lineTo(x - 4, y + 11);
-      ctx.lineTo(x + 8, y - 3); ctx.lineTo(x + 2, y - 3); ctx.lineTo(x + 7, y - 11); ctx.closePath();
-      ctx.fill(); ctx.stroke();
     } else mark(x, y, 36);                              // the jackpot symbol is the Roll Corn mark
   }
 
@@ -3236,7 +3248,7 @@
     ctx.restore();
   }
 
-  // Popcorn out of the top of the machine, for three of a kind and the jackpot. Each piece pops with
+  // Gold tokens out of the top of the machine, for three of a kind and the jackpot. Each piece pops with
   // its own soft, falling chirp, so a win sounds like a pan of popcorn going off.
   var pops = [];
   function popcorn(n, secs, at) {
@@ -3264,12 +3276,11 @@
     for (var i = 0; i < pops.length; i++) {
       var q = pops[i];
       if (q.life < 0) continue;
-      var grow = Math.min(1, q.life / 0.08);            // it bursts open as it leaves
-      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.scale(grow, grow);
-      ctx.fillStyle = "#FFFBEA"; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
-      for (var b = 0; b < 4; b++) { ctx.beginPath(); ctx.arc(Math.cos(b * 1.57) * q.r * 0.62, Math.sin(b * 1.57) * q.r * 0.62, q.r * 0.62, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(0, 0, q.r * 0.66, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(-q.r * 0.12, q.r * 0.1, q.r * 0.26, 0, Math.PI * 2); ctx.fill();
+      var face = Math.cos(q.rot * 1.6), edge = Math.abs(face) * 0.92 + 0.08;      // a gold token, turning over as it falls
+      ctx.save(); ctx.translate(q.x, q.y); ctx.scale(edge, 1); ctx.globalAlpha = Math.min(1, q.life / 0.05);
+      ctx.fillStyle = "#8A6700"; ctx.beginPath(); ctx.arc(0, 0.8, q.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = face > 0.75 ? "#FFF3B0" : face > 0 ? GOLD : "#D9A300"; ctx.beginPath(); ctx.arc(0, 0, q.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(120,86,0,.7)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, q.r * 0.66, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
   }
@@ -3278,6 +3289,8 @@
     var sp = ui.sp, st = ui.state;
     if (st === "spinning") return ui.gold ? "GOLDEN SPIN: IT CANNOT MISS" : "MATCH 3 TO WIN";
     if (st === "respin") return "ONE REEL SPINS: MATCH IT FOR 3 OF A KIND";
+    if (st === "pick") return "TOUCHDOWN: PICK A BALL FOR 3, 5 OR 7 SPINS";
+    if (st === "picked") return ui.msg;
     if (st === "flip") return "DOUBLE, OR NOTHING...";
     if (st === "kick") return "BONUS KICK: UP TO " + KICK.perfect * (ui.betNow || 1) + " CORN";
     if (st === "pair") return "PAIR: KEEP " + ui.pend + " CORN, OR TRY FOR 3 OF A KIND";
@@ -3362,27 +3375,43 @@
   // the kit: the power-up in the hand, big, and the ones waiting on the sideline beside it
   function pocketAt() { return { x: VW - 34, y: 80 }; }
   function rackAt(i) { return { x: VW - 75 - i * 31, y: 86 }; }
-  function badge(code, r) {
-    var big = r > 20;
-    ctx.fillStyle = "#F2F4F6"; ctx.strokeStyle = GOLD; ctx.lineWidth = big ? 3 : 2;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.scale(r / 24, r / 24); drawSym(code, 0, 0);
+  // A power-up's sign: one white shape on dark glass, with its own color round the rim.
+  function glyph(code) {
+    var i, a;
+    ctx.beginPath();
+    if (code === "T") { ctx.moveTo(-6, -9); ctx.lineTo(6, -9); ctx.lineTo(-6, 9); ctx.lineTo(6, 9); ctx.closePath(); }
+    else if (code === "S") for (i = 0; i < 2; i++) { ctx.moveTo(-8 + i * 8, -8); ctx.lineTo(i * 8, 0); ctx.lineTo(-8 + i * 8, 8); }
+    else if (code === "B") for (i = 0; i < 2; i++) { ctx.moveTo(5 + i * 5, 0); ctx.arc(0, 0, 5 + i * 5, 0, Math.PI * 2); }
+    else if (code === "U") { ctx.arc(0, 0, 6.5, 0, Math.PI * 2); for (i = 0; i < 4; i++) { a = i * Math.PI / 2; ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4); ctx.lineTo(Math.cos(a) * 11, Math.sin(a) * 11); } }
+    else if (code === "P") for (i = 0; i <= 40; i++) { a = i * 0.31; ctx.lineTo(Math.cos(a) * i * 0.26, Math.sin(a) * i * 0.26); }
+    else if (code === "H") { ctx.arc(0, 0, 8, -Math.PI * 0.75, Math.PI * 0.8); ctx.moveTo(-10.5, -9.5); ctx.lineTo(-5.4, -6); ctx.lineTo(-10.5, -1.5); }
+    ctx.stroke();
+  }
+  function badge(code, r, plain) {
+    var g = grads["pw" + code], c = TINT[code];
+    ctx.save(); ctx.scale(r / 24, r / 24);
+    if (!g) { g = gradKeep("pw" + code, ctx.createRadialGradient(-6, -9, 2, 0, 0, 25)); g.addColorStop(0, "#3C434F"); g.addColorStop(0.55, "#141821"); g.addColorStop(1, "#05070B"); }
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = plain ? "rgba(255,255,255,.22)" : c; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, 19.5, -Math.PI * 0.85, -Math.PI * 0.35); ctx.stroke();
+    ctx.scale(1.12, 1.12); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = c; ctx.lineWidth = 5; ctx.globalAlpha *= 0.28; glyph(code); ctx.globalAlpha /= 0.28;
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; glyph(code);
+    ctx.restore();
   }
   function pocketDraw() {
-    var at = pocketAt(), live = S.phase === "play", i;
+    var at = pocketAt(), live = S.phase === "play", i, two = pocket && pocket !== "H" && rack[0] === pocket, fresh = now - (S.steppedAt || -9);
     for (i = 0; i < rack.length; i++) {
       if (pending("kit" + (i + 2))) continue;
       var ra = rackAt(i), rb = bump("kit" + (i + 2));
       ctx.save(); ctx.translate(ra.x, ra.y); ctx.scale(rb, rb); badge(rack[i], 13); ctx.restore();
     }
     if (!pocket || pending("kit1")) return;
-    var pulse = (live ? 1 + 0.06 * Math.sin(now * 7) : 1) * bump("kit1") * (live && now - (S.steppedAt || -9) < 0.25 ? 1.25 : 1);
-    ctx.save(); ctx.translate(at.x, at.y); ctx.scale(pulse, pulse); badge(pocket, 24); ctx.restore();
-    if (!live) return;                                     // how to use it, while the ball is up
-    ctx.font = "700 10px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    var tag = COARSE ? "TAP" : "SPACE";
-    ctx.fillStyle = INK; rr(at.x - 22, at.y + 27, 44, 15, 6); ctx.fill();
-    ctx.fillStyle = GOLD; ctx.fillText(tag, at.x, at.y + 35);
+    var pulse = bump("kit1") * (live && fresh < 0.25 ? 1 + 0.25 * Math.sin(Math.PI * fresh / 0.25) : 1);
+    ctx.save(); ctx.translate(at.x, at.y); ctx.scale(pulse, pulse); badge(pocket, 23);
+    if (two) { ctx.strokeStyle = TINT[pocket]; ctx.lineWidth = 2; ctx.globalAlpha = 0.55 + 0.45 * Math.sin(now * 6); ctx.beginPath(); ctx.arc(0, 0, 27.5, 0, Math.PI * 2); ctx.stroke(); }   // charged
+    ctx.restore();
+    if (!live || usedEver >= 3 || pocket === "H") return;   // how to use it, until it has been done a few times
+    ctx.font = "700 10px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#C6CBD3"; ctx.fillText(COARSE ? "TAP" : "SPACE", at.x, at.y + 36);
   }
   function loaded() {
     pocketDraw();
@@ -3408,9 +3437,9 @@
       slotPanel();
       ctx.restore();
     }
-    var touch = COARSE;
     var lines = [title, "Tap when the arrow is on the gold"];
-    if (pocket) lines.push((touch ? "In the air, tap the badge: " : "In the air, press space: ") + POWERS[pocket].toLowerCase());   // what the machine sent out with the punter
+    var t0 = tip();
+    if (t0) lines.push(t0);
     else if (spins > 0) lines.push(spins + (spins === 1 ? " spin saved" : " spins saved") + " for after this punt");
     sign(lines, 128, "gold", now - awayAt);
     drillCard(196, now - awayAt);
@@ -3425,8 +3454,8 @@
     // the cabinet
     ctx.fillStyle = "rgba(0,0,0,.34)"; rr(x + 5, y + 7, w, h, 14); ctx.fill();
     g = grads.cabinet;
-    if (!g) { g = gradKeep("cabinet", ctx.createLinearGradient(0, y, 0, y + h)); g.addColorStop(0, "#3A342B"); g.addColorStop(0.45, "#171717"); g.addColorStop(1, "#070707"); }
-    ctx.fillStyle = g; ctx.strokeStyle = celebrating && !CALM && Math.sin(now * 14) > 0 ? "#fff" : GOLD; ctx.lineWidth = 4;
+    if (!g) { g = gradKeep("cabinet", ctx.createLinearGradient(0, y, 0, y + h)); g.addColorStop(0, "#23272F"); g.addColorStop(0.5, "#0E1015"); g.addColorStop(1, "#050608"); }
+    ctx.fillStyle = g; ctx.strokeStyle = celebrating && !CALM && Math.sin(now * 14) > 0 ? "#fff" : GOLD; ctx.lineWidth = 2.5;
     rr(x, y, w, h, 14); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = "rgba(255,255,255,.10)"; ctx.lineWidth = 1.5; rr(x + 5.5, y + 5.5, w - 11, h - 11, 9); ctx.stroke();
     // the plate across the top: the name, and the jackpot in lights
@@ -3444,10 +3473,17 @@
     ctx.fillText(Math.round(shownPot < 0 ? pot : shownPot).toLocaleString("en-US"), lx0 + lw0 - 7, y + 23, lw0 - 56);
     ctx.textAlign = "center";
     ctx.fillStyle = golden ? "#FFE873" : GOLD; ctx.font = "700 12px " + LABEL;
-    ctx.fillText(slotLine(), VW / 2, y + 47, w - 20);
+    if (ui.state === "double" || ui.state === "flip") ladder(x, y);
+    else {
+      ctx.fillText(slotLine(), VW / 2 - 14, y + 47, w - 58);
+      for (var lamp = 0; lamp < 3; lamp++) {                                        // wins in a row: the third gives a spin back
+        var on = lamp < (ui.streak || 0) || now - (ui.threeAt || -9) < 1.6;
+        ctx.fillStyle = on ? GOLD : "#2F343D"; ctx.beginPath(); ctx.arc(x + w - 36 + lamp * 11, y + 47, on ? 4 : 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     var winTop = y + 56, winH = 86, mid = winTop + winH / 2, strip = REEL, row = 38;   // the rows above and below peek in
     g = grads.chrome;
-    if (!g) { g = gradKeep("chrome", ctx.createLinearGradient(0, winTop - 5, 0, winTop + winH + 5)); g.addColorStop(0, "#F4F4F4"); g.addColorStop(0.5, "#8F8F8F"); g.addColorStop(1, "#DCDCDC"); }
+    if (!g) { g = gradKeep("chrome", ctx.createLinearGradient(0, winTop - 5, 0, winTop + winH + 5)); g.addColorStop(0, "#5B616C"); g.addColorStop(0.5, "#1B1E25"); g.addColorStop(1, "#4A505B"); }
     ctx.fillStyle = g; ctx.strokeStyle = INK; ctx.lineWidth = 2;                         // the chrome the reels sit in
     rr(VW / 2 - 115, winTop - 5, 230, winH + 10, 10); ctx.fill(); ctx.stroke();
     var sy = sp ? sp.syms : "", three = !!sp && sy.charAt(0) === sy.charAt(1) && sy.charAt(1) === sy.charAt(2);
@@ -3456,7 +3492,7 @@
       var cx = reelX(i), rl = reel[i], spinning = rl.moving;
       var waiting = spinning && i === 2 && ui.tease && ui.stopped === 2;          // three of a kind coming: all eyes on the last reel
       var inWin = !spinning && showWin && (three || (sp.pair && i !== sp.odd));
-      ctx.fillStyle = golden ? "#FFF2B8" : "#FFFDF5"; ctx.strokeStyle = waiting ? GOLD : INK; ctx.lineWidth = waiting ? 4 : 2.5;
+      ctx.fillStyle = golden ? "#FFE58A" : "#E9ECF1"; ctx.strokeStyle = waiting ? GOLD : INK; ctx.lineWidth = waiting ? 4 : 2.5;
       rr(cx - 33, winTop, 66, winH, 7); ctx.fill(); ctx.stroke();
       ctx.save();
       ctx.beginPath(); ctx.rect(cx - 31, winTop + 2, 62, winH - 4); ctx.clip();
@@ -3492,11 +3528,12 @@
       ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(cx - 31, winTop + 2, 62, 2.5);   // a line of light on the glass
       ctx.restore();
     }
-    ctx.strokeStyle = won ? GOLD : RED; ctx.lineWidth = 2; ctx.setLineDash([]); ctx.lineCap = "butt";       // the payline
+    ctx.strokeStyle = won ? GOLD : "#7D8593"; ctx.lineWidth = 2; ctx.setLineDash([]); ctx.lineCap = "butt";       // the payline
     ctx.beginPath(); ctx.moveTo(x + 18, mid); ctx.lineTo(VW / 2 - 76 - 33, mid); ctx.moveTo(VW / 2 + 76 + 33, mid); ctx.lineTo(x + w - 18, mid); ctx.stroke();
-    ctx.fillStyle = won ? GOLD : RED;
+    ctx.fillStyle = won ? GOLD : "#7D8593";
     ctx.beginPath(); ctx.moveTo(x + 14, mid - 6); ctx.lineTo(x + 23, mid); ctx.lineTo(x + 14, mid + 6); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + w - 14, mid - 6); ctx.lineTo(x + w - 23, mid); ctx.lineTo(x + w - 14, mid + 6); ctx.closePath(); ctx.fill();
+    if (ui.state === "pick" || ui.state === "picked") pickDraw(winTop, winH);
     var rise = now - countEnd(), jp = ui.state === "idle" && sp && sp.big;
     if (ui.count && now >= ui.count.t0 && rise < 1.3 && (ui.state === "double" || ui.state === "pair" || jp)) {      // the prize counts in on the payline, then lifts off
       var nTxt = "+" + countShown().toLocaleString("en-US"), ny = mid - 18 - Math.max(0, rise) * 34;
@@ -3554,6 +3591,8 @@
       var kmx = kx0 + kw * kg, kon = Math.abs(kg - 0.8) <= 0.08;
       ctx.fillStyle = kon ? GOLD : "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.lineJoin = "round";
       ctx.beginPath(); ctx.moveTo(kmx - 8, by + bh + 3); ctx.lineTo(kmx, by + bh - 11); ctx.lineTo(kmx + 8, by + bh + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (ui.state === "pick" || ui.state === "picked") {
+      ctx.fillStyle = "#B9B5A5"; ctx.font = "700 15px " + LABEL; ctx.fillText(ui.state === "pick" ? "TAP A BALL" : spins + " SPINS TO PLAY", VW / 2, by + bh / 2);
     } else if (ui.state === "spinning" || ui.state === "respin" || ui.state === "flip") {
       ctx.fillStyle = "#B9B5A5"; ctx.font = "700 15px " + LABEL;
       ctx.fillText(ui.auto ? "AUTO  \u00B7  TAP TO STOP IT" : "TAP TO STOP", VW / 2, by + bh / 2);
@@ -3594,18 +3633,58 @@
       ctx.font = "700 12px " + LABEL; ctx.textBaseline = "middle"; ctx.textAlign = "center";
       ctx.fillStyle = GOLD; ctx.fillText(ui.reward, VW / 2, y + 193, w - 24);
     } else {
-      ctx.font = "700 10px " + LABEL; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-      ctx.fillStyle = "#B9B5A5"; ctx.fillText("REWARDS", x + 12, y + 193, 50);
-      ctx.fillStyle = "#3A3A3A"; rr(hx2, y + 189, hw, 8, 4); ctx.fill();
-      ctx.fillStyle = GOLD; rr(hx2, y + 189, Math.max(4, hw * clamp(hvPts / top, 0, 1)), 8, 4); ctx.fill();
-      for (var hm2 = 0; hm2 < HARVEST.length; hm2++) {
-        ctx.fillStyle = hvPts >= hvAt(hm2) ? "#fff" : "#8A8676";
-        ctx.beginPath(); ctx.arc(hx2 + hw * hvAt(hm2) / top, y + 193, 3.2, 0, Math.PI * 2); ctx.fill();
+      hx2 = x + 14; hw = w - 28 - 84;
+      ctx.fillStyle = "#1D5B31"; rr(hx2, y + 187, hw, 12, 3); ctx.fill();                              // the drive: a field, with the ball where it has got to
+      ctx.fillStyle = "#2E7D46"; ctx.fillRect(hx2, y + 187, hw * clamp(hvPts / top, 0, 1), 12);
+      ctx.fillStyle = GOLD; ctx.fillRect(hx2 + hw - 9, y + 187, 9, 12);
+      ctx.fillStyle = "rgba(255,255,255,.5)"; for (var yd = 1; yd < 10; yd++) ctx.fillRect(hx2 + (hw - 9) * yd / 10, y + 187, 1, yd === 5 ? 12 : 4);
+      for (var hm2 = 0; hm2 < HARVEST.length - 1; hm2++) {
+        ctx.fillStyle = hvPts >= hvAt(hm2) ? "rgba(255,255,255,.35)" : GOLD;
+        ctx.beginPath(); ctx.arc(hx2 + hw * hvAt(hm2) / top, y + 193, 2.8, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.textAlign = "right"; ctx.fillStyle = GOLD;
-      ctx.fillText("NEXT: " + HARVEST[hn].text, x + w - 12, y + 193, 74);
+      ctx.save(); ctx.translate(hx2 + clamp(hw * hvPts / top, 5, hw - 5), y + 193); ctx.scale(0.42, 0.42); drawBall(0, 0, 0, 0); ctx.restore();
+      ctx.font = "700 10px " + LABEL; ctx.textBaseline = "middle"; ctx.textAlign = "right"; ctx.fillStyle = GOLD;
+      ctx.fillText(HARVEST[hn].text + " NEXT", x + w - 13, y + 193.5, 78);
     }
+    cardDraw(x, y, w);
     ctx.textAlign = "center";
+  }
+
+  // Every step of double or nothing, in corn: where this win stands, and what it could still become.
+  function ladder(x, y) {
+    var base = ui.pend / Math.pow(2, ui.doubles), i, wide = 51;
+    for (i = 0; i < 5; i++) {
+      var lx = x + 13 + i * wide, at = i === ui.doubles, next = i === ui.doubles + 1 && ui.state === "flip" && Math.sin(now * 20) > 0;
+      ctx.fillStyle = at ? GOLD : next ? "#FFF3A8" : i < ui.doubles ? "#6B5A10" : "#262A32"; rr(lx, y + 40, wide - 4, 14, 4); ctx.fill();
+      ctx.fillStyle = at || next ? INK : i < ui.doubles ? GOLD : "#8D95A3"; ctx.font = "700 11px " + LABEL; ctx.textAlign = "center";
+      ctx.fillText(Math.round(base * Math.pow(2, i)).toLocaleString("en-US"), lx + (wide - 4) / 2, y + 47.5, wide - 8);
+    }
+  }
+  function pickDraw(top, high) {
+    ctx.fillStyle = "rgba(7,9,14,.95)"; rr(VW / 2 - 112, top - 2, 224, high + 4, 8); ctx.fill();
+    for (var i = 0; i < 3; i++) {
+      var cx = reelX(i), cy = top + high / 2, shown = ui.state === "picked", mine = shown && ui.pickI === i, t = now - ui.pickAt;
+      ctx.save(); ctx.translate(cx, cy);
+      if (!shown) { var k = CALM ? 1 : 1 + 0.05 * Math.sin(now * 5 + i * 1.4); ctx.translate(0, CALM ? 0 : -4 * Math.abs(Math.sin(now * 3 + i * 0.8))); ctx.scale(1.75 * k, 1.75 * k); drawBall(0, 0, -0.35, 0); }
+      else {
+        var open = mine ? clamp(t / 0.18, 0, 1) : clamp((t - 0.55) / 0.25, 0, 1);
+        if (open < 1) { ctx.globalAlpha = (1 - open) * (mine ? 1 : 0.6); ctx.scale(1.75 + open, 1.75 + open); drawBall(0, 0, -0.35, 0); ctx.scale(1 / (1.75 + open), 1 / (1.75 + open)); }
+        ctx.globalAlpha = open * (mine ? 1 : 0.38);
+        if (mine) { ctx.strokeStyle = GOLD; ctx.lineWidth = 3; rr(-31, -37, 62, 74, 8); ctx.stroke(); }
+        ctx.fillStyle = mine ? GOLD : "#C6CBD3"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "700 34px " + DISPLAY; ctx.fillText(String(ui.picks[i]), 0, -5);
+        ctx.font = "700 11px " + LABEL; ctx.fillText("SPINS", 0, 21);
+      }
+      ctx.restore();
+    }
+  }
+  function cardDraw(x, y, w) {
+    var step = (w - 24) / SHOW.length;
+    for (var i = 0; i < SHOW.length; i++) {
+      var ch = SHOW.charAt(i), have = card.indexOf(ch) >= 0, cx = x + 12 + step * (i + 0.5), fresh = ch === ui.stampC ? now - (ui.stampAt || -9) : 9, k = 0.46 * (fresh < 0.5 ? 1 + 0.9 * (1 - fresh / 0.5) : 1);
+      ctx.fillStyle = have ? "#E9ECF1" : "#171A20"; rr(cx - step / 2 + 1.5, y + 204, step - 3, 19, 4); ctx.fill();
+      if (fresh < 1.2) { ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.stroke(); }
+      ctx.save(); ctx.globalAlpha = have ? 1 : 0.26; ctx.translate(cx, y + 213.5); ctx.scale(k, k); drawSym(ch, 0, 0); ctx.restore();
+    }
   }
 
   // The lives and the corn, in the top corners. In the air the corn is what this punt has caught; while the
@@ -3638,23 +3717,14 @@
     ctx.fillStyle = best1 || hot ? GOLD : "#fff"; ctx.font = "700 38px " + DISPLAY;
     ctx.fillText(Math.floor(S.pts).toLocaleString("en-US"), VW / 2, 33, cw - 70);
     if (x2 > 1 && S.phase !== "over") { ctx.fillStyle = GOLD; var xb = 1 + 0.5 * clamp(1 - (now - (S.hotAt || -9)) / 0.3, 0, 1); ctx.save(); ctx.translate(cx + cw - 24, 31); ctx.scale(xb, xb); rr(-17, -13, 34, 26, 3); ctx.fill(); ctx.fillStyle = "#000"; ctx.font = "700 20px " + DISPLAY; ctx.fillText(x2 + "X", 0, 1); ctx.restore(); }
-    ctx.fillStyle = "#C6CBD3"; ctx.font = "700 12px " + LABEL;
-    ctx.fillText((S.superT > 0 ? (S.fire ? "ON FIRE   " : "SUPER PUNT   ") : S.blockT > 0 ? "BLOCKERS " + Math.ceil(S.blockT) + "   " : S.windT > 0 ? "TAILWIND " + Math.ceil(S.windT) + "   " : "") +
-                 quarterName(S.q) + "   " + S.t.toFixed(1) + (best1 ? "   NEW BEST" : ""), VW / 2, 60, cw - 12);
+    var since = now - (S.gainAt || -9), said = S.phase === "play" ? tutorText() || (now - (S.callAt || -9) < 1.6 ? S.call : "") : "";
+    if (since < 1.1 && S.phase === "play") { ctx.globalAlpha = clamp((1.1 - since) / 0.35, 0, 1); ctx.fillStyle = GOLD; ctx.font = "700 15px " + DISPLAY; ctx.textAlign = "left"; ctx.fillText("+" + Math.round(S.gain).toLocaleString("en-US"), cx + 9, 32, 46); ctx.globalAlpha = 1; ctx.textAlign = "center"; }
+    ctx.fillStyle = said ? GOLD : "#C6CBD3"; ctx.font = "700 12px " + LABEL;
+    ctx.fillText(said || quarterName(S.q) + "   " + S.t.toFixed(1), VW / 2, 60, cw - 12);
     if (S.phase !== "over") {
-      ctx.fillStyle = "#2B2E35"; ctx.fillRect(cx, 72, cw, 6);                                         // momentum: fills with good things, drains while it pays
-      var fill = hot ? S.hotT / hotSecs() : S.mo;
-      ctx.fillStyle = hot && Math.sin(now * 16) > 0.5 ? "#fff" : GOLD; ctx.fillRect(cx, 72, cw * clamp(fill, 0, 1), 6);
-      if (hot && S.hot < MO.top) { ctx.fillStyle = "#fff"; ctx.fillRect(cx, 70, cw * clamp(S.heat / heatNeed(), 0, 1), 2); }                      // and, over it, how far to the next step up
-      ctx.font = "700 9.5px " + LABEL; ctx.fillStyle = hot ? GOLD : "#C6CBD3"; ctx.textAlign = "left"; ctx.fillText(hot ? (S.hot < MO.top ? "FILL FOR " + (S.hot + 1) + "X" : "TOP MOMENTUM") : "MOMENTUM", cx + 1, 87);
-      ctx.textAlign = "right"; ctx.fillText("SPINS", cx + cw - 47, 87);
-      var just = now - (S.spinAt || -9) < 0.8;
-      for (var sg = 0; sg < 3; sg++) {                                                                // points turn into spins: each segment that fills is one more for the machine
-        var from = sg ? SPIN_AT[sg - 1] : 0, part = clamp((S.pts - (S.base || 0) - from) / (SPIN_AT[sg] - from), 0, 1), gx = cx + cw - 43 + sg * 15;
-        ctx.fillStyle = "#3A3E46"; ctx.fillRect(gx, 84, 13, 5);
-        ctx.fillStyle = just && sg === (S.spinN || 0) - 1 && Math.sin(now * 30) > 0 ? "#fff" : GOLD; ctx.fillRect(gx, 84, 13 * part, 5);
-      }
-      ctx.textAlign = "center";
+      ctx.fillStyle = "#2B2E35"; ctx.fillRect(cx, 73, cw, 5);                                         // momentum: fills with good things, drains while it pays
+      ctx.fillStyle = GOLD; ctx.fillRect(cx, 73, cw * clamp(hot ? S.hotT / hotSecs() : S.mo, 0, 1), 5);
+      if (hot && S.hot < MO.top) { ctx.fillStyle = "#fff"; ctx.fillRect(cx, 71, cw * clamp(S.heat / heatNeed(), 0, 1), 2); }                      // and, over it, how far to the next step up
     }
     chips(S.phase === "over" && lives <= 0);
   }
@@ -3688,11 +3758,6 @@
         var f = (now * (0.7 + 0.13 * (k % 5)) + k * 0.371) % 1, y = lerp(FEET - 4, 70, f), sx = x + g.w * (0.08 + 0.84 * ((k * 0.618) % 1));
         ctx.globalAlpha = 0.5 * Math.sin(Math.PI * f); ctx.lineWidth = 1 + (k % 3) * 0.6; ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(sx, y + 22 + 9 * (k % 4)); ctx.stroke();
       }
-      ctx.lineWidth = 5;                                  // and arrows, to say which way
-      for (k = 0; k < 3; k++) {
-        var af = (now * 0.5 + k / 3) % 1, ay = lerp(FEET - 30, 120, af), ax = x + g.w / 2;
-        ctx.globalAlpha = 0.6 * Math.sin(Math.PI * af); ctx.beginPath(); ctx.moveTo(ax - 17, ay + 11); ctx.lineTo(ax, ay - 5); ctx.lineTo(ax + 17, ay + 11); ctx.stroke();
-      }
       ctx.restore();
     }
   }
@@ -3713,15 +3778,68 @@
     }
     if (S.skid && S.phase === "play") { ctx.save(); ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(BX, S.y, 17 + 22 * clamp((S.skid - now) / 0.12, 0, 1), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
   }
-  function popsDraw() {                                  // points, where they were won
-    var edge = BX - BX / Math.max(1, cam.z + (CALM ? 0 : cam.kick)) + 8;                     // the left of what the camera shows
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-    for (var i = 0; i < S.pops.length; i++) {
-      var p = S.pops[i], size = p.big ? 23 : 17, grow = p.t < 0.12 && !CALM ? 0.6 + 0.5 * p.t / 0.12 + 0.3 * Math.sin(Math.PI * p.t / 0.12) : 1;
-      ctx.save(); ctx.font = "700 " + size + "px " + DISPLAY; ctx.globalAlpha = clamp((0.95 - p.t) / 0.3, 0, 1);
-      var half = ctx.measureText(p.text).width / 2 + 6;
-      ctx.translate(clamp(p.x - S.dist + 30, Math.min(edge + half, VW / 2), Math.max(VW - half - 8, VW / 2)), p.y - 46 * (1 - Math.pow(1 - p.t / 0.95, 2))); ctx.scale(grow, grow);
-      ctx.lineWidth = 5; ctx.strokeStyle = "rgba(6,8,12,.85)"; ctx.strokeText(p.text, 0, 0); ctx.fillStyle = p.color; ctx.fillText(p.text, 0, 0);
+
+  // The trail: a ribbon of light, wide at the ball and thin where it began.
+  function trailDraw() {
+    var hot = S.superT > 0, warm = S.floating || S.hotT > 0, w = hot ? 13 : S.hotT > 0 ? 9 : 5.5, col = S.burn > 0 || S.fire ? [255, 132, 30] : S.slowmo > 0 ? [116, 212, 255] : warm ? [255, 205, 0] : [235, 243, 255], pass, i, n = S.trail.length;
+    if (n < 3 || CALM && hot) return;
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (pass = 0; pass < 2; pass++) {
+      var x0 = S.trail[0].x - S.dist + BX, k = pass ? 0.4 : 1, g = ctx.createLinearGradient(x0, 0, BX, 0), c = pass && (hot || warm) ? "255,244,205" : col.join(",");
+      g.addColorStop(0, "rgba(" + c + ",0)"); g.addColorStop(1, "rgba(" + c + "," + (pass ? 0.85 : 0.5) + ")"); ctx.fillStyle = g; ctx.beginPath();
+      for (i = 0; i < n; i++) ctx.lineTo(S.trail[i].x - S.dist + BX, S.trail[i].y - w * k * i / n);
+      ctx.lineTo(BX, S.y - w * k); ctx.lineTo(BX, S.y + w * k);
+      for (i = n - 1; i >= 0; i--) ctx.lineTo(S.trail[i].x - S.dist + BX, S.trail[i].y + w * k * i / n);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function powersDraw() {
+    var on = [["T", S.slowmo, S.slowFull], ["S", S.burn, S.burnFull], ["U", S.lock, S.lockFull], ["P", S.vortex, S.vortexFull]], r = 25, i, k, o = S.lock > 0 ? S.home || lockOn() : null;
+    ctx.save(); ctx.lineCap = "round";
+    if (S.vortex > 0) {                                  // arms of light, winding in
+      ctx.save(); ctx.translate(BX, S.y); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = TINT.P;
+      for (i = 0; i < 5; i++) {
+        ctx.beginPath(); for (k = 0; k <= 14; k++) { var va = i * 1.257 + now * 4 + k * 0.16, vr = 34 + k * 8; ctx.lineTo(Math.cos(va) * vr, Math.sin(va) * vr * 0.8); }
+        ctx.lineWidth = 2; ctx.globalAlpha = 0.3 * clamp(S.vortex, 0, 1); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (o) {                                             // the sight, on whoever a dive would take
+      var ox = o.x + o.w / 2 - S.dist, oy = crestOf(o) + 14, s = 25 + 3 * Math.sin(now * 9);
+      ctx.strokeStyle = TINT.U; ctx.lineWidth = 2.6;
+      for (i = 0; i < 4; i++) { var hx = i % 2 ? 1 : -1, hy = i > 1 ? 1 : -1; ctx.beginPath(); ctx.moveTo(ox + hx * s, oy + hy * (s - 10)); ctx.lineTo(ox + hx * s, oy + hy * s); ctx.lineTo(ox + hx * (s - 10), oy + hy * s); ctx.stroke(); }
+      ctx.globalAlpha = 0.4; ctx.lineWidth = 1.4; ctx.setLineDash([3, 9]); ctx.beginPath(); ctx.moveTo(BX + 18, S.y); ctx.lineTo(ox, oy); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    for (i = 0; i < on.length; i++) {                    // how long each has left: a ring that closes round the ball
+      if (!(on[i][1] > 0)) continue;
+      ctx.strokeStyle = "rgba(5,8,14,.4)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(BX, S.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = TINT[on[i][0]]; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(BX, S.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(on[i][1] / on[i][2], 0, 1)); ctx.stroke();
+      r += 5.5;
+    }
+    if (S.shield) { ctx.strokeStyle = TINT.H; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.6; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(BX, S.y, 20, now, now + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+    var age = now - (S.powAt || -9);
+    if (age < 0.45) { var e = 1 - Math.pow(1 - age / 0.45, 3); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 1 - e; ctx.strokeStyle = S.powC; ctx.lineWidth = 7 * (1 - e) + 0.5; ctx.beginPath(); ctx.arc(BX, S.y, 16 + 80 * e, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.restore();
+  }
+  // Over the whole picture: the shockwave bends what is behind it, slow motion cools it, a rewind runs it back.
+  function lens() {
+    if (S.phase !== "play") return;
+    var w = S.wave, sl = clamp((1 - (S.pace || 1)) / (1 - PW.pace), 0, 1), i;
+    if (w) {
+      var wx0 = w.x - S.dist, fade = clamp(1 - w.r / w.max, 0, 1), wide = 34 + w.r * 0.08;
+      if (fxLevel && !CALM) {
+        ctx.save(); ctx.beginPath(); ctx.arc(wx0, w.y, w.r, 0, Math.PI * 2); ctx.arc(wx0, w.y, Math.max(1, w.r - wide), 0, Math.PI * 2, true); ctx.clip();
+        var z = 1 + 0.07 * (0.4 + fade); ctx.translate(wx0, w.y); ctx.scale(z, z); ctx.translate(-wx0, -w.y); ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, VW, VH); ctx.restore();
+      }
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.25 + 0.6 * fade; ctx.strokeStyle = "#EAF4FF"; ctx.lineWidth = 2 + 7 * fade; ctx.beginPath(); ctx.arc(wx0, w.y, w.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.3 * fade; ctx.lineWidth = 26; ctx.beginPath(); ctx.arc(wx0, w.y, Math.max(1, w.r - 16), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    if (sl > 0.02 || S.back) {
+      var g = grads["cool" + VW + !!S.back], c = S.back ? "92,70,190" : "20,86,150";
+      if (!g) { g = gradKeep("cool" + VW + !!S.back, ctx.createRadialGradient(BX + 80, VH * 0.45, 60, VW / 2, VH * 0.5, Math.max(VW, VH) * 0.7)); g.addColorStop(0, "rgba(" + c + ",.05)"); g.addColorStop(1, "rgba(" + c + ",.55)"); }
+      ctx.save(); ctx.globalAlpha = S.back ? 1 : sl; ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+      if (S.back && !CALM) { ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = "#CFC4FF"; for (i = 0; i < 16; i++) { ctx.globalAlpha = 0.05 + 0.1 * Math.random(); ctx.fillRect(0, Math.random() * VH, VW, 1 + Math.random() * 2); } }
       ctx.restore();
     }
   }
@@ -3767,9 +3885,6 @@
         ctx.strokeStyle = "rgba(255,205,0,.75)"; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
         ctx.beginPath(); ctx.moveTo(bxLine, 96); ctx.lineTo(bxLine, FEET); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = GOLD; rr(bxLine - 34, 98, 68, 20, 2); ctx.fill();
-        ctx.fillStyle = INK; ctx.font = "700 14px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText("LONGEST", bxLine, 108.5);
       }
     }
     for (i = 0; i < S.obs.length; i++) {
@@ -3814,12 +3929,16 @@
     }
     for (i = 0; i < S.helmets.length; i++) {
       var hm = S.helmets[i], qx = hm.x - S.dist, qy = hm.y + Math.sin(now * 3 + hm.ph) * 4;
-      ctx.fillStyle = "#F2F4F6"; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(qx, qy, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      drawSym(hm.kind || "H", qx, qy - 1);
+      var qf = hm.gone ? clamp(1 - (now - hm.gone) / 0.25, 0, 1) : 1, qg = grads["orb" + hm.kind];
+      if (qf <= 0) continue;
+      if (!qg) { qg = gradKeep("orb" + hm.kind, ctx.createRadialGradient(0, 0, 14, 0, 0, 52)); qg.addColorStop(0, TINT[hm.kind] + "88"); qg.addColorStop(1, TINT[hm.kind] + "00"); }
+      ctx.save(); ctx.globalAlpha = qf; ctx.translate(qx, qy); ctx.scale(2 - qf, 2 - qf);
+      ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = qg; ctx.fillRect(-52, -52, 104, 104);
+      ctx.strokeStyle = TINT[hm.kind]; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(0, 0, 31, 9, now * 0.9 + hm.ph, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.ellipse(0, 0, 31, 9, -now * 0.7 + hm.ph, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalCompositeOperation = "source-over"; badge(hm.kind, 20); ctx.restore();
     }
     bodies();
-    if (S.phase === "play" && S.dreaming <= 0 && S.superT <= 0) targets();
+    if (S.phase === "play" && S.dreaming <= 0 && S.superT <= 0 && !(S.lock > 0)) targets();
     for (i = 0; i < S.crows.length; i++) {
       var cr = S.crows[i];
       x = cr.x - S.dist;
@@ -3842,22 +3961,9 @@
     // the punter, left behind once the ball is away
     var feet = GY + TURF_H * 0.5, px = BX - 16 - S.dist;
     if (px > -40) { footShadow(px, 14); player(px, feet, HOME, S.phase !== "intro" && S.t < 0.6 ? POSE.kick : POSE.stand); }
-    if (S.phase === "play" && S.blockT > 0 && (S.blockT > 2 || Math.sin(now * 20) > 0)) {      // they flicker as their time runs out
-      for (var bk = 0; bk < 3; bk++) { footShadow(BX + 62 + bk * 28, 13); player(BX + 62 + bk * 28, feet, HOME, runPose(now * 15 + bk * 2.1), String(63 + bk * 7)); }
-    }
-    if (S.phase === "play" && now - (S.swatAt || -9) < 0.3) player(S.swatX - 6, S.swatY + 42, HOME, POSE.leap, "90");   // one goes up for the swat
-
     // the ball, its trail and its shadow
     if (S.phase === "play" && S.trail.length > 1) {
-      ctx.lineCap = "round";
-      for (i = 1; i < S.trail.length; i++) {
-        var tt = i / S.trail.length;
-        ctx.strokeStyle = (S.superT > 0 ? "rgba(255," + Math.round(90 + 130 * tt) + ",30," : S.floating || S.hotT > 0 ? "rgba(255,205,0," : "rgba(255,255,255,") + (tt * (S.superT > 0 ? 0.95 : S.floating || S.hotT > 0 ? 0.85 : 0.5)).toFixed(2) + ")";
-        ctx.lineWidth = S.superT > 0 ? 3 + tt * 16 : S.hotT > 0 ? 2 + tt * 11 : 1 + tt * 6;
-        ctx.beginPath();
-        ctx.moveTo(S.trail[i - 1].x - S.dist + BX, S.trail[i - 1].y); ctx.lineTo(S.trail[i].x - S.dist + BX, S.trail[i].y);
-        ctx.stroke();
-      }
+      trailDraw();
     }
     // the ball's shadow on the grass: smaller and fainter the higher it flies, and flashing red when the ground is close
     var up = clamp((FLOOR - S.y) / (FLOOR - 30), 0, 1), low = S.phase === "play" && S.y > FLOOR - 72 && S.vy > 40 && S.safe <= 0;
@@ -3875,11 +3981,12 @@
       ctx.beginPath(); ctx.moveTo(gx + gW + 13, my - 7); ctx.lineTo(gx + gW + 2, my); ctx.lineTo(gx + gW + 13, my + 7); ctx.closePath(); ctx.fill();
     }
     if (S.phase === "intro") drawBall(BX, feet - 9, -0.5);
-    else if (S.safe <= 0 || Math.sin(now * 40) > 0) {
+    else {
+      ctx.globalAlpha = S.phase === "play" && S.safe > 0.45 && !(S.superT > 0 || S.home || S.wave) ? 0.72 + 0.28 * Math.sin(now * 18) : 1;      // just saved: it pulses, and never leaves the picture
       var fall = S.phase === "play" ? clamp(S.vy / 640, 0, 1) * 0.14 : 0;   // flat on the tap, long on the way down
       ctx.save();
       ctx.translate(BX, S.y); ctx.scale(1 + S.sq * 0.28 - fall * 0.5, 1 - S.sq * 0.24 + fall);
-      drawBall(0, 0, S.phase === "over" ? S.spin : S.ang, S.phase === "over" ? 0 : S.phase === "dead" ? now * 4 : now * 13);
+      drawBall(0, 0, S.phase === "over" ? S.spin : S.ang, S.phase === "over" ? 0 : S.phase === "dead" ? now * 4 : now * 13); ctx.globalAlpha = 1;
       ctx.restore();
     }
     if (S.phase === "dead" && now - (S.bamAt || -9) < 0.3) {       // a burst of lines where it was stopped
@@ -3892,16 +3999,7 @@
       }
       ctx.restore();
     }
-    if (S.magnet && S.phase === "play") {                // the magnet: a turning dashed ring
-      ctx.save(); ctx.translate(BX, S.y); ctx.rotate(now * 2.4);
-      ctx.strokeStyle = "rgba(214,40,40,.75)"; ctx.lineWidth = 2.5; ctx.setLineDash([7, 7]);
-      ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]); ctx.restore();
-    }
-    if (S.shield && S.phase === "play") {                // the helmet: a gold shell around the ball
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(BX, S.y, 17, Math.PI * 0.85, Math.PI * 2.15); ctx.stroke();
-    }
+    if (S.phase === "play") powersDraw();
 
     // confetti and dust
     for (i = 0; i < particles.length; i++) {
@@ -3919,6 +4017,9 @@
       } else if (pt.kind === "ember") {
         ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade; ctx.fillStyle = fade > 0.6 ? "#FFF1B0" : fade > 0.3 ? "#FFB21A" : "#D4480A";
         ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (0.4 + fade), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      } else if (pt.kind === "spark") {
+        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade; ctx.strokeStyle = fade > 0.55 ? "#FFF6D0" : "#FFB63A"; ctx.lineWidth = pt.size; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x - pt.vx * 0.035, pt.y - pt.vy * 0.035); ctx.stroke(); ctx.restore();
       } else if (pt.kind === "grass") {
         ctx.save(); ctx.globalAlpha = clamp(fade * 2.4, 0, 1) * clear; ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot + pt.life * 9);
         ctx.fillStyle = "#2F8A48"; ctx.fillRect(-pt.size * 0.5, -0.9, pt.size, 1.8);
@@ -3930,27 +4031,11 @@
         ctx.restore();
       }
     }
-    rushDraw(); falling(); popsDraw();
+    rushDraw(); falling();
     ctx.restore();
+    lens();
     vignette();
     bloom();
-    // the few things worth saying mid-flight, one under another in the middle
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = "700 " + Math.min(30, VW * 0.065) + "px " + DISPLAY;
-    for (i = 0; i < Math.min(3, floaters.length); i++) {   // three at the most; a fourth waits for room
-      var fo = floaters[Math.max(0, floaters.length - 3) + i];
-      ctx.globalAlpha = clamp(2.8 - fo.life * 2, 0, 1);
-      fo.at = fo.at || now;
-      var fa = now - fo.at, fs = (fo.big ? 1.3 : 1) * (fa < 0.16 && !CALM ? 1.7 - 0.7 * fa / 0.16 : 1);         // each lands with a stamp
-      ctx.save(); ctx.translate(VW / 2, (tutorOn ? 160 : 128) + 40 * i); ctx.scale(fs, fs);
-      ctx.lineWidth = 6; ctx.strokeStyle = "rgba(6,8,12,.8)"; ctx.lineJoin = "round";
-      ctx.strokeText(fo.text, 0, 0, (VW - 16) / fs);
-      ctx.fillStyle = fo.color;
-      ctx.fillText(fo.text, 0, 0, (VW - 16) / fs);
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
-
     if (S.dreaming > 0 && S.phase === "play") {          // a soft glow while it lasts
       var dg = clamp(Math.min(10 - S.dreaming, S.dreaming) / 1.2, 0, 1) * 0.16;
       var dkey = "dream" + VW + "|" + dg.toFixed(3) + "|" + (dg * 0.8).toFixed(3), glow = grads[dkey];
@@ -3967,7 +4052,7 @@
       return;
     }
     hud();
-    if (S.phase !== "over") { pocketDraw(); tutorDraw(); }
+    if (S.phase !== "over") { pocketDraw(); }
     if (S.phase === "over") {
       if (away) { handOff(lives > 0 ? "Life " + (gameLives - lives + 1) + " of " + gameLives : extraLives ? "Extra life" : "New game"); loaded(); return; }
       // three short lines: the score, where the game stands, and the one thing worth knowing
@@ -4025,7 +4110,7 @@
                     rtp: measureRtp, start: measureStart, rtpAt: rtpAt, gauge: gaugeNow, superPunt: function () { pocket = "S"; }, care: function (d, hot) { if (d !== undefined && d !== null) dry = d; if (hot !== undefined) hotLeft = hot; return { dry: dry, hotLeft: hotLeft, mercyNext: mercyNext, idleGift: idleGift, math: careMath() }; }, popcorn: popcorn, use: usePower, pocket: function (c) { if (c !== undefined) pocket = c; return pocket; }, played: function (n) { if (n !== undefined) played = n; return played; }, blockers: function () { pocket = "B"; }, lives: function (n) { if (n !== undefined) lives = n; return lives; },
                     force: function (syms) { forced = syms; }, golds: function (n) { if (n !== undefined) golds = n; return golds; },
                     kit: function (k) { if (k !== undefined) { pocket = k.charAt(0); rack = k.slice(1).split(""); kitSave(); } return pocket + rack.join(""); },
-                    extra: function () { return extraLives; }, fx: function () { return { flights: flights.length, shownBank: shownBank, shownPot: shownPot, bank: bank }; }, pot: function (n) { if (n !== undefined) pot = n; return pot; }, pull: pull, keepIt: keep, tapSlot: slotTap, finishNow: function () { die("Downed"); },
+                    extra: function () { return extraLives; }, fx: function () { return { flights: flights.length, shownBank: shownBank, shownPot: shownPot, bank: bank }; }, pot: function (n) { if (n !== undefined) pot = n; return pot; }, pull: pull, keepIt: keep, pick: function (i) { pickNow(i); }, touchdown: function () { ui.td = 1; }, card: function (c) { if (c !== undefined) card = c; return card; }, stamp: stamp, tapSlot: slotTap, finishNow: function () { die("Downed"); },
                     spins: function (n) { spins += n || 0; board(); return spins; }, slot: function () { return ui; },
                     spin: function () { return spinOnce(MATH, 9999); },                     // one raw result at the normal odds (it feeds the pot)
                     settleNow: function () { if (ui.state === "spinning") { reelsLand(); ui.stopped = 3; settle(); } },   // the reels land at once and the pull is settled

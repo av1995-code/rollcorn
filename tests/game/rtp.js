@@ -46,7 +46,7 @@ function run(stake, swap) {                                 // swap: the "1-3" p
   if (typeof cc.settleNow !== "function") throw new Error("the game has no settleNow hook");
   var SLOTS = X.SLOTS, BOOSTS = X.BOOSTS, spinWorth = SLOTS.rtp * SLOTS.stake;
   var period = 2 * Math.PI / (X.KICK.rate || 4.6);           // one swing of the bonus kick's gauge, in seconds
-  var POWER = { "HELMET": "helmet", "SUPER PUNT": "superPunt", "BLOCKERS": "blockers", "CORN MAGNET": "magnet", "BIG UPRIGHTS": "wide", "TAILWIND": "wind" };
+  var POWER = { "REWIND": "helmet", "AFTERBURNER": "superPunt", "SHOCKWAVE": "blockers", "VORTEX": "magnet", "LOCK-ON": "wide", "SLOW MOTION": "wind" };
   var pot0 = cc.pot(), spent = 0, back = 0, ear = 0, harvest = 0, hotPulls = 0, last = 0;
   for (var i = 0; i < PULLS; i++) {
     if (HOT && !swap) {
@@ -72,6 +72,8 @@ function run(stake, swap) {                                 // swap: the "1-3" p
       var n;
       if ((n = /^3 IN A ROW:\s+\+(\d+) SPIN/.exec(r.text))) got += Number(n[1]) * spinWorth;
       else if ((n = /^FULL EAR:\s+\+(\d+)/.exec(r.text))) ear += Number(n[1]);
+      else if (r.text === "TOUCHDOWN") harvest += 5 * spinWorth;       // 3, 5 or 7, one in three each
+      else if ((n = /^CARD FULL:\s+\+(\d+) CORN, (\d+)/.exec(r.text))) harvest += Number(n[1]) + Number(n[2]) * spinWorth;
       else if ((n = /^REWARD:\s+(.*)$/.exec(r.text))) {
         var t = n[1], s = /^(\d+) SPINS?$/.exec(t), c = /^(\d+) CORN$/.exec(t);
         harvest += s ? Number(s[1]) * spinWorth : c ? Number(c[1]) : t === "GOLDEN SPIN" ? spinWorth : POWER[t] ? BOOSTS[POWER[t]] : 0;
