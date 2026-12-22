@@ -1054,8 +1054,8 @@
   }
   dailySpins();
   refill();
-  var markImg = new Image();                           // the Roll Corn mark: on the machine's sign, and as the jackpot symbol
-  markImg.src = "mark-512.png";
+  var markImg = new Image(), lineImg = new Image();    // the Roll Corn ear, as the jackpot symbol; and the name on one line, for the machine's sign
+  markImg.src = "mark-512.png"; lineImg.src = "logo-line.svg";
   function mark(cx, cy, size) {
     if (markImg.complete && markImg.naturalWidth) ctx.drawImage(markImg, cx - size / 2, cy - size / 2, size, size);
     else cornEar(cx, cy + size * 0.45, size * 0.9);      // until the picture has loaded
@@ -2377,12 +2377,12 @@
     ctx.restore();
   }
 
-  // The corn from the Roll Corn logo, drawn around the current origin: the same ear shape,
+  // An ear of corn, drawn around the current origin: the same ear shape,
   // tilted the same 30 degrees, black with the same brick pattern of rounded gold corn.
   function kernel(k) {
     ctx.save();
     ctx.rotate(Math.PI / 6);
-    ctx.scale(k * 0.33, k * 0.33);                       // the logo's ear is 85 units tall
+    ctx.scale(k * 0.33, k * 0.33);                       // the ear is 85 units tall
     function ear() {
       ctx.beginPath();
       ctx.moveTo(0, -43);
@@ -2979,7 +2979,6 @@
   }
 
   // the machine, under the sign: the jackpot in lights, the reels, then what to do next
-  var WORDMARK = ["R", null, "LL", " ", "C", null, "RN"];   // ROLL CORN across its plate, the mark standing in for each O
   function slotPanel() {
     var w = PANEL.w, h = PANEL.h, x = VW / 2 - w / 2, y = PANEL.y, sp = ui.sp, i, g;
     var won = ui.state === "double" || ui.state === "pair" || ui.state === "kick" || (ui.state === "idle" && sp && (sp.big || boostValue(sp) || ui.msg.indexOf("KEPT") === 0 || ui.msg === "DOUBLED"));
@@ -2992,19 +2991,14 @@
     ctx.fillStyle = g; ctx.strokeStyle = celebrating && !CALM && Math.sin(now * 14) > 0 ? "#fff" : GOLD; ctx.lineWidth = 4;
     rr(x, y, w, h, 14); ctx.fill(); ctx.stroke();
     ctx.strokeStyle = "rgba(255,255,255,.10)"; ctx.lineWidth = 1.5; rr(x + 5.5, y + 5.5, w - 11, h - 11, 9); ctx.stroke();
-    // the plate across the top: the wordmark, with the mark standing in for each O, and the jackpot in lights
+    // the plate across the top: the name, and the jackpot in lights
     g = grads.plate;
     if (!g) { g = gradKeep("plate", ctx.createLinearGradient(0, y + 7, 0, y + 37)); g.addColorStop(0, "#FFE873"); g.addColorStop(1, "#E2AC00"); }
     ctx.fillStyle = g; ctx.strokeStyle = INK; ctx.lineWidth = 2;
     rr(x + 8, y + 7, w - 16, 30, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = INK; ctx.font = "700 20px " + DISPLAY; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-    var parts = WORDMARK, wx = x + 17, m = 18, pw;
-    for (var pi = 0; pi < parts.length; pi++) {
-      pw = parts[pi] === null ? m + 1 : parts[pi] === " " ? 7 : ctx.measureText(parts[pi]).width;
-      if (parts[pi] === null) mark(wx + pw / 2, y + 22, m);
-      else if (parts[pi] !== " ") ctx.fillText(parts[pi], wx, y + 23.5);
-      wx += pw;
-    }
+    if (lineImg.complete && lineImg.naturalWidth) ctx.drawImage(lineImg, x + 18, y + 15, 14 * lineImg.naturalWidth / lineImg.naturalHeight, 14);
+    else ctx.fillText("ROLL CORN", x + 18, y + 23.5);        // until the picture has loaded
     var lx0 = x + w - 130, lw0 = 118, fed = now - (bumps.pot || -9) < 0.35;
     ctx.fillStyle = "#1B0606"; ctx.strokeStyle = INK; ctx.lineWidth = 2; rr(lx0, y + 10, lw0, 24, 5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#FF9C7A"; ctx.font = "700 9px " + LABEL; ctx.fillText("JACKPOT", lx0 + 7, y + 22.5);

@@ -1,11 +1,12 @@
-"""The merch page: product cards with drawn mockups that use the corn wheel.
+"""The merch page: product cards with drawn mockups that use the logo.
 
 Products are listed in merch.json. Each names one of the drawings below in
 "art". A product with a "url" gets a Buy link; one without says Coming soon.
-The drawings reuse the #ear symbol defined once in template.html, plus the
-shading gradients in DEFS below.
+The drawings reuse the #logo symbol every page carries, the ones in
+pages/logo-merch.svg, and the shading gradients in DEFS below.
 """
 import html
+import pathlib
 
 GOLD, BLACK, WHITE = "#FFCD00", "#000", "#FFF"
 
@@ -37,58 +38,30 @@ DEFS = """<svg width="0" height="0" style="position:absolute" aria-hidden="true"
   <filter id="m-lift" x="-20%" y="-20%" width="140%" height="150%">
     <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity=".28"/>
   </filter>
-</defs></svg>"""
+""" + (pathlib.Path(__file__).resolve().parent / "pages" / "logo-merch.svg").read_text(encoding="utf-8") + "</defs></svg>"
 
 
 # ---------- the logo on a product ----------
 
-def wheel(cx, cy, size):
-    """The corn wheel mark, centred on (cx, cy)."""
-    return '<use href="#ear" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>' % (
-        cx - size / 2, cy - size / 2, size, size)
+def art(name, cx, cy, width, shape, fill, husk):
+    """One of the logo drawings, centred on (cx, cy)."""
+    height = width * shape
+    return ('<use href="#%s" x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" color="%s"/>'
+            % (name, cx - width / 2, cy - height / 2, width, height, fill, husk))
 
 
-def badge(cx, cy, r, ring=3):
-    """The wheel on a gold disc, for dark cloth where its black outline would vanish."""
-    return ('<circle cx="%s" cy="%s" r="%s" fill="%s" stroke="%s" stroke-width="%s"/>' % (cx, cy, r, GOLD, BLACK, ring)
-            + wheel(cx, cy, r * 1.74))
+def logo(cx, cy, width, fill=GOLD, husk=WHITE):
+    """The full logo: the name as an ear of corn."""
+    return art("logo", cx, cy, width, 236 / 505, fill, husk)
 
 
-# widths in ems of Antonio Bold, the display face used across the site
-WORDS = {"ROLL": [("R", .484), ("@", .94), ("LL", .734)],
-         "CORN": [("C", .473), ("@", .94), ("RN", 1.006)]}
+def one_line(cx, cy, width, fill=BLACK):
+    return art("logo-line", cx, cy, width, 105 / 925, fill, fill)
 
 
-def word(which, cx, baseline, size, fill=BLACK):
-    """ROLL or CORN, with the wheel as its O, centred on cx."""
-    pieces = WORDS[which]
-    x = cx - sum(w for _, w in pieces) * size / 2
-    out = []
-    for text, w in pieces:
-        width = w * size
-        if text == "@":
-            out.append(wheel(x + width / 2, baseline - .42 * size, .94 * size))
-        else:
-            out.append(
-                '<text x="%.1f" y="%.1f" font-size="%.1f" textLength="%.1f" lengthAdjust="spacingAndGlyphs" '
-                'fill="%s" class="art-type">%s</text>' % (x, baseline, size, width - .02 * size, fill, text))
-        x += width
-    return "".join(out)
-
-
-def wordmark(cx, baseline, size, fill=BLACK):
-    """ROLL CORN on one line, centred on cx."""
-    roll = sum(w for _, w in WORDS["ROLL"]) * size
-    corn = sum(w for _, w in WORDS["CORN"]) * size
-    gap = .34 * size
-    left = cx - (roll + gap + corn) / 2
-    return (word("ROLL", left + roll / 2, baseline, size, fill)
-            + word("CORN", left + roll + gap + corn / 2, baseline, size, fill))
-
-
-def plain_name(cx, baseline, size, fill):
-    return ('<text x="%s" y="%s" font-size="%s" text-anchor="middle" fill="%s" '
-            'class="art-type" letter-spacing=".08em">ROLL CORN</text>' % (cx, baseline, size, fill))
+def patch(cx, cy, size):
+    """The icon with its black edge, which holds on any color."""
+    return art("patch", cx, cy, size, 1, GOLD, WHITE)
 
 
 # ---------- cloth ----------
@@ -141,15 +114,14 @@ def tee(fill, inside, edge, seam, print_):
     return table_shadow(200, 388, 120) + enlarge(body)
 
 
-def tee_wheel():
+def tee_ear():
     return tee("#161616", "#060606", "#000", "#3A3A3A",
-               badge(200, 178, 50) + plain_name(200, 262, 24, GOLD))
+               logo(200, 196, 138))
 
 
-def tee_sign():
+def tee_line():
     return tee(WHITE, "#DAD7CB", "#B9B5A5", "#D2CFC2",
-               '<rect x="130" y="138" width="140" height="64" rx="9" fill="%s" stroke="%s" stroke-width="4"/>' % (GOLD, BLACK)
-               + wordmark(200, 181, 25.5))
+               '<rect x="122" y="150" width="156" height="42" fill="%s"/>' % GOLD + one_line(200, 171, 132))
 
 
 def crew_gold():
@@ -157,7 +129,7 @@ def crew_gold():
             + seams("M98 88 C108 110 118 130 122 152 M302 88 C292 110 282 130 278 152 "
                     "M120 334 L280 334 M56 301 L98 309 M344 301 L302 309", "#B89400")
             + neck(64, GOLD, "#C9A200", "#A88700")
-            + word("ROLL", 200, 196, 50) + word("CORN", 200, 250, 50))
+            + logo(200, 208, 146, BLACK, BLACK))
     return table_shadow(200, 390, 120) + enlarge(body, 1.1, 208)
 
 
@@ -175,7 +147,7 @@ def cap_black():
                 "M254 122 C267 154 271 190 270 222", "#3D3D3D")
         + '<ellipse cx="202" cy="101" rx="9" ry="4.5" fill="#222" stroke="#000" stroke-width="1.4"/>'
         + '<circle cx="146" cy="160" r="2.6" fill="#000"/><circle cx="258" cy="160" r="2.6" fill="#000"/>'
-        + '<g filter="url(#m-lift)">' + badge(202, 172, 42, 2.5) + '</g>')
+        + '<g filter="url(#m-lift)">' + patch(202, 170, 92) + '</g>')
 
 
 def cooler_gold():
@@ -193,28 +165,27 @@ def cooler_gold():
         + '<path d="%s" fill="none" stroke="#8A6F00" stroke-width="1.6"/>' % sleeve
         + '<path d="M132 146 A68 13 0 0 0 268 146 M132 312 A68 13 0 0 0 268 312" fill="none" '
           'stroke="#8A6F00" stroke-width="1.4" stroke-dasharray="5 4"/>'
-        + wheel(200, 214, 112)
-        + plain_name(200, 296, 21, BLACK))
+        + logo(200, 226, 122, BLACK, BLACK))
 
 
 def stickers():
     return (
-        '<g filter="url(#m-lift)" transform="rotate(-9 156 164)">'
-        '<circle cx="156" cy="164" r="92" fill="#FFF"/>'
-        + badge(156, 164, 80) + '</g>'
-        '<g filter="url(#m-lift)" transform="rotate(7 246 296)">'
-        '<rect x="126" y="246" width="240" height="100" rx="18" fill="#FFF"/>'
-        '<rect x="137" y="257" width="218" height="78" rx="11" fill="%s" stroke="#000" stroke-width="5"/>' % GOLD
-        + wordmark(246, 311, 39) + '</g>')
+        '<g filter="url(#m-lift)" transform="rotate(-9 146 150)">'
+        '<circle cx="146" cy="150" r="92" fill="#FFF"/><circle cx="146" cy="150" r="82" fill="%s"/>' % GOLD
+        + patch(146, 148, 132) + '</g>'
+        '<g filter="url(#m-lift)" transform="rotate(6 236 290)">'
+        '<rect x="96" y="222" width="284" height="142" rx="18" fill="#FFF"/>'
+        '<rect x="106" y="232" width="264" height="122" rx="10" fill="#000"/>'
+        + logo(238, 293, 214) + '</g>')
 
 
 ART = {
-    "tee-wheel": (tee_wheel, "Black T-shirt with the corn wheel on a gold disc on the chest"),
-    "tee-sign": (tee_sign, "White T-shirt with the yellow Roll Corn seed sign on the chest"),
-    "crew-gold": (crew_gold, "Gold crewneck sweatshirt with Roll Corn stacked in black across the chest"),
-    "cap-black": (cap_black, "Black cap with the corn wheel on a gold patch"),
-    "cooler-gold": (cooler_gold, "Gold can cooler with the corn wheel, holding a can"),
-    "stickers": (stickers, "Two stickers: a round corn wheel and a yellow Roll Corn seed sign"),
+    "tee-ear": (tee_ear, "Black T-shirt with the Roll Corn ear in gold and white on the chest"),
+    "tee-line": (tee_line, "White T-shirt with Roll Corn on one line in a gold bar across the chest"),
+    "crew-gold": (crew_gold, "Gold crewneck sweatshirt with the Roll Corn ear in black across the chest"),
+    "cap-black": (cap_black, "Black cap with an ear of corn stitched on the front"),
+    "cooler-gold": (cooler_gold, "Gold can cooler with the Roll Corn ear in black, holding a can"),
+    "stickers": (stickers, "Two stickers: a round one with an ear of corn, and the Roll Corn logo on black"),
 }
 
 

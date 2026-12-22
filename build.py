@@ -1803,6 +1803,7 @@ def shell(sports, current="", **fields):
     fields.setdefault("brand_tag", "p")
     fields.setdefault("aside", "")
     fields.setdefault("search", "")
+    fields["logo"] = (ROOT / "pages" / "logo.svg").read_text(encoding="utf-8")
     data = fields.pop("data", None)
     # A "</script" inside the block would end it early, and a "<!--" would make the browser read on past its end,
     # so every "<" is written as \u003c, which means the same to JSON.
@@ -1811,13 +1812,13 @@ def shell(sports, current="", **fields):
     fields.setdefault("nav", sport_links(sports, current))
     fields.setdefault("game_current", ' aria-current="page"' if current == "game" else "")
     fields.setdefault("foot_nav", '<a href="./">Home</a>' + sport_links(sports) + '<a href="hang-time.html">Hang Time</a>')
-    return fill(page, fields, raw={"main", "footer", "nav", "foot_nav", "aside", "search", "game_current", "brand_tag", "data"})
+    return fill(page, fields, raw={"main", "footer", "nav", "foot_nav", "aside", "search", "game_current", "brand_tag", "data", "logo"})
 
 
 def render_merch(sports, common):
     return shell(
         sports, current="merch", title="%s merch" % SITE["name"],
-        description="%s shirts, a cap and a can cooler with the corn wheel on them." % SITE["name"],
+        description="%s shirts, a cap and a can cooler with the logo on them." % SITE["name"],
         path="merch.html", skip_href="#page", skip_text="Skip to merch", search=common["search"], data=common["data"],
         main=page_main("Merch", "Nothing is for sale yet.", merch.page(json.loads((ROOT / "merch.json").read_text(encoding="utf-8")))),
         footer="      " + DISCLAIMER)

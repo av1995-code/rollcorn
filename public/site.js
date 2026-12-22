@@ -661,14 +661,11 @@
     edges();
   }
 
-  // ---------- back to top, and the corn wheels that roll as the page scrolls
-  var top = doc.querySelector(".totop"), ears = all(".ear"), queued = false;
+  // ---------- back to top
+  var top = doc.querySelector(".totop"), queued = false;
   function scrolled() {
     queued = false;
     if (top) top.classList.toggle("is-up", window.scrollY > 900);
-    if (calm) return;
-    var turn = "rotate(" + (window.scrollY * 0.45).toFixed(1) + "deg)";
-    ears.forEach(function (ear) { ear.style.transform = turn; });       // set on the wheels alone, so nothing else is restyled
   }
   window.addEventListener("scroll", function () {
     if (!queued) { queued = true; requestAnimationFrame(scrolled); }

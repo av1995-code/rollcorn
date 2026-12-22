@@ -7,7 +7,7 @@
   src: url("fonts/roboto-condensed-700.woff2") format("woff2"); }
 
 /* Roll Corn
-   A night game: black, gold and stadium light at the top, white below for the reading. The logo's heavy narrow face
+   A night game: black, gold and stadium light at the top, white below for the reading. The heavy narrow face
    sets whatever should shout: the game, the top story, a section's name. Roboto sets the rest. Gold marks what
    matters: a win, a button, a link worth pressing. The one ornament is the pair of gold hoops from a jersey sleeve. */
 
@@ -57,17 +57,15 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -.03em; }
 .visually-hidden, .search-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: -999px; z-index: 20; padding: .6rem 1rem; background: var(--gold); color: #000; font-weight: 500; }
 .skip:focus { left: var(--gutter); top: .5rem; }
-.ear { display: inline-block; transform-origin: 50% 50%; }
+.logo { display: block; fill: var(--gold); color: #fff; }      /* gold letters, white husk */
 
 /* ---------- the bar: the name, the pages, search and the game, in one line ---------- */
 
 .jump { position: sticky; top: 0; z-index: 5; background: #000; color: #fff; }
-.jump-inner { position: relative; display: flex; align-items: center; gap: clamp(1rem, 2.4vw, 2.25rem); max-width: var(--wide); margin: 0 auto; padding: 1.1rem var(--gutter); }
-.wordmark { flex: none; margin: 0; color: #fff; font: 700 1.85rem/1 var(--display); letter-spacing: 0; text-transform: uppercase; white-space: nowrap; }
-.wordmark-link { color: inherit; text-decoration: none; }
-.wordmark .word { display: inline-block; }
-.wordmark .word + .word { margin-left: .14em; }
-.wordmark .ear { width: .94em; height: .94em; margin: 0 -.01em; vertical-align: -.07em; }
+.jump-inner { position: relative; display: flex; align-items: center; gap: clamp(1rem, 2.4vw, 2.25rem); max-width: var(--wide); margin: 0 auto; padding: .7rem var(--gutter); }
+.wordmark { flex: none; margin: 0; }
+.wordmark-link { display: block; }
+.wordmark .logo { height: 3.5rem; width: auto; }
 .jump-sports { flex: 1; min-width: 0; display: flex; gap: clamp(1rem, 1.9vw, 1.65rem); overflow-x: auto; scroll-padding-inline: 2.5rem; scrollbar-width: none; }
 @media (min-width: 62rem) { .jump-sports { justify-content: safe center; } }
 .jump-sports::-webkit-scrollbar { display: none; }
@@ -102,13 +100,13 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -.03em; }
   .jump-sports { order: 5; flex: 1 0 100%; gap: 1.5rem; }
   .jump-inner > *:not(.jump-sports) { min-height: 2.9rem; }
   .search:focus-within, .search.has-term { top: .4rem; }
-  .wordmark { display: flex; align-items: center; }
+  .wordmark .logo { height: 2.9rem; }
 }
 
 /* ---------- the page ---------- */
 
 main > * { max-width: calc(var(--wide) - 2 * var(--gutter)); margin-inline: auto; }
-main { padding: 0 var(--gutter); overflow-x: clip; }      /* the wheel runs off the edge without widening the page */
+main { padding: 0 var(--gutter); overflow-x: clip; }      /* nothing that runs off the edge widens the page */
 main > :not([hidden]) ~ * { margin-top: clamp(3.5rem, 7vw, 6rem); }
 main > .hero ~ .latest, .page-head ~ .since { margin-top: clamp(2.75rem, 6vw, 5rem); }
 .sign, .justin-title { margin: 0; font: 700 clamp(2rem, 3.4vw, 2.9rem)/1.05 var(--display); letter-spacing: 0; text-transform: uppercase; }
@@ -182,7 +180,7 @@ main > .hero ~ .latest, .page-head ~ .since { margin-top: clamp(2.75rem, 6vw, 5r
 .bars .l i { transform-origin: 50% 0; }
 @media (max-width: 54rem) {
   .hero-game { min-height: min(38rem, 78vh); padding-top: 9rem; }
-  .hero-game::before { background-image: linear-gradient(#000, rgba(0,0,0,.15) 12%, rgba(0,0,0,.25) 40%, rgba(0,0,0,.92) 88%, #000), url("stadium-small.jpg"); background-position: 0 0, 50% 0; background-size: auto, auto 70%; background-repeat: no-repeat; }
+  .hero-game::before { background-image: linear-gradient(#000, rgba(0,0,0,.15) 12%, rgba(0,0,0,.25) 40%, rgba(0,0,0,.92) 88%, #000), url("stadium-small.jpg"); background-position: 0 0, 50% 0; background-size: auto, auto max(70%, 100vw); background-repeat: no-repeat; }
   .hero-title { --room: calc(100vw - 2 * var(--gutter)); }
   .hero-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-info p { padding: 0 1rem; }
@@ -521,7 +519,6 @@ main > .sports ~ .promo { margin-top: 0; }
 .products { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 3rem clamp(1.25rem, 2.5vw, 2rem); }
 .product { display: flex; flex-direction: column; align-items: flex-start; }
 .product-art { display: block; width: 100%; height: auto; background: #F4F4F4; }
-.art-type { font-family: var(--display); font-weight: 700; }
 .product-name { margin: 1.1rem 0 0; font-size: 1.3rem; line-height: 1.25; }
 .product-blurb { margin: .3rem 0 .8rem; color: var(--husk); }
 .product-soon { margin: auto 0 0; font-weight: 500; font-size: .94rem; }
@@ -533,7 +530,7 @@ main > .sports ~ .promo { margin-top: 0; }
 .foot-inner { display: grid; gap: 1.75rem 3rem; max-width: var(--wide); margin: 0 auto; padding: 3rem var(--gutter) 3.5rem; }
 @media (min-width: 52rem) { .foot-inner { grid-template-columns: auto minmax(0, 1fr); } .foot-notes { grid-column: 2; } }
 .foot-mark { display: flex; align-self: start; justify-self: start; }
-.foot-mark .ear { width: 3rem; height: 3rem; }
+.foot-mark .logo { width: 10rem; height: auto; }
 .foot-nav { display: flex; flex-wrap: wrap; gap: .35rem 1.6rem; align-content: start; }
 .foot-nav a { color: #fff; font-size: .94rem; line-height: 1.8; text-decoration: none; }
 .foot-nav a:hover { text-decoration: underline; text-underline-offset: .25em; }

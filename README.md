@@ -9,14 +9,14 @@ a punt game. A fan site, not affiliated with the University of Iowa.
 |---|---|
 | `feeds.json` | The news sources, the sports, and the words that sort a headline into a sport. Edit this to add or remove sources. |
 | `build.py` | Pulls every feed, joins the result with the headlines the site already holds, and writes the whole site into `public/`: the front page, a page per sport, the lines, the merch page, the game's page, the list of headlines, a sitemap and a not-found page. Standard Python only, nothing to install. |
-| `template.html` | The frame every page shares: top bar, sport bar, footer, and the drawings (the corn wheel, each sport's field). |
+| `template.html` | The frame every page shares: top bar, sport bar, footer, and the drawings (the logo, each sport's field). |
 | `pages/home.html`, `pages/hang-time.html` | The inside of the front page and of the game's page. |
 | `public/style.css` | The look: colors, type, spacing. |
 | `public/site.js` | What the pages do once loaded: "new since you were here", search, the clock running down to the next game. |
 | `public/hang-time.js` | Hang Time, the punt game. |
 | `merch.py`, `merch.json` | The merch page and its drawn mockups. Nothing is for sale. |
 | `public/fonts/`, `tools/get_fonts.py` | The type, served from the site: Antonio, Roboto and Roboto Condensed (Latin, woff2), all under the SIL Open Font License. `get_fonts.py` fetches them again from Google Fonts. |
-| `tools/make_images.py` | Draws the icons and the share image. Needs Pillow; only run it when the mark changes. |
+| `tools/make_images.py` | Draws the logo and everything made from it: `pages/logo.svg`, the icons and the link preview. Needs Pillow; only run it when the logo changes. |
 | `tools/make_stadium.py` | Renders the night stadium behind the front page (`public/stadium.jpg`, `public/stadium-small.jpg`). Needs numpy and Pillow; `--quick` makes a draft. |
 | `.github/workflows/update.yml` | Rebuilds and republishes the site on GitHub. |
 
@@ -135,7 +135,7 @@ not be read shows as a warning on the run's page on GitHub.
 ## Ground rules the site follows
 
 - Headlines and links only, each with its publisher's name. No article text, photos or thumbnails.
-- No university logos, mascots, wordmarks, slogans or songs. The corn wheel, the field drawings, the
+- No university logos, mascots, wordmarks, slogans or songs. The logo, the field drawings, the
   stadium picture and the game's art are original. Team names appear in plain text, to say who is playing.
 - The site says it is independent: in its tagline, in the footer of every page, beside the lines and on
   the merch page.
