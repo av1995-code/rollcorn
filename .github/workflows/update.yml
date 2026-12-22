@@ -27,7 +27,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment3.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       # What the build keeps between runs: the bought betting lines and the time Google News was last asked.
@@ -58,7 +58,26 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
+      # GitHub can take a few seconds, now and then most of a minute, to list an upload it has just accepted,
+      # and deploy-pages looks only once ("No artifacts named github-pages were found",
+      # github.com/actions/deploy-pages/issues/451). So a failed deploy waits and tries the same upload again.
+      # Never repeat the upload step: two uploads in one run also break the deploy. The third try has no
+      # continue-on-error, so a deploy that really is broken still fails the run.
       - id: deployment
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before the second try
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 15
+      - id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Wait before the last try
+        if: steps.deployment2.outcome == 'failure'
+        run: sleep 60
+      - id: deployment3
+        if: steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
   # Starts the next run. The "rebuild-timer" environment holds this job for 28 minutes (a waiting job uses
