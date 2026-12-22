@@ -7,10 +7,9 @@
   src: url("fonts/roboto-condensed-700.woff2") format("woff2"); }
 
 /* Roll Corn
-   Black at the top, white below. The games and the season are on the black; the reading is on the white.
-   The logo's heavy narrow face sets whatever should shout: the game, the top story, a section's name. Roboto
-   sets the rest. The season grows as corn, a kernel for every point, and the logo's wheel rolls at the top and
-   the foot of the page. No cards, no shadows: a hairline and white space do the dividing. */
+   A night game: black, gold and stadium light at the top, white below for the reading. The logo's heavy narrow face
+   sets whatever should shout: the game, the top story, a section's name. Roboto sets the rest. Gold marks what
+   matters: a win, a button, a link worth pressing. The one ornament is the pair of gold hoops from a jersey sleeve. */
 
 :root {
   --gold: #FFCD00;
@@ -28,6 +27,7 @@
   --display: "Antonio", "Roboto Condensed", "Arial Narrow", sans-serif;
   --label: "Roboto", "Helvetica Neue", Arial, sans-serif;
   --text: "Roboto", "Helvetica Neue", Arial, sans-serif;
+  --hoops: linear-gradient(var(--gold) 0 5px, #000 5px 9px, var(--gold) 9px 14px);
   --gutter: clamp(1.25rem, 4vw, 3.5rem);
   --wide: 85rem;
   color-scheme: light;
@@ -45,23 +45,9 @@ body {
 }
 @media (min-width: 70rem) { body { font-size: 1.0625rem; } }
 
-/* the mouse pointer is the corn wheel; it grows over anything clickable.
-   The first line of each pair is for browsers that do not understand image-set. */
-html {
-  cursor: url("cursor.png") 12 12, auto;
-  cursor: image-set(url("cursor.png") 1x, url("cursor@2x.png") 2x) 12 12, auto;
-}
-a, button, summary, label[for] {
-  cursor: url("cursor-link.png") 16 16, pointer;
-  cursor: image-set(url("cursor-link.png") 1x, url("cursor-link@2x.png") 2x) 16 16, pointer;
-}
-button:disabled, button[aria-disabled="true"] {
-  cursor: url("cursor.png") 12 12, default;
-  cursor: image-set(url("cursor.png") 1x, url("cursor@2x.png") 2x) 12 12, default;
-}
-input[type="search"] { cursor: text; }
-
 a { color: inherit; }
+button, summary { cursor: pointer; }
+button:disabled, button[aria-disabled="true"] { cursor: default; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
@@ -97,7 +83,7 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -.03em; }
 /* search is a glass until it is wanted; then it opens over the pages' names */
 .search { flex: none; width: 2.75rem; height: 2.75rem; margin: 0 -.6rem 0 0; }
 .search input {
-  width: 100%; height: 100%; padding: 0; border: 0; border-radius: 99px;
+  width: 100%; height: 100%; padding: 0; border: 0; border-radius: 3px;
   background: #000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E") .8rem 50% / 1.2rem no-repeat;
   color: transparent; font: 400 1rem/1.3 var(--text);       /* a full 16px: a phone zooms the page for anything smaller */
 }
@@ -124,9 +110,6 @@ h1, h2, h3 { font-weight: 500; letter-spacing: -.03em; }
 main > * { max-width: calc(var(--wide) - 2 * var(--gutter)); margin-inline: auto; }
 main { padding: 0 var(--gutter); overflow-x: clip; }      /* the wheel runs off the edge without widening the page */
 main > :not([hidden]) ~ * { margin-top: clamp(3.5rem, 7vw, 6rem); }
-/* the stands, striped black and gold, along the bottom of the top */
-main > .hero { padding-bottom: 3.5rem; }
-main > .hero::after { content: ""; position: absolute; bottom: 0; left: calc(50% - 50vw); width: 100vw; height: 1.1rem; background: repeating-linear-gradient(90deg, var(--gold) 0 3.5rem, #000 3.5rem 7rem); }
 main > .hero ~ .latest, .page-head ~ .since { margin-top: clamp(2.75rem, 6vw, 5rem); }
 .sign, .justin-title { margin: 0; font: 700 clamp(2rem, 3.4vw, 2.9rem)/1.05 var(--display); letter-spacing: 0; text-transform: uppercase; }
 .sign a { text-decoration: none; }
@@ -134,111 +117,101 @@ main > .hero ~ .latest, .page-head ~ .since { margin-top: clamp(2.75rem, 6vw, 5r
 /* ---------- the black band: the next big game and the season so far; on an inside page, its name ---------- */
 
 .hero, .page-head { position: relative; margin-top: -2px; background: #000; color: #fff; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }      /* tucked under the bar, so no light shows between them */
-.hero { padding: clamp(1.5rem, 4vw, 3.5rem) 0 clamp(1.75rem, 3vw, 2.75rem); }
-.hero-kicker { margin: 0; color: var(--gold); font-size: 1.1rem; }
+.hero { padding-bottom: clamp(3rem, 5vw, 4.5rem); }
+.hero::after { content: ""; position: absolute; bottom: 0; left: calc(50% - 50vw); width: 100vw; height: 14px; background: var(--hoops); }
+
+/* the game, in the stadium (tools/make_stadium.py draws it) */
+.hero-game { position: relative; z-index: 0; display: flex; flex-direction: column; justify-content: flex-end; min-height: min(40rem, 66vh); padding: clamp(4rem, 7vw, 7rem) 0 clamp(1.5rem, 3vw, 2.25rem); }
+.hero-game::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
+  background: linear-gradient(90deg, rgba(0,0,0,.86), rgba(0,0,0,.5) 42%, rgba(0,0,0,0) 72%), linear-gradient(#000, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 55%, rgba(0,0,0,.9) 96%, #000), url("stadium.jpg") 60% 45% / cover #000; }
+@media (min-width: 125rem) { .hero-game::before { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); } }
+.hero-kicker { margin: 0; color: var(--gold); font: 700 clamp(1.25rem, 2vw, 1.6rem)/1.2 var(--display); text-transform: uppercase; }
 .hero-kicker a { text-decoration: none; }
 .hero-kicker a:hover { text-decoration: underline; text-underline-offset: .25em; }
 .hero-title {                      /* a poster: Iowa, and whoever is next, as large as the name allows */
-  --room: min(66vw, 57rem);
-  position: relative; margin: .9rem 0 clamp(1.75rem, 3vw, 2.5rem);
-  font: 700 clamp(1.8rem, calc(var(--room) / (var(--w) * .43)), 12rem)/1.02 var(--display); letter-spacing: -.01em; text-transform: uppercase;
+  --room: min(56vw, 46rem);
+  margin: .5rem 0 clamp(1.5rem, 2.6vw, 2.25rem);
+  font: 700 clamp(1.8rem, calc(var(--room) / (var(--w) * .43)), 8.25rem)/1.04 var(--display); letter-spacing: -.01em; text-transform: uppercase; text-shadow: 0 2px 30px rgba(0,0,0,.55);
 }
 .hero-title .line { display: block; white-space: nowrap; }
-.big-ear { position: absolute; top: -2.75rem; right: -7rem; width: min(34vw, 30rem); height: auto; }
-.hero-game { position: relative; }
-.hero-title, .hero-info { z-index: 1; }
-.hero-info { position: relative; }
-@media (max-width: 54rem) { .hero-title { --room: calc(100vw - 2 * var(--gutter)); } .big-ear { top: auto; bottom: 5rem; right: -3.5rem; width: 11.5rem; } }
 .hero-title .line > span { color: var(--gold); }
-.hero-info { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1.25rem clamp(2rem, 4.5vw, 4rem); }
-.hero-info p { margin: 0; }
-.hero-info b { display: block; font-weight: 500; font-size: 1.5rem; line-height: 1.3; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.hero-info span { color: var(--ash); font-size: .94rem; }
+.hero-info { display: flex; flex-wrap: wrap; align-items: stretch; gap: 1.25rem 0; }
+.hero-info p { margin: 0; padding: 0 clamp(1.25rem, 2.6vw, 2.5rem); border-left: 1px solid rgba(255,255,255,.3); }
+.hero-info p:first-child { padding-left: 1rem; border-left: 4px solid var(--gold); }
+.hero-info b { display: block; font: 700 1.9rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.hero-info span { color: #D0D0D0; font-size: .94rem; }
 .hero-info .is-live { color: var(--gold); }
 
 .call { display: flex; align-items: center; gap: .4rem; color: var(--ash); font-size: .88rem; }
 .call:empty { display: none; }
-.call button { min-width: 2.4rem; padding: .3rem .7rem; border: 1px solid #666; border-radius: 99px; background: none; color: #fff; font-weight: 500; font-size: .85rem; line-height: 1.3; }
+.call button { min-width: 2.4rem; padding: .3rem .7rem; border: 1px solid #666; border-radius: 3px; background: none; color: #fff; font-weight: 500; font-size: .85rem; line-height: 1.3; }
 .call button:hover { border-color: var(--gold); color: var(--gold); }
 .call button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); color: #000; }
 .call > span { margin-right: .3rem; }
 .called.is-hit { color: var(--gold); }
 .hero-info .call { margin-left: auto; gap: .6rem; }
-.hero-info .call button { padding: .6rem 1.5rem; font-size: .94rem; }
+.hero-info .call button { padding: .7rem 1.6rem; border-color: #fff; background: rgba(0,0,0,.45); font-size: .94rem; }
+.hero-info .call button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); }
 
-/* the season: a row of corn, a kernel for every point of margin */
-.season { margin-top: clamp(2.5rem, 5vw, 4.5rem); }
-.season-head { margin: 0; font: 700 2.4rem/1 var(--display); letter-spacing: 0; }
+/* the season: a bar for every game, as tall as the margin; wins above the line, losses under it */
+.season { margin-top: clamp(1.75rem, 3.5vw, 3rem); }
+.season-head { margin: 0; font: 700 2.75rem/1 var(--display); letter-spacing: 0; }
 .season-head span { margin-left: .8rem; color: var(--ash); font: 400 1rem/1.4 var(--text); }
-.farm { --k: .82rem; --leaf: 2.6rem; --ground: calc(1rem + var(--up) * var(--k) + 2.2rem); position: relative; display: flow-root; }
-.farm-scene { position: absolute; left: calc(50% - 50vw); top: calc(var(--ground) - 20rem); width: 100vw; height: 20rem; }
-.mill { animation: mill 14s linear infinite; }
-@keyframes mill { to { transform: rotate(360deg); } }
-.soil { position: absolute; left: calc(50% - 50vw); top: var(--ground); width: 100vw; height: calc(var(--dn) * var(--k) + 2rem); background: radial-gradient(circle at 30% 40%, #5A3E22 0 1.5px, transparent 2px) 0 0 / 31px 23px, radial-gradient(circle at 70% 60%, #1B1108 0 2px, transparent 2.5px) 0 0 / 43px 29px, #35220F; }
-.hero .season { margin-top: clamp(5rem, 9vw, 8rem); }
-.hero .season-head, .hero .bars b { position: relative; text-shadow: 0 0 .4em #000, 0 0 .2em #000; }
-.hero .season-head span { color: #DDD; }
-.bars { position: relative; list-style: none; max-width: calc(var(--n) * 6.5rem); margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); font-size: .81rem; text-align: center; }
-.bars .up { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: calc(var(--up) * var(--k) + 2.2rem); border-bottom: 2px solid #6B4A2B; }      /* the ground */
-.bars .dn { display: flex; flex-direction: column; align-items: center; height: calc(var(--dn) * var(--k) + 2rem); }
-.cob { display: flex; flex-direction: column; align-items: center; width: 58%; transform-origin: 50% 100%; }
-.cob i { display: block; width: 100%; height: calc(var(--r) * var(--k)); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' preserveAspectRatio='none'%3E%3Crect x='.5' y='.5' width='9' height='11' rx='3.4' fill='%23FFCD00'/%3E%3Cpath d='M3 3.4Q5 2 7 3.4' stroke='%23FFE88A' stroke-width='1' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / calc(100% / var(--cols)) var(--k); }
-.cob .tip { width: calc(100% * var(--c) / var(--cols)); height: var(--k); background-size: calc(100% / var(--c)) var(--k); }
-.bars .l i, .bars .t i { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12' preserveAspectRatio='none'%3E%3Crect x='.5' y='.5' width='9' height='11' rx='3.4' fill='%236E6E6E'/%3E%3Cpath d='M3 3.4Q5 2 7 3.4' stroke='%238C8C8C' stroke-width='1' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); }
-.bars .w .up::before, .bars .w .up::after { content: ""; position: absolute; bottom: 0; width: 20%; height: var(--leaf); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 44' preserveAspectRatio='none'%3E%3Cpath d='M20 44C5 38-1 18 3 0c3 13 10 22 17 27z' fill='%233FA34D'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.bars .w .up::before { left: 3%; }
-.bars .w .up::after { right: 3%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 44' preserveAspectRatio='none'%3E%3Cpath d='M0 44c15-6 21-26 17-44C14 13 7 22 0 27z' fill='%232F7D3B'/%3E%3C/svg%3E"); }
-.pod { display: block; width: min(56%, 2.7rem); height: 5rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 80' preserveAspectRatio='none'%3E%3Cpath d='M20 14C17 8 12 6 9 1M20 14C20 8 21 5 20 0M20 14C23 8 28 6 31 1' stroke='%23FFCD00' stroke-width='1.6' fill='none'/%3E%3Cpath d='M20 80C-4 68 0 32 20 10c5 20 5 50 0 70z' fill='%233FA34D'/%3E%3Cpath d='M20 80C44 68 40 32 20 10c-7 22-7 50 0 70z' fill='%232F7D3B'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.bars b { padding: .35rem 0; font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.bars .dn b { color: #DCCFBF; }
+.bars { --tall: 9rem; list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); font-size: .82rem; text-align: center; }
+.bars li { min-width: 0; }
+.bars .up { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: calc(var(--tall) + 2rem); border-bottom: 1px solid #777; }
+.bars .dn { display: flex; flex-direction: column; align-items: center; height: calc(var(--dn) * var(--tall) + 2.1rem); }
+.bars i { display: block; flex: none; width: min(62%, 3.5rem); height: max(3px, calc(var(--m) * var(--tall))); background: var(--gold); }
+.bars .l i { background: #5C5C5C; }
+.bars .t i { background: #8C8C8C; }
+.bars .n i { height: calc(var(--tall) * .45); border: 1px dashed var(--gold); border-bottom: 0; background: none; }
+.bars b { padding: .3rem 0; font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bars .l b { color: var(--ash); }
 .bars .n b { color: var(--gold); }
-.bars .who { display: block; padding: .5rem .2rem 0; color: var(--ash); line-height: 1.3; }
-.farm.is-long { --k: .55rem; }
-.is-long .bars .cob { width: 72%; }
-.is-long .bars .up::before, .is-long .bars .up::after { display: none; }
-.is-long .bars li:not(.n) b, .is-long .bars .who { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.is-long .bars .dn { height: calc(var(--dn) * var(--k)); }
-.is-long .bars .pod { width: 100%; height: 3rem; }
-.is-long .bars .n .up { align-items: flex-end; }
-.farm.is-sets { --k: 1rem; }                /* a match won by sets: three kernels at most */
-.is-sets .bars .cob { width: min(72%, .85rem); }
-/* it grows once, when the page opens */
-@keyframes grow { from { clip-path: inset(100% -50% 0 -50%); } to { clip-path: inset(-50% -50% 0 -50%); } }
-.bars .up { animation: grow .9s cubic-bezier(.2, .7, .2, 1) backwards; }
-.bars li:nth-child(3n + 2) .up { animation-delay: .1s; }
-.bars li:nth-child(3n) .up { animation-delay: .2s; }
+.bars .who { display: block; padding: .3rem .2rem 0; color: var(--ash); line-height: 1.3; }
+.bars li:hover i { background: #fff; }
+.bars .n:hover i { background: none; }
+.bars.is-long { --tall: 7rem; }
+.bars.is-long i { width: 70%; }
+.is-long li:not(.n) b, .is-long .who { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.is-long .dn { height: calc(var(--dn) * var(--tall)); }
+.is-long .n .up { align-items: flex-end; }
+/* they rise once, when the page opens */
+@keyframes rise { from { transform: scaleY(0); } }
+.bars i { transform-origin: 50% 100%; animation: rise .7s cubic-bezier(.2, .7, .2, 1) backwards; }
+.bars .l i { transform-origin: 50% 0; }
 @media (max-width: 54rem) {
-  .hero-info { display: grid; gap: 1.1rem; }
-  .hero-info .call { margin: .4rem 0 0; }
+  .hero-game { min-height: min(38rem, 78vh); padding-top: 9rem; }
+  .hero-game::before { background-image: linear-gradient(#000, rgba(0,0,0,.15) 12%, rgba(0,0,0,.25) 40%, rgba(0,0,0,.92) 88%, #000), url("stadium-small.jpg"); background-position: 0 0, 50% 0; background-size: auto, auto 70%; background-repeat: no-repeat; }
+  .hero-title { --room: calc(100vw - 2 * var(--gutter)); }
+  .hero-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-info p { padding: 0 1rem; }
+  .hero-info b { font-size: 1.5rem; }
+  .hero-info .call { grid-column: 1 / -1; margin: 0; }
+  .hero-info .call button { flex: 1; }
   .season-head span { display: block; margin: .6rem 0 0; }
-  .farm { --k: .5rem; --leaf: 1.5rem; }
-  .hero .season-head { margin-bottom: 5.5rem; }          /* room for the water tower under the words */
-  .farm-scene { top: calc(var(--ground) - 14rem); height: 14rem; }
-  .soil { height: calc(var(--dn) * var(--k) + 1.8rem); }
-  .farm.is-long { --k: .38rem; }
-  .cob { width: 72%; }
-  .bars .w .up::before { left: -6%; } .bars .w .up::after { right: -6%; }
+  .bars { --tall: 6.5rem; }
   .bars li:not(.n) b, .bars .who { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .bars .dn { height: calc(var(--dn) * var(--k)); }
-  .bars { margin-bottom: 1.5rem; }
+  .bars i { width: 70%; }
+  .bars .dn { height: calc(var(--dn) * var(--tall)); }
   .bars .n .up { align-items: flex-end; }
-  .bars .n b { position: absolute; top: 100%; right: 0; }      /* the date goes under the ground, clear of the next ear */
-  .pod { width: 100%; height: 3rem; }
 }
 
-/* ---------- the other games: one quiet row under the season ---------- */
+/* ---------- the other games: a scoreboard strip over the hero ---------- */
 
-.scores { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: clamp(2.25rem, 4vw, 3.5rem); padding-top: 1.4rem; border-top: 1px solid var(--seam); }
-.scores-tag { font-weight: 500; font-size: 1.05rem; letter-spacing: -.01em; }
-.scores-tag small { margin-left: .7rem; color: var(--gold); font-weight: 400; font-size: .88rem; letter-spacing: 0; }
-.scores-row { display: flex; gap: clamp(1.5rem, 3vw, 3rem); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.scores { position: relative; padding: .9rem 0 1.1rem; border-top: 1px solid var(--seam); }
+.scores-tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.scores-tag:has(small) { position: static; display: block; width: auto; height: auto; margin-bottom: .5rem; clip-path: none; font-size: .84rem; }
+.scores-tag small { margin-left: .4rem; color: var(--gold); font-size: 1em; }
+.scores-row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .scores-row::-webkit-scrollbar { display: none; }
-.score { flex: 1 0 min(15rem, 82%); max-width: 24rem; min-width: 0; display: flex; flex-direction: column; gap: .6rem; scroll-snap-align: start; }
-.score-link { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; align-content: start; color: inherit; text-decoration: none; }
+.score { flex: 1 0 min(16rem, 82%); max-width: 26rem; min-width: 0; display: flex; flex-direction: column; gap: .5rem; padding: 0 1.4rem; border-left: 1px solid var(--seam); scroll-snap-align: start; }
+.score:first-child { padding-left: 0; border-left: 0; }
+.score-link { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .1rem; align-content: start; color: inherit; text-decoration: none; }
 .score-link:focus-visible { outline-offset: -2px; }
-.score-top, .score-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; color: var(--ash); font-size: .88rem; }
+.score-top, .score-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; color: var(--ash); font-size: .84rem; }
 .score-top b { font-weight: 400; }
-.score-teams { font-weight: 500; font-size: 1.15rem; line-height: 1.35; letter-spacing: -.015em; }
+.score-teams { font-weight: 500; font-size: 1.08rem; line-height: 1.35; letter-spacing: -.015em; }
 .score-teams i, .matchup i { color: var(--ash); font-style: normal; font-weight: 400; }
 .score-link:hover .score-teams { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25em; }
 .score-clock b { margin-left: .2em; color: #fff; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -248,7 +221,7 @@ main > .hero ~ .latest, .page-head ~ .since { margin-top: clamp(2.75rem, 6vw, 5r
 /* ---------- one line for a returning reader ---------- */
 
 .since { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; font-size: .94rem; }
-.hero > .since { margin-bottom: clamp(1.5rem, 3vw, 2.5rem); }
+.hero > .since { position: relative; z-index: 1; padding: .8rem 0; border-top: 1px solid var(--seam); }
 .since-tag { padding: 0; border: 0; background: none; font-weight: 500; }
 button.since-tag { text-decoration: underline; text-decoration-color: var(--fresh); text-decoration-thickness: 2px; text-underline-offset: .3em; }
 .since-tag::before { content: ""; display: inline-block; width: .5em; height: .5em; margin-right: .5em; border-radius: 50%; background: var(--fresh); vertical-align: .1em; }
@@ -264,11 +237,11 @@ button.since-tag { text-decoration: underline; text-decoration-color: var(--fres
 .since-called { font-style: normal; }
 @media (max-width: 40rem) { .since-where { display: none; } }
 
-.refresh, .totop { position: fixed; bottom: 1rem; z-index: 6; border-radius: 99px; font-weight: 500; font-size: .92rem; line-height: 1.2; white-space: nowrap; }
+.refresh, .totop { position: fixed; bottom: 1rem; z-index: 6; border-radius: 3px; font-weight: 500; font-size: .92rem; line-height: 1.2; white-space: nowrap; }
 .refresh { left: 50%; transform: translateX(-50%); padding: .8rem 1.3rem; border: 0; background: var(--gold); color: #000; }
 .refresh:hover { background: #000; color: #fff; }
 @media (max-width: 26rem) { .refresh { bottom: 4.5rem; } }
-.totop { right: 1rem; padding: .75rem 1.1rem; background: #000; color: #fff; text-decoration: none; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.totop { right: 1rem; padding: .75rem 1.1rem; border: 1px solid #6B6B6B; background: #000; color: #fff; text-decoration: none; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
 .totop.is-up { opacity: 1; visibility: visible; }
 .refresh:focus-visible, .totop:focus-visible { outline-color: var(--gold); box-shadow: 0 0 0 4px #000; }
 
@@ -301,7 +274,7 @@ button.since-tag { text-decoration: underline; text-decoration-color: var(--fres
 .runners .story a { font-size: 1.12rem; }
 
 .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: .9rem 0 1rem; }
-.chip { padding: .35rem .9rem; border: 1px solid #000; border-radius: 99px; background: none; color: #000; font-size: .92rem; line-height: 1.4; }
+.chip { padding: .35rem .9rem; border: 1px solid #000; border-radius: 3px; background: none; color: #000; font-size: .92rem; line-height: 1.4; }
 .chip:hover { background: var(--gold); }
 .chip.is-on { background: #000; color: var(--gold); }
 .brief { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); column-gap: .6rem; padding: .85rem 0; }
@@ -311,44 +284,41 @@ button.since-tag { text-decoration: underline; text-decoration-color: var(--fres
 .brief a { font-size: 1.12rem; }
 .brief .from { margin-top: .15rem; }
 
-.more-btn, .more-link, .search-back, .promo-btn, .product-buy { display: inline-block; padding: .65rem 1.4rem; border: 1px solid #000; border-radius: 99px; background: none; color: #000; font-weight: 500; font-size: .94rem; line-height: 1.3; text-decoration: none; }
+.more-btn, .more-link, .search-back, .promo-btn, .product-buy { display: inline-block; padding: .65rem 1.4rem; border: 1px solid #000; border-radius: 3px; background: none; color: #000; font-weight: 500; font-size: .94rem; line-height: 1.3; text-decoration: none; }
 .more-btn { margin-top: 1rem; }
 .more-btn:hover, .more-link:hover, .search-back:hover, .promo:hover .promo-btn, .product-buy:hover { background: #000; color: #fff; }
 
 /* ---------- every sport, one to a line ---------- */
 
-/* the front page's top story: a gold card on its sport's field */
-.latest-main .lead { --focus: #000; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; min-height: clamp(24rem, 44vw, 37rem); padding: clamp(1.25rem, 2.6vw, 2.25rem); background: var(--gold); }
+/* the front page's top story: a black card on its sport's field */
+.latest-main .lead { --focus: var(--gold); position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; min-height: clamp(24rem, 40vw, 34rem); padding: clamp(1.25rem, 2.6vw, 2.25rem); border-top: 5px solid var(--gold); background: #000; color: #fff; }
 .latest-main .lead > :not(.turf) { position: relative; }
-.latest-main .lead > .turf { color: #000; opacity: .22; -webkit-mask-image: linear-gradient(#000 45%, transparent 82%); mask-image: linear-gradient(#000 45%, transparent 82%); }
-.latest-main .lead .kicker { margin: 0 0 auto; padding-bottom: 2rem; color: #000; font: 700 1.5rem/1.1 var(--display); text-transform: uppercase; }
-.latest-main .lead .from, .latest-main .lead .also, .latest-main .lead .source { color: #000; }
-.latest-main .lead .also a { text-decoration-color: #000; }
+.latest-main .lead > .turf { top: 4.75rem; opacity: .55; -webkit-mask-image: linear-gradient(#000 30%, transparent 78%); mask-image: linear-gradient(#000 30%, transparent 78%); }
+.latest-main .lead .kicker { margin: 0 0 auto; padding-bottom: 2rem; color: var(--gold); font: 700 1.5rem/1.1 var(--display); text-transform: uppercase; }
+.latest-main .lead > a:visited, .latest-main .lead .source, .latest-main .lead .also a { color: #fff; }
+.latest-main .lead .from, .latest-main .lead .also { color: #C4C4C4; }
+.latest-main .lead .also a { text-decoration-color: #888; }
 
 /* a sport's field, chalked in line behind its name */
 .turf { position: absolute; top: 0; right: 0; width: 100%; height: 100%; color: var(--gold); pointer-events: none; }
-/* the sports stand in the corn: field green, with a row of stalks along its edge */
-.sports { --focus: var(--gold); position: relative; z-index: 0; padding: clamp(2rem, 4vw, 3.25rem) 0 clamp(2.5rem, 5vw, 4rem); color: #fff; }
-.sports::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: #123F22; }
-.sports::after { content: ""; position: absolute; bottom: calc(100% - 1px); left: calc(50% - 50vw); width: 100vw; height: 4rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 80'%3E%3Cpath d='M28 80V22h4V80zM30 24L22 4L29 16L30 0L32 16L38 5zM29 44C14 40 6 28 4 14C14 22 26 28 29 40zM31 56C46 52 55 40 57 24C46 34 34 42 31 52zM29 72C14 70 4 60 1 48C14 54 26 60 29 68z' fill='%23123F22'/%3E%3Cellipse cx='36' cy='46' rx='4' ry='9' fill='%23FFCD00' transform='rotate(18 36 46)'/%3E%3C/svg%3E") 50% 100% / 3rem 4rem repeat-x; pointer-events: none; }
-main > :not([hidden]) ~ .sports { margin-top: clamp(7rem, 11vw, 10rem); }
+/* every sport, on black: its field, its record, its last game and its newest headline */
+.sports { --focus: var(--gold); position: relative; z-index: 0; padding: clamp(2.5rem, 5vw, 4rem) 0 clamp(2.5rem, 5vw, 4rem); color: #fff; }
+.sports::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: #000; }
 main > .sports ~ .promo { margin-top: 0; }
-.sports .story a:visited { color: #C9D6CC; }
+.sports .story a:visited { color: #BDBDBD; }
 .sports .source { color: #fff; }
-.sports .from, .sports .last span { color: #C3D2C7; }
-.sports .marks .l { background: #6F8A77; }
-.last em { display: block; color: var(--gold); font: 700 1.25rem/1.4 var(--display); }
+.sports .from, .sports .last span { color: var(--ash); }
 .field { margin-top: 1.4rem; }
-.sport-row { display: grid; grid-template-columns: 19rem 9.5rem minmax(0, 1fr) minmax(0, 1.5fr); gap: .75rem 1.75rem; align-items: center; padding: .8rem 0; border-top: 1px solid #3A6247; }
+.sport-row { display: grid; grid-template-columns: 19rem 9.5rem minmax(0, 1fr) minmax(0, 1.5fr); gap: .75rem 1.75rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--seam); }
 .sport-row h3, .rec b { margin: 0; font-weight: 500; font-size: 1.3rem; line-height: 1.3; letter-spacing: -.02em; }
-.sport-row h3 a { --focus: var(--gold); position: relative; display: flex; align-items: flex-end; overflow: hidden; min-height: 8.5rem; padding: .8rem 1rem; background: #000; color: #fff; font: 700 1.9rem/1.05 var(--display); letter-spacing: 0; text-decoration: none; text-transform: uppercase; }
+.sport-row h3 a { --focus: var(--gold); position: relative; display: flex; align-items: flex-end; overflow: hidden; min-height: 8.5rem; padding: .8rem 1rem; background: #141414; color: #fff; font: 700 1.9rem/1.05 var(--display); letter-spacing: 0; text-decoration: none; text-transform: uppercase; }
 .sport-row h3 span { position: relative; }
 .sport-row .turf { opacity: .6; transition: opacity .2s; -webkit-mask-image: linear-gradient(15deg, transparent 12%, #000 62%); mask-image: linear-gradient(15deg, transparent 12%, #000 62%); }
 .sport-row a:hover .turf { opacity: 1; }
-.rec b { font-variant-numeric: tabular-nums; }
+.rec b { font: 700 2rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
 .marks { display: flex; flex-wrap: wrap; gap: 2px; margin-top: .5rem; }
-.marks i { width: 8px; height: 10px; border-radius: 3px; background: var(--gold); }
-.marks .l { background: #C9C9C9; }
+.marks i { width: 5px; height: 14px; background: var(--gold); }
+.marks .l { background: #4A4A4A; }
 .last { margin: 0; line-height: 1.45; }
 .last span { display: block; color: var(--husk); }
 @media (max-width: 62rem) {
@@ -361,14 +331,14 @@ main > .sports ~ .promo { margin-top: 0; }
 
 /* ---------- the game, offered from the front page ---------- */
 
-.promo { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: .5rem clamp(1.25rem, 3vw, 2.5rem); padding: clamp(1.5rem, 3vw, 2.5rem) 0; background: var(--gold); box-shadow: 0 0 0 100vmax var(--gold); clip-path: inset(0 -100vmax); text-decoration: none; }
-.promo .ear { width: clamp(4rem, 9vw, 8rem); height: auto; }
-.promo-title { font: 700 clamp(2.8rem, 7vw, 6rem)/1 var(--display); text-transform: uppercase; }
-.promo-sub { font-weight: 500; font-size: 1.05rem; }
-.promo-btn { padding: .8rem 2rem; background: #000; color: #fff; }
-.promo:hover .promo-btn { background: #fff; color: #000; }
+.promo { position: relative; z-index: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem clamp(1.25rem, 3vw, 2.5rem); padding: clamp(3rem, 7vw, 6rem) 0; color: #fff; text-decoration: none; --focus: var(--gold); }
+.promo::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: linear-gradient(#000, rgba(0,0,0,.55) 40%, rgba(0,0,0,.75)), url("stadium.jpg") 50% 34% / cover #000; }
+.promo-title { font: 700 clamp(3.2rem, 8vw, 7rem)/1 var(--display); text-transform: uppercase; }
+.promo-sub { font-weight: 500; font-size: 1.15rem; }
+.promo-btn { padding: 1rem 2.75rem; border-color: var(--gold); background: var(--gold); color: #000; font-size: 1.1rem; }
+.promo:hover .promo-btn { border-color: #fff; background: #fff; color: #000; }
 .promo + .foot, main:has(> .promo:last-child) + .totop ~ .foot { margin-top: 0; }
-@media (max-width: 54rem) { .promo { grid-template-columns: auto minmax(0, 1fr); } .promo-sub, .promo-btn { grid-column: 1 / -1; } .promo-btn { justify-self: start; } }
+@media (max-width: 54rem) { .promo { grid-template-columns: minmax(0, 1fr); } .promo-btn { justify-self: start; margin-top: .75rem; } }
 
 /* ---------- an inside page ---------- */
 
@@ -465,7 +435,7 @@ main > .sports ~ .promo { margin-top: 0; }
 .cc { display: grid; gap: 2.5rem; }
 .cc-stage { margin-top: -2px; padding: 1.5rem 0 2rem; background: #000; color: #fff; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }
 .cc-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .5rem 2rem; margin: 0 0 .8rem; }
-.cc-name { margin: 0; font-weight: 500; font-size: clamp(2.2rem, 5vw, 3.75rem); line-height: 1; letter-spacing: -.045em; }
+.cc-name { margin: 0; font: 700 clamp(2.4rem, 5vw, 4rem)/1.05 var(--display); text-transform: uppercase; }
 .cc-board { display: flex; flex-wrap: wrap; gap: .4rem clamp(1.25rem, 4vw, 3rem); margin: 0; }
 .cc-board dt { color: var(--ash); font-size: .88rem; }
 .cc-board dd { margin: 0; color: var(--gold); font-weight: 500; font-size: clamp(1.4rem, 2.6vw, 1.9rem); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -476,8 +446,8 @@ main > .sports ~ .promo { margin-top: 0; }
      Punt button stays in view (hang-time.js, resize, lets the height follow) */
   max-width: max(40rem, calc((100vh - 19.5rem) * 2));
   margin: 0 auto;
-  border-radius: 8px;
-  background: #BFE4F6;
+  border-radius: 3px;
+  background: #0B1230;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
@@ -489,7 +459,7 @@ main > .sports ~ .promo { margin-top: 0; }
   min-width: 9.5rem;
   padding: .5em .9em .42em;
   border: 3px solid var(--gold);
-  border-radius: 99px;
+  border-radius: 3px;
   background: var(--gold);
   color: #000;
   font: 500 1.2rem/1.2 var(--text);
@@ -505,7 +475,7 @@ main > .sports ~ .promo { margin-top: 0; }
   flex: none;
   padding: .55em 1em;
   border: 1px solid #000;
-  border-radius: 99px;
+  border-radius: 3px;
   background: #fff;
   color: #000;
   font: 500 .92rem/1.1 var(--text);
@@ -559,15 +529,11 @@ main > .sports ~ .promo { margin-top: 0; }
 
 /* ---------- the foot of the page ---------- */
 
-.foot { margin-top: clamp(4rem, 8vw, 7rem); background: #000; color: var(--ash); font-size: .88rem; }
+.foot { margin-top: clamp(4rem, 8vw, 7rem); padding-top: 14px; background: var(--hoops) 0 0 / 100% 14px no-repeat #000; color: var(--ash); font-size: .88rem; }
 .foot-inner { display: grid; gap: 1.75rem 3rem; max-width: var(--wide); margin: 0 auto; padding: 3rem var(--gutter) 3.5rem; }
 @media (min-width: 52rem) { .foot-inner { grid-template-columns: auto minmax(0, 1fr); } .foot-notes { grid-column: 2; } }
 .foot-mark { display: flex; align-self: start; justify-self: start; }
 .foot-mark .ear { width: 3rem; height: 3rem; }
-.foot-sign { overflow: hidden; padding: 0 var(--gutter); color: var(--gold); font: 700 19vw/1.05 var(--display); text-align: center; text-transform: uppercase; white-space: nowrap; }
-.foot-sign .word { display: inline-block; }
-.foot-sign .word + .word { margin-left: .1em; }
-.foot-sign .ear { width: .94em; height: .94em; margin: 0 -.01em; vertical-align: -.07em; }
 .foot-nav { display: flex; flex-wrap: wrap; gap: .35rem 1.6rem; align-content: start; }
 .foot-nav a { color: #fff; font-size: .94rem; line-height: 1.8; text-decoration: none; }
 .foot-nav a:hover { text-decoration: underline; text-underline-offset: .25em; }
@@ -583,7 +549,7 @@ main > .sports ~ .promo { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .totop { transition: none; }
-  .bars .up, .mill { animation: none; }
+  .bars i { animation: none; }
   @view-transition { navigation: none; }
 }
 @media print {

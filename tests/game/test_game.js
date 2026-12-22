@@ -62,6 +62,70 @@ test("beat: obstacles spawn at the field's rhythm, and no top-level name is decl
   assert.strictEqual(r.status, 0, "names.js: " + (r.stdout + r.stderr).trim());
 });
 
+// ---------- the coffin corner and momentum
+function fresh() { return harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today }); }
+// put the ball `left` units short of goal line n, just over the grass and falling, and let it land
+function drop(cc, n, left) {
+  var S = cc.state(), g = cc.geo();
+  S.dreamAt = 0; S.obs.length = 0; S.refs.length = 0; S.crows.length = 0; S.kernels.length = 0; S.hotT = 0; S.mo = 0; S.safe = 0; S.shield = false; S.floatLeft = 0;
+  S.nextX = 1e9;
+  S.dist = cc.goals.x(n) - cc.ballX() - left; S.y = g.FLOOR - 1; S.vy = 600;
+  cc.step(1 / 60, true);
+}
+test("coffin corner: landing in the gold pins the punt, pays more nearer the line, and the ball flies on", function () {
+  var pay = [4, 60, 118].map(function (left) {
+    var cc = fresh().cc; toPlay(cc);
+    var was = cc.state().pts;
+    drop(cc, 0, left);
+    var S = cc.state();
+    assert.strictEqual(S.phase, "play", "the punt ended " + left + " units short of the line");
+    assert(S.vy < 0 && S.pins === 1, "no pin " + left + " units short");
+    return S.pts - was;
+  });
+  assert(pay[0] > pay[1] && pay[1] > pay[2] && pay[2] > 40, "paid " + pay.map(Math.round));
+});
+test("coffin corner: past the line is a touchback, short of the gold is down, and one line pins once", function () {
+  var cc = fresh().cc; toPlay(cc); drop(cc, 0, -40);
+  assert.strictEqual(cc.state().cause, "Touchback");
+  cc = fresh().cc; toPlay(cc); drop(cc, 0, 200);
+  assert.strictEqual(cc.state().cause, "Downed");
+  cc = fresh().cc; toPlay(cc); drop(cc, 0, 100); drop(cc, 0, 40);
+  assert.strictEqual(cc.state().pins, 1);
+});
+test("coffin corner: nothing stands in front of an open goal line", function () {
+  for (var game = 0; game < 6; game++) {
+    var cc = fresh().cc; toPlay(cc);
+    var S = cc.state(), seen = [];
+    S.dreamAt = 0;
+    for (var f = 0; f < 60 * 40; f++) { S.safe = 1e9; S.y = 200; S.vy = 0; S.dreamAt = 0; cc.step(1 / 60, true); S.obs.concat(S.refs).forEach(function (o) { if (seen.indexOf(o) < 0) seen.push(o); }); }
+    seen.forEach(function (o) {
+      for (var n = 0; n < 12; n += 2) { var g = cc.goals.x(n); assert(o.x + (o.w || 0) < g - 160 || o.x > g + 200, (o.kind || "referee") + " " + Math.round(o.x - g) + " from open goal line " + n); }
+    });
+  }
+});
+test("momentum: a full meter doubles points for its time, then points are worth one again", function () {
+  var cc = fresh().cc; toPlay(cc);
+  var S = cc.state();
+  function second() { S.nextX = 1e9; S.obs.length = S.refs.length = S.crows.length = S.kernels.length = 0; S.laid = 99; S.dreamAt = 0; var was = S.br.air || 0; keepUp(cc, 60); return S.br.air - was; }
+  var plain = second();
+  cc.momentum(0.6); assert(!(S.hotT > 0), "doubled on a part-full meter");
+  cc.momentum(0.6); assert(S.hotT > 7, "a full meter did nothing");
+  assert(Math.abs(second() / plain - 2) < 0.05, "not double");
+  for (var i = 0; i < 9; i++) second();
+  assert(Math.abs(second() / plain - 1) < 0.05, "still double after its time");
+});
+test("start: the page opens ready to punt, with the machine one button away", function () {
+  var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-spins": "3" });
+  steps(H.cc, 0.5);
+  assert.strictEqual(H.els["cc-spin"].hidden, false);
+  assert.strictEqual(H.els["cc-spin"].textContent, "Slots (3 spins)");
+  H.fire("cc-spin", "click"); steps(H.cc, 0.1);
+  assert.strictEqual(H.els["cc-spin"].textContent, "Spin (3 left)");
+  assert.strictEqual(harness(H.store).cc.state().phase, "intro");
+  H = harness(H.store); steps(H.cc, 0.5); H.cc.tap();
+  assert.strictEqual(H.cc.state().phase, "play", "the first tap did not punt");
+});
+
 // ---------- item 2: an old cause code
 test("old cause code: five saved storms ({c:'S'}), then ten punts, no exception, history saved", function () {
   var hist = [];
@@ -212,7 +276,7 @@ test("nemesis unlock announced: the ball the nemesis bonus unlocks is named", fu
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-kernels": "990",
                     "rollcorn-hang-earned": "990", "rollcorn-hang-nem": "C", "rollcorn-hang-nemfree": "9" }), cc = H.cc;
   toPlay(cc); land(cc);
-  assert.strictEqual(cc.state().unlocked, "Corn dog");
+  assert.strictEqual(cc.state().unlocked, "Night light");
 });
 test("second 2x paid as corn: three footballs with 2X already waiting pay 25 more corn", function () {
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-spins": "3", "rollcorn-hang-next2x": "1" }), cc = H.cc, ui = cc.slot();
@@ -262,6 +326,7 @@ test("write on change: steady frames write no button text, and the score only wh
 });
 test("gradients cached: a steady frame with the machine up makes (almost) no gradients", function () {
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": "x" }), cc = H.cc;
+  steps(cc, 0.1); H.fire("cc-spin", "click");         // the machine waits out of sight until it is asked for
   // ten seconds first: the SPIN button's pulse is cached by its exact colours, a few dozen of them, so the first few
   // seconds fill the cache (before the fix, 18 gradients were made every frame, about 1,080 a second, for good)
   for (var f = 0; f < 600; f++) cc.step(1 / 60, false);
@@ -289,17 +354,13 @@ test("one noise buffer: every thud plays the same buffer", function () {
 
 // ---------- Task 10: the slots, honest at every stake
 // spec item 6 and 7: the machine's own return, with everything it deals counted in, is 95% at every stake
-var rtpOut = null;                                   // one run of rtp.js serves both rtp tests
-function rtpRun() {
-  if (!rtpOut) {
-    var r = cp.spawnSync(process.execPath, [path.join(__dirname, "rtp.js"), "--pulls", process.env.RTP_PULLS || "2000000"], { encoding: "utf8" });
-    rtpOut = { out: (r.stdout + r.stderr).trim(), error: r.error };
-  }
-  assert(!rtpOut.error, String(rtpOut.error));
-  return rtpOut.out;
+function rtpRun(stakes) {                            // each test measures only its own rows, so they can run side by side
+  var r = cp.spawnSync(process.execPath, [path.join(__dirname, "rtp.js"), "--stakes", stakes, "--pulls", process.env.RTP_PULLS || "2000000"], { encoding: "utf8" });
+  assert(!r.error, String(r.error));
+  return (r.stdout + r.stderr).trim();
 }
 test("rtp: the machine returns 94.5-95.5% at stakes 1, 2 and 3 (ear excluded), counting dry-run help, the streak prize, welcome and hot pulls, and a kick tapped at random", function () {
-  var out = rtpRun(), rows = {}, m, re = /^\s+(\d)\s+([\d.]+)%\s+\+([\d.]+)%/gm;
+  var out = rtpRun("1,2,3"), rows = {}, m, re = /^\s+(\d)\s+([\d.]+)%\s+\+([\d.]+)%/gm;
   while ((m = re.exec(out))) rows[m[1]] = [Number(m[2]), Number(m[3])];
   [1, 2, 3].forEach(function (b) {
     assert(rows[b], "no line for stake " + b + " in:\n" + out);
@@ -308,7 +369,7 @@ test("rtp: the machine returns 94.5-95.5% at stakes 1, 2 and 3 (ear excluded), c
 });
 // fix round 1: "2 WINS IN A ROW" is a cue; staking 3 on it, and 1 otherwise, must not beat the machine
 test("rtp, stake switching: a player who stakes 3 only on two wins in a row (1 otherwise) gets no more than 96% (hot pulls off)", function () {
-  var out = rtpRun(), m = /^\s+1-3\s+([\d.]+)%/m.exec(out);
+  var out = rtpRun("1-3"), m = /^\s+1-3\s+([\d.]+)%/m.exec(out);
   assert(m, "no 1-3 line in:\n" + out);
   assert(Number(m[1]) <= 96, "the 1-3 player gets " + m[1] + "%\n" + out);
 });
@@ -454,8 +515,9 @@ test("old save: storage from 2026-11-17 (no kit, cob 95, old cause codes) loads,
   assert.strictEqual(JSON.parse(H.store["rollcorn-hang-hist"]).length, 6);
 });
 
-// ---------- run
-var failed = 0;
+// ---------- run (SHARD=1/4 runs every fourth test from the first, so the suite can be split across processes)
+var failed = 0, shard = (process.env.SHARD || "1/1").split("/").map(Number);
+tests = tests.filter(function (t, i) { return i % shard[1] === shard[0] - 1; });
 tests.forEach(function (t) {
   try { t[1](); console.log("ok    " + t[0]); }
   catch (e) {

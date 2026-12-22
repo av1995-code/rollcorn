@@ -150,19 +150,10 @@ class BigGame(unittest.TestCase):
                  sgame(hours=-48, status="completed", result="L", score=[60, 70])]
         chart = build.season_chart(games, sgame(hours=30))
         self.assertEqual((chart.count('<li class="w"'), chart.count('<li class="l"'), chart.count('<li class="n"')), (1, 1, 1))
-        self.assertIn('<i style="--r:4"></i>', chart)          # 20 points: four full rows of five
-        self.assertEqual(build.kernels(7, 5).count("<i"), 2)              # seven: a row, and a tip of two
+        self.assertIn('style="--n:3;--dn:0.500"', chart)          # the 10-point loss hangs half as far as the 20-point win stands
+        self.assertIn('--m:1.000', chart)
+        self.assertIn('--m:0.500', chart)
         self.assertEqual(build.season_chart([], sgame()), "")
-
-
-class Voice(unittest.TestCase):
-    def test_quips_fit_the_score_and_the_sport(self):
-        g = lambda r, a, b: {"result": r, "score": [a, b]}
-        self.assertEqual(build.quip("football", g("W", 25, 24)), "Won it by a kernel.")
-        self.assertEqual(build.quip("mens-basketball", g("W", 91, 47)), "Shucked ’em.")
-        self.assertEqual(build.quip("football", g("L", 14, 31)), "Tough row to hoe.")
-        self.assertEqual(build.quip("volleyball", g("L", 1, 3)), "")          # sets are not points
-        self.assertEqual(build.quip("football", {}), "")
 
 
 class Schedules(unittest.TestCase):

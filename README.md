@@ -16,7 +16,8 @@ a punt game. A fan site, not affiliated with the University of Iowa.
 | `public/hang-time.js` | Hang Time, the punt game. |
 | `merch.py`, `merch.json` | The merch page and its drawn mockups. Nothing is for sale. |
 | `public/fonts/`, `tools/get_fonts.py` | The type, served from the site: Antonio, Roboto and Roboto Condensed (Latin, woff2), all under the SIL Open Font License. `get_fonts.py` fetches them again from Google Fonts. |
-| `tools/make_images.py` | Draws the icons, the mouse pointer and the share image. Needs Pillow; only run it when the mark changes. |
+| `tools/make_images.py` | Draws the icons and the share image. Needs Pillow; only run it when the mark changes. |
+| `tools/make_stadium.py` | Renders the night stadium behind the front page (`public/stadium.jpg`, `public/stadium-small.jpg`). Needs numpy and Pillow; `--quick` makes a draft. |
 | `.github/workflows/update.yml` | Rebuilds and republishes the site on GitHub. |
 
 ## Rebuild the site on this Mac
@@ -134,8 +135,8 @@ not be read shows as a warning on the run's page on GitHub.
 ## Ground rules the site follows
 
 - Headlines and links only, each with its publisher's name. No article text, photos or thumbnails.
-- No university logos, mascots, wordmarks, slogans or songs. The corn wheel, the field drawings and the
-  game's art are original. Team names appear in plain text, to say who is playing.
+- No university logos, mascots, wordmarks, slogans or songs. The corn wheel, the field drawings, the
+  stadium picture and the game's art are original. Team names appear in plain text, to say who is playing.
 - The site says it is independent: in its tagline, in the footer of every page, beside the lines and on
   the merch page.
 - The lines are information. The site takes no bets, links to no sportsbook, and carries a problem

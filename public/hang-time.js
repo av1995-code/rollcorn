@@ -1,8 +1,7 @@
 // Hang Time: keep the punt in the air.
-// Tap to punt, then keep tapping to stay up. Fly between the wall and the stadium
-// clouds, stay away from the returners who jump for the ball, and pick up
-// corn. Hang time is the score. One touch and the punt is down; one tap and
-// the next one is in the air.
+// Tap to punt, then keep tapping to stay up. Clear the camera towers and the returners who jump for the ball,
+// pick up corn, build momentum for double points, and dive into the gold before a goal line to pin them deep.
+// Hang time is the heart of the score. One touch and the punt is down; one tap and the next one is in the air.
 (function () {
   var canvas = document.getElementById("cc-field");
   if (!canvas || !canvas.getContext) return;
@@ -32,21 +31,21 @@
   window.addEventListener("keydown", function (e) { if (e.key === "Tab" || e.key === "Enter" || e.key === " ") keyed = true; }, true);
   window.addEventListener("pointerdown", function () { keyed = false; }, true);
 
-  var GOLD = "#FFCD00", INK = "#000", TURF = "#3FA34D", TURF_DARK = "#2F8F41", HUSK = "#22753A", RED = "#D7261E";
+  var GOLD = "#FFCD00", INK = "#000", TURF = "#3FA34D", RED = "#D7261E";
   var DISPLAY = '"Antonio", "Roboto Condensed", "Arial Narrow", sans-serif';
   var LABEL = '"Roboto Condensed", "Arial Narrow", sans-serif';
   // The score. Hang time is the heart of it; everything else is a way to add to it.
-  var POINTS = { second: 10, kernel: 5, bigKernel: 25, uprights: 30, close: 10, perfect: 50, good: 15 };
+  var POINTS = { second: 10, kernel: 5, bigKernel: 25, uprights: 30, close: 10, perfect: 50, good: 15, pin: 100, pinYard: 6 };
   // What the game says when a punt comes down. It is always on the player's side.
   var KIND = ["Good try. You have another one in you.", "Nice effort. Shake it off.", "That is how you learn the wind.",
               "Every punt teaches you something.", "You are getting the feel of it.", "Good swing. Go again."];
   var BALLS = [
-    { id: "football", name: "Football", need: 0 },
-    { id: "popcorn", name: "Popcorn ball", need: 30 },
-    { id: "cob", name: "Corn cob", need: 100 },
+    { id: "football", name: "Game ball", need: 0 },        // the ids are what saves hold, so they stay as they were
+    { id: "popcorn", name: "Whiteout", need: 30 },
+    { id: "cob", name: "Black and gold", need: 100 },
     { id: "gold", name: "Gold ball", need: 250 },
-    { id: "pig", name: "Pigskin", need: 500 },
-    { id: "dog", name: "Corn dog", need: 1000 }
+    { id: "pig", name: "Blackout", need: 500 },
+    { id: "dog", name: "Night light", need: 1000 }
   ];
 
   // Everything is drawn on a field 480 units tall; the width follows the screen.
@@ -56,7 +55,6 @@
   // stands on the field measures its height up from BASE, so a thing is as tall as it is drawn.
   var FEET = GY + TURF_H * 0.5, FLOOR = FEET - R, BASE = FLOOR + 6;
   var MAN = 60;                                        // how tall a standing player is drawn, feet to helmet
-  var BED = FEET - 18;                                 // the bed of the mascot's trampoline
   var GRAV = 1350, TAP = -430, PUNT = -640;
   var SPIN = 1.5;                                      // seconds each spin of the slots takes
   var W = 960, H = 480, U = 1, VW = 960, BX = 270;
@@ -129,15 +127,15 @@
   var nem = loadText("rollcorn-hang-nem");             // their nemesis: what downs them most
   var nemFree = load("rollcorn-hang-nemfree");         // punts in a row not lost to it
   var CAUSES = {
-    "Blocked by the wall": { code: "C", name: "the wall", color: "#B9B5A5" },
+    "Hit the camera tower": { code: "C", name: "the camera tower", color: "#8E959C" },
     "Picked off by the returner": { code: "R", name: "the returner", color: "#8A1F1F" },
     "Flag on the play": { code: "W", name: "the flags", color: "#FFD400" },
     "Hit by their punt": { code: "K", name: "their punts", color: "#8B4A1E" },
-    "Bounced by the mascot": { code: "M", name: "the mascot", color: "#6FBF4A" },
-    "Corn bombed by the mascot": { code: "M", name: "the mascot", color: "#6FBF4A" },
+    "Hit the sky cam": { code: "M", name: "the sky cam", color: "#2B2F36" },
     "Landed on the bench": { code: "H", name: "the bench", color: "#3D6FB5" },
     "Doinked off the upright": { code: "P", name: "the uprights", color: "#D9A300" },
-    "Downed": { code: "G", name: "the ground", color: "#8B5A2B" }
+    "Downed": { code: "G", name: "the ground", color: "#1F6B34" },
+    "Touchback": { code: "G", name: "the ground", color: "#1F6B34" }
   };
   if (nem && !{ C: 1, R: 1, W: 1, K: 1, M: 1, H: 1, P: 1, G: 1 }[nem]) { nem = ""; nemFree = 0; }   // an obstacle that no longer exists
   function causeOf(code) { for (var k in CAUSES) if (CAUSES[k].code === code) return CAUSES[k]; return null; }
@@ -162,7 +160,7 @@
       steady: cvN >= 4 ? (0.34 - cv / cvN) / 0.1 : -1,
       storm: (215 - y / last.length) / 30,
       low: (y / last.length - 240) / 30,
-      collector: (kern / Math.max(secs, 1) - 0.75) / 0.25
+      collector: (kern / Math.max(secs, 1) - 1.1) / 0.3
     };
     var pick = "natural", top = 0.5;
     for (var k in scores) if (scores[k] > top) { top = scores[k]; pick = k; }
@@ -180,10 +178,9 @@
   var CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);  // the player asked for less motion
   var S = null;                                        // the current punt
   var now = 0, shake = 0, tod = 0, flash = 0, zoom = 0, cheerAt = -9, sparkAt = -9;
-  var particles = [], floaters = [], clouds = [], stars = [];
+  var particles = [], floaters = [], stars = [];
   (function () {
-    for (var c = 0; c < 2; c++) clouds.push({ x: Math.random() * 1400, y: 30 + Math.random() * 150, s: 0.6 + Math.random() * 0.7 });
-    for (var st = 0; st < 30; st++) stars.push({ x: Math.random(), y: Math.random() * 0.7, r: 0.6 + Math.random() * 1.2, p: Math.random() * 6 });
+    for (var st = 0; st < 40; st++) stars.push({ x: Math.random(), y: Math.random() * 0.4, r: 0.6 + Math.random() * 1.2, p: Math.random() * 6 });
   })();
 
   function reset() {
@@ -195,7 +192,7 @@
           taps: [], ySum: 0, bigSeen: 0, bigTaken: 0, typeLine: "", beat: false, dreamNem: "",
           rw: 1, rewindFrom: 0, dreamAt: 0, dreaming: 0, kwave: 0,
           floatLeft: 0, floating: false, closeRun: 0,
-          combo: 0, slowT: 0, sq: 0, star: null, cow: null, todayBest: dayStats(0).best,
+          combo: 0, slowT: 0, sq: 0, mo: 0, hotT: 0, pin: -1, laid: -1, pins: 0, run: [], lastK: null, todayBest: dayStats(0).best,
           newSpins: 0, br: {}, q: 0, beatT: 0, beatN: 0 };
   }
 
@@ -243,6 +240,15 @@
     g.gain.value = vol || 0.4;
     src.buffer = thudBuf; src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
   }
+  function roar(vol) {                                 // the crowd: the same noise, slowed right down
+    var ac = audio(); if (!ready(ac)) return;
+    if (!thudBuf) thud(0.05);
+    var src = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+    f.type = "bandpass"; f.frequency.value = 850;
+    if (src.playbackRate) src.playbackRate.value = 0.1;
+    g.gain.value = vol || 0.5;
+    src.buffer = thudBuf; src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
+  }
   function buzz(ms) {
     // the browser only allows a buzz once the player has really touched the page
     try { if (!muted && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) {}
@@ -251,10 +257,9 @@
     kick: function () { tone(170, 0.22, "sine", 0.35, 45); thud(0.35); buzz(20); },
     kernel: function (n) { tone(900 + 70 * Math.min(n || 0, 12), 0.09, "triangle", 0.05); },
     note: function (n) { tone(NOTES[Math.min(n, NOTES.length) - 1] || NOTES[0], 0.14, "triangle", 0.07); },
-    moo: function () { tone(150, 0.55, "sawtooth", 0.035, 98); },
     power: function () { [660, 880, 1320].forEach(function (f, i) { tone(f, 0.14, "square", 0.07, 0, i * 0.06); }); },
     saved: function () { tone(220, 0.25, "square", 0.1, 660); thud(0.4); buzz(60); },
-    gate: function () { cheerAt = now; [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.2, "triangle", 0.16, 0, i * 0.07); }); buzz(40); },
+    gate: function () { cheerAt = now; roar(0.5); [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.2, "triangle", 0.16, 0, i * 0.07); }); buzz(40); },
     mark: function () { tone(523, 0.12, "triangle", 0.14); tone(784, 0.18, "triangle", 0.14, 0, 0.1); },
     hit: function () { tone(220, 0.3, "sine", 0.12, 110); thud(0.3); buzz(40); },
     over: function () { [392, 330, 262].forEach(function (f, i) { tone(f, 0.26, "triangle", 0.12, 0, i * 0.15); }); }
@@ -331,7 +336,42 @@
   function sweetHalf() { return 0.07 + 0.08 * rookieAt(played); }
   function gaugeNow() { return 0.5 - 0.5 * Math.cos(now * 5.4); }
   // every point is filed under where it came from, so the final score can be shown as a sum
-  function addPts(n, why) { n *= (S.mult || 1); S.pts += n; S.br[why || "bonus"] = (S.br[why || "bonus"] || 0) + n; }
+  function times() { return (S.mult || 1) * (S.hotT > 0 ? 2 : 1); }      // what a point is worth right now
+  function addPts(n, why) { n *= times(); S.pts += n; S.br[why || "bonus"] = (S.br[why || "bonus"] || 0) + n; }
+
+  // Momentum: close calls, kicks through the uprights, corn and pins fill the meter. Full, it is double points for
+  // as long as it lasts, and doing more of the same keeps it going.
+  var MO = { secs: 8, close: 0.2, kick: 0.34, corn: 0.035, big: 0.1, pin: 0.5, perfect: 0.25 };
+  function momentum(n) {
+    if (S.phase !== "play") return;
+    if (S.hotT > 0) { S.hotT = Math.min(MO.secs, S.hotT + n * MO.secs * 0.4); return; }
+    S.mo += n;
+    if (S.mo < 1) return;
+    S.mo = 0; S.hotT = MO.secs; S.hotAt = now; cheerAt = now;
+    floaters.push({ text: "MOMENTUM: DOUBLE POINTS", life: -0.4, color: GOLD });
+    roar(0.8); tone(330, 0.3, "sawtooth", 0.05, 990); shake = Math.max(shake, 6); buzz(40);
+  }
+
+  // The coffin corner. Fields are 100 yards, with an end zone at each end of every one, so a goal line comes by every
+  // 1,440 units. Land inside the 10, in the gold in front of the line, and the punt is pinned: points by how close,
+  // and the ball kicks back up and flies on. In front of every other line, beginning with the first, the way is clear.
+  var PIN = { field: 1200, cycle: 1440, strip: 120, clear: 270 };
+  function goalX(n) { return BX - 40 + PIN.field + n * PIN.cycle; }                      // where goal line n stands on the field
+  function goalAhead(x) { return Math.max(0, Math.ceil((x - goalX(0)) / PIN.cycle)); }   // the next one, from x
+  function openGoal(x) { var n = goalAhead(x); return n + n % 2; }                       // the next one with a clear way in
+  function pinned(bx) {                                // the ball has just touched the grass: was it in the gold?
+    var n = goalAhead(bx), left = goalX(n) - bx;
+    if (left <= 0 || left > PIN.strip || S.pin === n) return false;
+    var yard = Math.max(1, Math.ceil(left / YARD)), pay = POINTS.pin - (yard - 1) * POINTS.pinYard;
+    S.pin = n; S.pins += 1; S.pinAt = now; pinsEver += 1; save("rollcorn-hang-pins", pinsEver);
+    addPts(pay, "pins");
+    floaters.push({ text: "PINNED AT THE " + yard + "  +" + pay * times(), life: -0.3, color: GOLD });
+    S.y = FLOOR; S.vy = PUNT; S.safe = Math.max(S.safe, 1.1); S.floatLeft = 0.9; S.sq = 1; diving = false;
+    sfx.gate(); thud(0.5); divot(BX, FEET, 16); burst(BX, FEET - 10, 14); shake = Math.max(shake, 8);
+    momentum(MO.pin);
+    return true;
+  }
+  var pinsEver = load("rollcorn-hang-pins");
 
   // Lives: a game is three punts. The score carries from one to the next, and the game ends with the third.
   // Blockers, won on the slots: for a while three teammates run out in front, flatten whatever stands
@@ -348,7 +388,7 @@
     S.nextX = Math.max(S.nextX, S.dist + VW + 300);        // a breather before the next one starts
     var gold = q === 2 || q === 4;                         // halftime and the final whistle each pay a golden spin
     if (gold) goldSpin();
-    floaters.push({ text: (q === 1 ? "END OF 1ST QUARTER" : q === 2 ? "HALFTIME" : q === 3 ? "END OF 3RD QUARTER" : q === 4 ? "FINAL WHISTLE" : "OVERTIME") + "  +" + pay * S.mult + (gold ? "  \u00B7  GOLDEN SPIN" : ""), life: -0.5, color: GOLD });
+    floaters.push({ text: (q === 1 ? "END OF 1ST QUARTER" : q === 2 ? "HALFTIME" : q === 3 ? "END OF 3RD QUARTER" : q === 4 ? "FINAL WHISTLE" : "OVERTIME") + "  +" + pay * times() + (gold ? "  \u00B7  GOLDEN SPIN" : ""), life: -0.5, color: GOLD });
     sfx.gate(); burst(BX, S.y, 24); shake = Math.max(shake, 5);
   }
   // Spins are earned inside one punt, and each costs more than the last, so the third is a real punt's work.
@@ -406,7 +446,7 @@
       fireworks(); shake = 16; flash = 0.8;
       tone(110, 0.5, "sawtooth", 0.14, 440); thud(0.6);
     }
-    floaters.push({ text: POWERS[code] + (code === "S" ? "!  +" + SUPER.bonus * S.mult : code === "T" ? ": HOLD TO STAY UP" : "!"), life: -0.4, color: GOLD });
+    floaters.push({ text: POWERS[code] + (code === "S" ? "!  +" + SUPER.bonus * times() : code === "T" ? ": HOLD TO STAY UP" : "!"), life: -0.4, color: GOLD });
     burst(BX, S.y, code === "S" ? 60 : 16);
     sfx.power();
   }
@@ -438,7 +478,7 @@
     var g = gaugeNow();
     if (Math.abs(g - SWEET) <= 0.07 + 0.08 * S.rookie) {
       S.kick = "perfect"; S.vy = PUNT * 1.14; S.safe = 1.6; S.pts += POINTS.perfect * (doubleNext ? 2 : 1); S.br.bonus = POINTS.perfect * (doubleNext ? 2 : 1);
-      burst(BX, FEET - 34, 26); shake = 7; cheerAt = now;
+      burst(BX, FEET - 34, 26); shake = 7; cheerAt = now; S.mo = MO.perfect; roar(0.4);
       floaters.push({ text: "PERFECT PUNT  +" + POINTS.perfect * (doubleNext ? 2 : 1), life: 0, color: GOLD });
       tone(660, 0.12, "triangle", 0.12); tone(990, 0.2, "triangle", 0.12, 0, 0.09);
     } else if (g >= 0.5) {
@@ -497,23 +537,28 @@
     buzz(6);
   }
 
+  // Obstacles come in short runs, each with a shape to fly: how tall each one stands, 0 low and 1 high.
+  var RUNS = [[0.15, 0.5, 0.8], [0.8, 0.3, 0.7], [0.3, 0.3, 0.85], [0.85, 0.55, 0.25], [0.15, 0.75, 0.2, 0.7], [0.5, 0.55, 0.1]];
   function spawn() {
+    var og = goalX(openGoal(S.nextX - PIN.clear));
+    if (S.nextX + 130 > og - PIN.clear) S.nextX = Math.max(S.nextX, og + PIN.clear);     // nothing stands in front of an open goal line
     var t = S.t, n = ++S.count, x = S.nextX;
     var step = S.speed * BEAT * (t < 12 ? 5 : t < 35 ? 4 : 3);   // five, then four, then three half-beats apart
     var rk = S.rookie || 0;
     step *= 1 + 0.35 * rk;                                       // more room between them for a new player
-    var q = Math.min(3, Math.floor(t / QUARTER.secs));           // 1st: walls and benches. 2nd: returners and flags. 3rd: mascots. 4th: everything, and blitzes
+    var q = Math.min(3, Math.floor(t / QUARTER.secs));           // 1st: walls and benches. 2nd: returners and flags. 3rd: the sky cam. 4th: everything, and blitzes
     var beat = n > 8 && rk < 0.5 && q >= 3 ? (n - 9) % 9 : -1, blitz = beat >= 5 && beat <= 7, breather = beat === 8;
     if (blitz) step = S.speed * BEAT * 2.6;
     if (breather) {                                              // open field after a blitz, with a line of kernels to take
       step *= 2;
       for (var kb = 1; kb <= 4; kb++) S.kernels.push({ x: x + 40 + step * kb / 5, y: 230 + Math.sin(kb * 1.3) * 50, got: false, ph: kb });
     }
-    if (n > 3 && !S.cow && Math.random() < 0.06) S.cow = { x: x - step * 0.5, mooed: false };
     var roll = Math.random();
-    var kind = n % 6 === 0 ? "gate" : q >= 2 && roll < (q === 2 ? 0.3 : 0.18) ? "mascot" : q >= 1 && n > 2 && roll < 0.55 ? "jump" : n > 2 && roll < 0.75 ? "bench" : "wall";
+    var kind = n % 6 === 0 ? "gate" : q >= 2 && roll < (q === 2 ? 0.3 : 0.18) ? "cam" : q >= 1 && n > 2 && roll < 0.55 ? "jump" : n > 2 && roll < 0.75 ? "bench" : "wall";
+    if (!S.run.length) S.run = RUNS[Math.floor(Math.random() * RUNS.length)].slice();
+    var tall = clamp(S.run.shift() + (Math.random() - 0.5) * 0.12, 0, 1);
     // `reach` is how high this one stands; each is within a tap or two of the last
-    var reach = clamp(S.lastC + (Math.random() * 2 - 1) * 150, 120, BASE - 80), o, ky;
+    var reach = clamp(clamp(lerp(BASE - 80, 120, tall), S.lastC - 160, S.lastC + 160), 120, BASE - 80), o, ky;
     if (n <= 2) reach = Math.max(reach, BASE - 150);             // the first two are easy
     reach += (Math.max(reach, BASE - 170) - reach) * rk;         // and a new player meets shorter ones
     if (kind === "gate") {
@@ -521,31 +566,35 @@
       o = { kind: kind, x: x, w: 34, bot: reach, tip: reach - (S.wide ? 210 : 105) };   // crossbar at `bot`, uprights up to `tip`
       ky = reach - 52;
     } else if (kind === "jump") {
-      o = { kind: kind, x: x, w: 48, bot: BASE, apex: 88 + Math.random() * 150, jy: 0, jv: 0, st: 0 };   // a returner who leaps as the ball arrives; apex is how far his feet leave the grass
+      o = { kind: kind, x: x, w: 48, bot: BASE, apex: 88 + tall * 140, jy: 0, jv: 0, st: 0 };   // a returner who leaps as the ball arrives; apex is how far his feet leave the grass
       reach = FEET - MAN - o.apex; ky = reach - 34;
-    } else if (kind === "mascot") {
-      o = { kind: kind, x: x, w: 44, bot: BASE, hi: 130 + Math.random() * 100, sp: 3 + Math.random() * 0.8, ph: Math.random() * 6, jy: 0 };   // on a trampoline
-      reach = BASE - 62 - o.hi; ky = BASE - 62 - o.hi * 0.5;
+    } else if (kind === "cam") {
+      o = { kind: kind, x: x, w: 44, bot: BASE, hi: 110 + tall * 110, sp: 2.2 + Math.random() * 0.6, ph: Math.random() * 6, jy: 0 };   // on its cables, up and down
+      reach = CAM.low - CAM.h / 2 - o.hi; ky = reach - 30;
     } else if (kind === "bench") {
       reach = BASE - 62;
       o = { kind: kind, x: x, w: 120, bot: reach };
       ky = reach - 34;
       S.kernels.push({ x: x + 30, y: ky, got: false, ph: Math.random() * 6 });
     } else {
-      reach = Math.min(reach, FEET - 104);                         // never fewer than two men: one alone would have to be stretched to fill it
+      reach = Math.min(reach, FEET - 104);                         // room for the platform and somebody on it
       o = { kind: kind, x: x, w: 48, bot: reach };
       ky = reach - 36;
     }
     // a kernel sits just over the top of each one; some are big, and closer still
     if (kind !== "gate" && Math.random() < 0.3 + 0.3 * rk) S.kernels.push({ x: x + o.w / 2, y: ky + 14, got: false, big: true, ph: Math.random() * 6 });
     else S.kernels.push({ x: x + (kind === "bench" ? 90 : o.w / 2), y: ky, got: false, ph: Math.random() * 6 });
+    // corn between two of them marks the good line from one to the next; missing it does not break a run of corn
+    var kx = x + o.w / 2;
+    if (S.lastK && kx - S.lastK.x > 220 && kx - S.lastK.x < 700) S.kernels.push({ x: (kx + S.lastK.x) / 2, y: clamp((ky + S.lastK.y) / 2 + 26, 70, BASE - 70), got: false, ph: n, free: true });
+    S.lastK = { x: kx, y: ky };
     if (S.mercy && n === 2) S.kernels.push({ x: x - step * 0.45, y: clamp(S.lastC - 80, 90, BASE - 120), got: false, ph: 0, spin: true });   // and a golden ear early on
     if (n > 3 && Math.random() < 0.045) S.kernels.push({ x: x - step * 0.45, y: clamp(S.lastC - 90 + (Math.random() - 0.5) * 120, 70, BASE - 110), got: false, ph: Math.random() * 6, spin: true });
     if (n % 9 === 5 || (n > 6 && n % 9 === 1)) {                 // something to catch: a helmet, or now and then another boost
       var pk = n % 9 === 5 && Math.random() < 0.55 ? "H" : "PTB".charAt(Math.floor(Math.random() * 3));
       S.helmets.push({ x: x - step / 2, y: (S.lastC + reach) / 2 - 70, ph: Math.random() * 6, kind: pk });
     }
-    if (n > 4 && n % 9 !== 5 && S.dreaming <= 0 && q >= 1 && Math.random() < 0.28 * (1 - rk)) S.refs.push({ x: x - step / 2, st: 0, wind: 0 });
+    if (n > 4 && n % 9 !== 5 && S.dreaming <= 0 && q >= 1 && x - og !== PIN.clear && Math.random() < 0.28 * (1 - rk)) S.refs.push({ x: x - step / 2, st: 0, wind: 0 });
     if (beat === 5) o.blitz = true;                              // first of the three: blow the whistle when it gets close
     if (S.dreaming > 0) o.dream = true;
     S.obs.push(o);
@@ -571,7 +620,7 @@
   }
 
   function fireworks() {
-    var colors = [GOLD, "#FF6B5E", "#7FD4FF", "#FFFFFF"];
+    var colors = [GOLD, "#FFFFFF", "#FFE88A"];
     for (var f = 0; f < 3; f++) {
       var fx = VW * (0.3 + f * 0.2), fy = 110 + Math.random() * 70, col = colors[f % colors.length];
       for (var i = 0; i < 26; i++) {
@@ -581,6 +630,7 @@
     }
   }
 
+  var CAM = { w: 42, h: 30, low: BASE - 80 };           // the sky cam: its size, and the bottom of its travel
   function hitRect(cx, cy, r, x, y, w, h) {
     var nx = clamp(cx, x, x + w), ny = clamp(cy, y, y + h);
     return (cx - nx) * (cx - nx) + (cy - ny) * (cy - ny) < r * r;
@@ -589,14 +639,12 @@
   // What can be hit, as rectangles on the field: the same shapes each thing is drawn to, so nothing
   // stops the ball where nothing is drawn. The collision and the test overlay both read this.
   function boxes(o) {
-    var mid = o.x + o.w / 2, y, tall, n, each;
+    var mid = o.x + o.w / 2, y;
     if (o.kind === "jump") { y = FEET - o.jy; return [[mid - 11, y - 40, 22, 40], [mid - 14, y - MAN, 28, 24]]; }          // body, helmet
-    if (o.kind === "mascot") { y = BED - o.jy; return [[mid - 14, y - 62, 28, 62], [mid - 34, BED - 3, 68, FEET - BED + 3]]; }   // the ear, and the trampoline under it
+    if (o.kind === "cam") return [[mid - CAM.w / 2, CAM.low - o.jy - CAM.h / 2, CAM.w, CAM.h]];
     if (o.kind === "gate") return [[o.x, o.bot - 3, o.w, 6], [mid - 4, o.bot, 8, BASE - o.bot + 40]];                  // crossbar, post
     if (o.kind === "bench") return [[o.x, o.bot, 92, BASE - o.bot + 40], [o.x + 94, o.bot + 22, o.w - 94, BASE - o.bot + 18]];   // the players, and the lower cooler
-    tall = FEET - o.bot; n = Math.max(1, Math.round(tall / 60)); each = tall / n;                                      // a wall: the top man is narrower than the men under him
-    if (n < 2) return [[mid - 16, o.bot, 32, BASE - o.bot + 40]];
-    return [[mid - 16, o.bot, 32, each], [o.x, o.bot + each - 6, o.w, BASE - o.bot - each + 46]];
+    return [[mid - 15, o.bot, 30, 44], [o.x, o.bot + 42, o.w, BASE - o.bot - 2]];                                      // whoever is on the platform, and the tower under them
   }
   function touches(o, bx, by) {
     var b = boxes(o);
@@ -611,7 +659,7 @@
     S.wait = 0;
     S.freeze = 0.13;
     S.diedAt = now; S.downDist = S.dist;
-    if (cause === "Downed") { thud(0.3); dust(BX, FEET, 10); divot(BX, FEET, 14); }     // it comes down on the grass
+    if (causeOf("G") === CAUSES[cause] || cause === "Touchback") { thud(0.3); dust(BX, FEET, 10); divot(BX, FEET, 14); }     // it comes down on the grass
     else { S.bamAt = now; S.bamY = S.y; }
     if (S.vy < 0) S.vy = 0;
     shake = 6; flash = 0.25;
@@ -1014,7 +1062,9 @@
   }
 
   // Leaving the machine: it settles whatever is on the reels, slides off, and the field is the punter's again.
-  var away = false, awayAt = -9;
+  // It also waits out of sight when the page opens, so the first thing to do is punt; the Slots button brings it up.
+  var away = true, awayAt = -9;
+  function bringOut() { away = false; lastInput = now; slotSfx.token(); board(); }
   function putAway() {
     slotWrapUp();
     away = true; awayAt = now; ui.auto = false;
@@ -1032,8 +1082,9 @@
     var show = !away && slotTime();
     var turning = ui.state === "spinning" || ui.state === "respin" || ui.state === "flip", choosing = ui.state === "double" || ui.state === "pair";
     var at = document.activeElement, was = keyed && (at === spinBtn || at === keepBtn || at === doubleBtn) ? at : null;
-    setHidden(spinBtn, !(show && (turning || ui.state === "kick" || (ui.state === "idle" && spins > 0))));
-    setText(spinBtn, ui.state === "kick" ? "Kick!" : turning ? "Stop the reel" : (golds > 0 ? "Golden spin" : "Spin" + (stakeNow() > 1 ? " x" + stakeNow() : "")) + " (" + spins + " left)");
+    var waiting = away && S.phase === "intro" && spins > 0;
+    setHidden(spinBtn, !waiting && !(show && (turning || ui.state === "kick" || (ui.state === "idle" && spins > 0))));
+    setText(spinBtn, waiting ? "Slots (" + spins + (spins === 1 ? " spin)" : " spins)") : ui.state === "kick" ? "Kick!" : turning ? "Stop the reel" : (golds > 0 ? "Golden spin" : "Spin" + (stakeNow() > 1 ? " x" + stakeNow() : "")) + " (" + spins + " left)");
     setHidden(keepBtn, !(show && choosing)); setHidden(doubleBtn, !(show && choosing));
     setText(keepBtn, "Keep " + ui.pend + " corn");
     setText(doubleBtn, ui.state === "pair" ? "Try for three of a kind" : "Double or nothing");
@@ -1102,6 +1153,7 @@
   }
   function reelsLand() { for (var i = 0; i < 3; i++) if (reel[i].moving) { if (!reel[i].armed) reel[i].tb = Math.min(reel[i].tb, ui.t); reelAt(i, 1e9); } }
   function pull() {
+    away = false;
     if (spins <= 0) return;
     lastInput = now;                                       // a pull is the player at the machine, auto pulls included: not a pause
     countDone(); pourDone();
@@ -1388,7 +1440,7 @@
   spinBtn.addEventListener("pointerdown", function (e) { if (e.button || ui.state !== "kick") return; kickPressed = true; slotTap("main"); });
   window.addEventListener("pointerup", function () { if (kickPressed) { kickPressed = false; kickUpAt = Date.now(); } });
   window.addEventListener("pointercancel", function () { kickPressed = false; });
-  spinBtn.addEventListener("click", function () { if (kickPressed || Date.now() - kickUpAt < 700) return; slotTap("main"); });
+  spinBtn.addEventListener("click", function () { if (away && S.phase === "intro") { bringOut(); return; } if (kickPressed || Date.now() - kickUpAt < 700) return; slotTap("main"); });
   // The press that stopped the last reel must not also answer the question that reel raised.
   keepBtn.addEventListener("click", function () { if (now - Math.max(ui.winNow || -9, ui.quietAt || -9) > 0.4) keep(); });
   doubleBtn.addEventListener("click", function () { if (ui.state === "pair") respin(); else doubleUp(); });
@@ -1518,11 +1570,12 @@
 
   // where this punt's points came from, as a sum; it is read out under the game, not on the field
   function scoreSum() {
-    var br = S.br, got = S.pts - S.base, air = Math.floor(br.air || 0), kn = Math.round(br.kernels || 0), kk = Math.round(br.kicks || 0), cl = Math.round(br.close || 0);
-    var bonus = Math.max(0, got - air - kn - kk - cl), parts = [S.t.toFixed(1) + " seconds in the air, " + air];
+    var br = S.br, got = S.pts - S.base, air = Math.floor(br.air || 0), kn = Math.round(br.kernels || 0), kk = Math.round(br.kicks || 0), cl = Math.round(br.close || 0), pn = Math.round(br.pins || 0);
+    var bonus = Math.max(0, got - air - kn - kk - cl - pn), parts = [S.t.toFixed(1) + " seconds in the air, " + air];
     if (kn) parts.push("corn " + kn);
     if (kk) parts.push("kicks good " + kk);
     if (cl) parts.push("close calls " + cl);
+    if (pn) parts.push("pins " + pn);
     if (bonus) parts.push("bonuses " + bonus);
     return "This punt: " + parts.join(" + ") + " = " + got.toLocaleString("en-US") + ".";
   }
@@ -1533,6 +1586,7 @@
     { id: "air", n: 60, text: "Spend 60 seconds in the air", short: "Seconds up" },
     { id: "kern", n: 40, text: "Collect 40 corn", short: "Corn" },
     { id: "quarters", n: 4, text: "Finish 4 quarters", short: "Quarters" },
+    { id: "pins", n: 2, text: "Pin 2 inside the 10", short: "Pins" },
     { id: "caught", n: 3, text: "Catch 3 power-ups mid-punt", short: "Power-ups caught" }
   ];
   var goalKey, goal, goalDone, goalN;
@@ -1550,7 +1604,7 @@
   }
   function goalCount() {                                   // after each punt
     if (goalDone) return false;
-    goalN += { gates: S.gates, close: S.closes, air: S.t, kern: Math.max(0, S.got), quarters: S.q, caught: S.caught || 0 }[goal.id] || 0;
+    goalN += { gates: S.gates, close: S.closes, air: S.t, kern: Math.max(0, S.got), quarters: S.q, pins: S.pins, caught: S.caught || 0 }[goal.id] || 0;
     if (goalN >= goal.n) { goalDone = true; goalN = goal.n; spins += 2; save("rollcorn-hang-spins", spins); save(goalKey, goal.id + "|done"); goalShow(); return true; }
     save(goalKey, goal.id + "|" + goalN.toFixed(1)); goalShow();
     return false;
@@ -1561,6 +1615,10 @@
   // The walkthrough: only on a first-ever punt, one short prompt at a time.
   var tutor = played === 0, tutorStep = 0;
   function tutorText() {
+    if (S.phase === "play" && pinsEver < 2 && S.pin < 0) {  // until it has been done twice, say what the gold is for
+      var gap = goalX(openGoal(S.dist + BX)) - S.dist - BX;
+      if (gap < 460 && gap > 40) return (COARSE ? "DRAG DOWN" : "DOWN ARROW") + ": DIVE INTO THE GOLD";
+    }
     if (!tutor || S.phase !== "play") return "";
     var touch = COARSE;
     if (tutorStep === 0) { if (S.taps.length >= 3) tutorStep = 1; return touch ? "TAP TO RISE" : "CLICK TO RISE"; }
@@ -1569,14 +1627,15 @@
     if (tutorStep === 3) { if (S.dove || S.t > (S.tutorAt = S.tutorAt || S.t) + 5) { tutor = false; } return touch ? "DRAG DOWN TO DIVE" : "DOWN ARROW TO DIVE"; }
     return "";
   }
+  var tutorOn = false;                                 // a prompt is showing: what the game says goes under it
   function tutorDraw() {
     var text = tutorText();
+    tutorOn = !!text;
     if (!text) return;
     ctx.font = "700 15px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     var tw = Math.min(VW - 16, ctx.measureText(text).width + 30);
-    ctx.fillStyle = "rgba(17,17,17,.9)"; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
-    rr(VW / 2 - tw / 2, GY - 52, tw, 28, 9); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = Math.sin(now * 6) > -0.4 ? GOLD : "#fff"; ctx.fillText(text, VW / 2, GY - 37.5, tw - 16);
+    panel(VW / 2 - tw / 2, 106, tw, 28); ctx.fillStyle = GOLD; ctx.fillRect(VW / 2 - tw / 2, 106, tw, 2);
+    ctx.fillStyle = Math.sin(now * 6) > -0.4 ? GOLD : "#fff"; ctx.fillText(text, VW / 2, 121, tw - 16);
   }
   // Five things to build, three levels each. Each build costs corn and pays a spin; finishing the lot pays ten and starts a bigger stadium.
   var BUILD = [["Bleachers", 150], ["Scoreboard", 250], ["Press box", 400], ["Lights", 600], ["Tunnel", 900]];
@@ -1859,7 +1918,7 @@
 
   // ---------- particles ----------
 
-  function burst(x, y, n) {            // kernels fly up and pop into popcorn
+  function burst(x, y, n) {            // confetti, thrown up
     if (S.phase === "play") n = Math.ceil(n * 0.5);       // fewer while the ball is in the air
     for (var i = 0; i < n; i++) {
       var a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, v = 120 + Math.random() * 260;
@@ -1889,7 +1948,7 @@
     shake = Math.max(0, shake - dt * 24);
     flash = Math.max(0, flash - dt * 5);
     tod = S.phase === "over" ? lerp(tod, 0, Math.min(1, dt * 2.5))      // the day comes back with the ball
-                             : lerp(tod, clamp(S.t / (QUARTER.secs * 2), 0, 2), Math.min(1, dt * 0.8));
+                             : lerp(tod, clamp(S.t / QUARTER.secs, 0, 2), Math.min(1, dt * 0.8));
     popTick(dt); flyTick(dt);
     if (!idleGift && S.phase === "over" && lives <= 0 && ui.state === "idle" && now - lastInput > CARE.idleSecs && S.wait > CARE.idleSecs) {
       idleGift = true;                                     // a long pause at game over, once a visit: one on the house, and it cannot miss
@@ -1915,10 +1974,6 @@
     for (var k = floaters.length - 1; k >= 0; k--) {
       floaters[k].life += dt;
       if (floaters[k].life > 1.4) floaters.splice(k, 1);
-    }
-    for (var c = 0; c < clouds.length; c++) {
-      clouds[c].x -= (6 + S.speed * 0.05) * clouds[c].s * dt;
-      if (clouds[c].x < -80) clouds[c].x = VW + 80 + Math.random() * 200;
     }
 
     slotTick(dt);
@@ -1954,13 +2009,6 @@
     if (S.slowT > 0) { S.slowT -= dt; dt *= 0.45; }     // time stretches while the ball threads a tight gap
     S.t += dt;
     S.sq = Math.max(0, S.sq - raw * 6);
-    if (!S.star && tod > 1.3 && Math.random() < raw / 9) S.star = { x: VW * (0.3 + Math.random() * 0.6), y: 30 + Math.random() * 90, life: 0 };
-    if (S.star) { S.star.life += raw; if (S.star.life > 0.9) S.star = null; }
-    if (S.cow) {
-      var cowX = S.cow.x - S.dist;
-      if (!S.cow.mooed && cowX < VW * 0.7) { S.cow.mooed = true; sfx.moo(); }
-      if (cowX < -80) S.cow = null;
-    }
     S.safe = Math.max(0, S.safe - dt);
     S.ySum += S.y * dt;
     if (S.dreamAt && S.dreaming <= 0 && S.t >= S.dreamAt) {
@@ -2051,13 +2099,13 @@
         addPts(BLOCK.knock);
         burst(o.x + o.w / 2 - S.dist, BASE - 50, 14); dust(o.x + o.w / 2 - S.dist, FEET, 10);
         shake = Math.max(shake, 6); thud(0.4);
-        floaters.push({ text: "KNOCKED DOWN  +" + BLOCK.knock * S.mult, life: 0, color: "#fff" });
+        floaters.push({ text: "KNOCKED DOWN  +" + BLOCK.knock * times(), life: 0, color: "#fff" });
         continue;
       }
-      if (o.dream && S.dreamNem !== { wall: "C", jump: "R", mascot: "M", bench: "H", gate: "P" }[o.kind]) {
+      if (o.dream && S.dreamNem !== { wall: "C", jump: "R", cam: "M", bench: "H", gate: "P" }[o.kind]) {
         // in a dream everything sinks out of the way, except the nemesis, which stays as a ghost
         if (o.kind === "jump") o.st = 2;
-        else if (o.kind === "mascot") o.hi *= Math.max(0, 1 - raw * 2.6);
+        else if (o.kind === "cam") o.hi *= Math.max(0, 1 - raw * 2.6);
         else { o.bot += (BASE + 20 - o.bot) * Math.min(1, raw * 2.6); if (o.tip !== undefined) o.tip += (BASE + 20 - o.tip) * Math.min(1, raw * 2.6); }
       }
       if (o.kind === "jump") {
@@ -2068,24 +2116,17 @@
         if (o.st === 1) { o.jy += o.jv * dt; o.jv -= 1500 * dt; if (o.jy <= 0) { o.jy = 0; o.st = 2; dust(mid - S.dist, FEET, 5); } }
         crest = FEET - o.jy - MAN;
         if (touches(o, bx, by)) hit = "Picked off by the returner";
-      } else if (o.kind === "mascot") {
-        // the mascot lobs one corn bomb at where the ball is heading; it bursts into popcorn at the end of its fuse
-        if (!o.threw && S.dreaming <= 0 && (S.rookie || 0) < 0.5 && S.t >= QUARTER.secs * 2 - 2 && mid - bx < 430 && mid - bx > 220) {
-          o.threw = true; o.threwAt = now;
-          var bAir = 1.0, bG = 620, bY = BED - o.jy - 50, bAway = mid - bx;       // out of its hands, wherever it is in its bounce
-          S.crows.push({ x: mid, y: bY, vx: clamp(-(bAway - S.speed * bAir) / bAir, -330, -20), vy: (clamp(S.y, 90, BASE - 90) - bY - 0.5 * bG * bAir * bAir) / bAir, g: bG, bomb: true, fuse: bAir + 0.3 });
-          tone(880, 0.45, "sine", 0.06, 330);
-        }
-        o.jy = Math.max(0, o.hi - 14) * Math.abs(Math.sin(now * o.sp * 0.5 + o.ph));    // up off the trampoline and back, to the same height as ever
-        crest = BED - o.jy - 62;
-        if (touches(o, bx, by)) hit = "Bounced by the mascot";
+      } else if (o.kind === "cam") {
+        o.jy = o.hi * (0.5 - 0.5 * Math.cos(now * o.sp + o.ph));
+        crest = CAM.low - o.jy - CAM.h / 2;
+        if (touches(o, bx, by)) hit = "Hit the sky cam";
       } else if (o.kind === "gate") {
         crest = o.bot - 3;
         if (touches(o, bx, by)) hit = "Doinked off the upright";
         if (!o.judged && bx > mid) { o.judged = true; o.good = by > o.tip && by < o.bot; }   // between the uprights, over the bar
       } else {
         crest = o.bot;
-        if (touches(o, bx, by)) hit = o.kind === "bench" ? "Landed on the bench" : "Blocked by the wall";
+        if (touches(o, bx, by)) hit = o.kind === "bench" ? "Landed on the bench" : "Hit the camera tower";
       }
       if (S.superT > 0 && hit !== hitWas) {             // a super punt goes straight through whatever it meets
         hit = hitWas;
@@ -2108,19 +2149,19 @@
         if (o.slow) {
           S.closeRun += 1;
           var pay = Math.min(6, 1 + S.closeRun);
-          addPts(POINTS.close * Math.min(5, S.closeRun), "close"); S.closes += 1;
+          addPts(POINTS.close * Math.min(5, S.closeRun), "close"); S.closes += 1; momentum(MO.close);
           S.got += pay;
           fillCob(pay);
           sfx.note(Math.min(10, 4 + S.closeRun));
-          floaters.push({ text: "CLOSE  +" + POINTS.close * Math.min(5, S.closeRun) * S.mult, life: 0.4, color: GOLD });
+          floaters.push({ text: "CLOSE  +" + POINTS.close * Math.min(5, S.closeRun) * times(), life: 0.4, color: GOLD });
           kernEl.textContent = (bank + S.got).toLocaleString("en-US");
         } else S.closeRun = 0;
         if (o.kind === "gate" && o.good) {
           S.got += 5; S.gates += 1;
           addPts(POINTS.uprights * (S.wide ? 2 : 1), "kicks");
-          sfx.gate(); shake = 6;
+          sfx.gate(); shake = 6; momentum(MO.kick);
           burst(BX, S.y, 24);
-          floaters.push({ text: "IT'S GOOD  +" + POINTS.uprights * (S.wide ? 2 : 1) * S.mult, life: 0, color: GOLD });
+          floaters.push({ text: "IT'S GOOD  +" + POINTS.uprights * (S.wide ? 2 : 1) * times(), life: 0, color: GOLD });
           fillCob(5);
           kernEl.textContent = (bank + S.got).toLocaleString("en-US");
         }
@@ -2128,7 +2169,7 @@
     }
     for (i = S.kernels.length - 1; i >= 0; i--) {
       var kn = S.kernels[i];
-      if (kn.x - S.dist < -40) { if (!kn.got && !kn.spin) { S.combo = 0; if (kn.big) S.bigSeen += 1; } S.kernels.splice(i, 1); continue; }
+      if (kn.x - S.dist < -40) { if (!kn.got && !kn.spin && !kn.free) { S.combo = 0; if (kn.big) S.bigSeen += 1; } S.kernels.splice(i, 1); continue; }
       if (S.magnet && !kn.got) {                        // the magnet: anything close flies to the ball
         var mdx = bx - kn.x, mdy = by - kn.y;
         if (mdx * mdx + mdy * mdy < 190 * 190) { var mp = Math.min(1, dt * 7); kn.x += mdx * mp; kn.y += mdy * mp; }
@@ -2141,9 +2182,8 @@
           continue;
         }
         kn.got = true; S.got += kn.big ? 5 : 1;
-        var chain = S.combo >= 9 ? 3 : S.combo >= 4 ? 2 : 1;        // ears taken in a row without missing one
-        addPts((kn.big ? POINTS.bigKernel : POINTS.kernel) * chain, "kernels"); if (kn.big) S.bigs += 1;
-        if (S.combo === 4 || S.combo === 9) floaters.push({ text: "CORN CHAIN  X" + (S.combo === 4 ? 2 : 3), life: 0.2, color: GOLD });
+        addPts(kn.big ? POINTS.bigKernel : POINTS.kernel, "kernels"); if (kn.big) S.bigs += 1;
+        momentum(kn.big ? MO.big : MO.corn);
         if (kn.big) { S.bigSeen += 1; S.bigTaken += 1; }
         S.combo += 1;
         sfx.note(S.combo);
@@ -2196,19 +2236,15 @@
       cr.x += cr.vx * dt; cr.y += cr.vy * dt;
       if (cr.y > FEET + 4) { dust(cr.x - S.dist, FEET, 3); S.crows.splice(i, 1); continue; }     // it lands on the grass
       if (cr.x - S.dist < -60) { S.crows.splice(i, 1); continue; }
-      if (cr.bomb && (cr.fuse -= dt) <= 0) {                         // the fuse runs out: popcorn, and no harm done
-        burst(cr.x - S.dist, cr.y, 22); thud(0.3); tone(160, 0.2, "sawtooth", 0.06, 60);
-        S.crows.splice(i, 1); continue;
-      }
       if (S.blockT > 0 && cr.x - bx < 150 && cr.x - bx > -30) {      // swatted out of the air
         S.swatAt = now; S.swatX = cr.x - S.dist; S.swatY = cr.y; S.knocked += 1;
         addPts(BLOCK.swat);
         burst(cr.x - S.dist, cr.y, 12); shake = Math.max(shake, 4);
         tone(700, 0.08, "square", 0.07, 300);
-        floaters.push({ text: "SWATTED  +" + BLOCK.swat * S.mult, life: 0, color: "#fff" });
+        floaters.push({ text: "SWATTED  +" + BLOCK.swat * times(), life: 0, color: "#fff" });
         S.crows.splice(i, 1); continue;
       }
-      if ((cr.x - bx) * (cr.x - bx) + (cr.y - by) * (cr.y - by) < 20 * 20) { hit = cr.bomb ? "Corn bombed by the mascot" : cr.punt ? "Hit by their punt" : "Flag on the play"; killer = null; }
+      if ((cr.x - bx) * (cr.x - bx) + (cr.y - by) * (cr.y - by) < 20 * 20) { hit = cr.punt ? "Hit by their punt" : "Flag on the play"; killer = null; }
     }
     if (!S.passedLong && S.bestWas > 2 && S.dist > bestDist) S.passedLong = true;   // past the longest-hang line
     if (!S.passedBest && S.bestPtsWas > 0 && S.pts > S.bestPtsWas) {
@@ -2218,7 +2254,13 @@
       S.bestGold = S.base < S.bestPtsWas;                  // only the punt that began below the old best earns the golden spin; it is banked when the punt lands
       floaters.push({ text: S.bestGold ? "NEW BEST!  GOLDEN SPIN" : "NEW BEST!", life: 0, color: GOLD });
     }
-    if (S.y > FLOOR) { S.y = FLOOR; hit = "Downed"; killer = null; }
+    if (S.hotT > 0) S.hotT -= raw;
+    var lay = openGoal(bx);                              // corn leads down into the gold as an open goal line comes up
+    if (S.laid < lay && goalX(lay) - S.dist < VW + 260) {
+      S.laid = lay;
+      for (i = 0; i < 6; i++) S.kernels.push({ x: goalX(lay) - 215 + i * 28, y: lerp(210, FLOOR - 16, i * i / 25), got: false, ph: i, free: true });
+    }
+    if (S.y > FLOOR) { S.y = FLOOR; if (pinned(bx)) hit = ""; else { hit = "Downed"; killer = null; } }
     if (hit && S.safe > 0) {                            // just saved: nothing can touch it for a moment
       if (hit === "Downed") S.vy = TAP;
     } else if (hit && S.shield) {                       // the helmet takes one hit
@@ -2228,7 +2270,10 @@
       sfx.saved();
       burst(BX, S.y, 14);
       floaters.push({ text: "SAVED BY THE HELMET", life: 0, color: "#fff" });
-    } else if (hit) { S.killer = killer; die(hit); }
+    } else if (hit) {
+      var behind = bx - goalX(goalAhead(bx) - 1);        // past a goal line, and still in the end zones
+      S.killer = killer; die(hit === "Downed" && goalAhead(bx) > 0 && behind < PIN.cycle - PIN.field ? "Touchback" : hit);
+    }
   }
 
   // ---------- drawing ----------
@@ -2238,140 +2283,97 @@
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
   }
   // Gradients are made once and kept, under a key that names everything they depend on, so a frame that looks like the
-  // last one makes none. Something that moves (the barn and the light poles sliding by, the sun setting) has its gradient
+  // last one makes none. Something that moves has its gradient
   // made where it would stand at the origin, and is filled with the transform moved onto it (fillAt): the outline, traced
   // already, stays put and only the gradient moves with it, so it looks exactly as it did.
   var grads = {}, gradN = 0;
   function gradKeep(key, g) { if (++gradN > 400) { grads = {}; gradN = 1; } return (grads[key] = g); }
   function fillAt(dx, dy) { ctx.save(); ctx.translate(dx, dy); ctx.fill(); ctx.restore(); }
 
-  function player(x, y, o) {
-    var run = o.run ? Math.sin(now * 16 + (o.seed || 0)) : 0, d = o.dir;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1.5, 1.5);
-    if (!o.air) { ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(0, 1, 9, 2.6, 0, 0, Math.PI * 2); ctx.fill(); }
+  // ---- people. Built from a few joints, lit from above: no outlines. The ground is at 0, a standing man is 60 tall
+  // (MAN), and he faces right; `dir` -1 turns him round.
+  function limb(ax, ay, bx, by, cx, cy, w, col, lit) {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cx, cy); ctx.stroke();
+    if (!lit) return;
+    ctx.strokeStyle = lit; ctx.lineWidth = w * 0.3;
+    ctx.beginPath(); ctx.moveTo(ax + w * 0.22, ay); ctx.lineTo(bx + w * 0.22, by); ctx.lineTo(cx + w * 0.18, cy); ctx.stroke();
+  }
+  var POSE = {                                         // hip, neck, then knee and foot, elbow and hand: near side first
+    stand: { hip: [0, -28], neck: [2, -46], nk: [3, -15], nf: [2, -1], fk: [-3, -15], ff: [-6, -1], ne: [4, -36], nh: [9, -28], fe: [-4, -36], fh: [-1, -27] },
+    ready: { hip: [-3, -24], neck: [4, -42], nk: [6, -15], nf: [3, -1], fk: [-6, -13], ff: [-10, -1], ne: [10, -34], nh: [17, -40], fe: [6, -32], fh: [14, -36] },
+    leap: { hip: [0, -28], neck: [1, -46], nk: [5, -17], nf: [-2, -7], fk: [-3, -15], ff: [-10, -5], ne: [6, -57], nh: [6, -70], fe: [-4, -57], fh: [-2, -70] },
+    kick: { hip: [0, -30], neck: [-5, -47], nk: [13, -36], nf: [25, -47], fk: [-1, -15], ff: [-2, -1], ne: [-13, -40], nh: [-20, -46], fe: [5, -42], fh: [14, -40] }
+  };
+  function runPose(ph) {
+    var a = Math.sin(ph), b = Math.cos(ph);
+    return { hip: [0, -28], neck: [6, -45], nk: [6 * a + 4, -16 - 3 * b], nf: [11 * a - 3, -3 - Math.max(0, b) * 10], fk: [-6 * a + 4, -16 + 3 * b], ff: [-11 * a - 3, -3 - Math.max(0, -b) * 10],
+             ne: [1 - 6 * a, -36], nh: [7 - 9 * a, -31], fe: [3 + 6 * a, -36], fh: [9 + 9 * a, -31] };
+  }
+  function athlete(p, k, num) {
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = INK; ctx.lineWidth = 6.4;
-    ctx.beginPath();
-    ctx.moveTo(0, -11); ctx.lineTo(-3 - run * 5, -0.5);
-    ctx.moveTo(0, -11);
-    if (o.kick) ctx.lineTo(d * 11, -14); else ctx.lineTo(3 + run * 5, -0.5);
-    ctx.stroke();
-    ctx.strokeStyle = o.pants; ctx.lineWidth = 4.2; ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
-    ctx.fillStyle = o.jersey;
-    rr(-5, -24.5, 10, 14.5, 3.4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = o.number; ctx.fillRect(-2.2, -20.5, 4.4, 1.6); ctx.fillRect(-2.2, -17.6, 4.4, 1.6);
-    ctx.strokeStyle = INK; ctx.lineWidth = 5.2;
-    ctx.beginPath(); ctx.moveTo(d * 1, -21);
-    if (o.up) { ctx.lineTo(d * 4, -36); ctx.moveTo(-d * 1, -21); ctx.lineTo(-d * 3, -36); }
-    else ctx.lineTo(d * (6 + run * 2), -15 + run * 3);
-    ctx.stroke();
-    ctx.strokeStyle = o.jersey; ctx.lineWidth = 3.2; ctx.stroke();
-    // helmet, in profile: a round shell cut away at the face, with a cage facemask
-    ctx.save();
-    ctx.translate(d * 1.2, -32.5);
-    ctx.scale(d, 1);
-    ctx.fillStyle = "#E3B089";
-    rr(0.5, -0.5, 6, 7, 2.5); ctx.fill();
-    ctx.fillStyle = o.helmet; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(7.6, -0.6);
-    ctx.arc(0, 0, 7.8, -0.08, Math.PI * 0.9, true);
-    ctx.quadraticCurveTo(-7.4, 6.6, -3.4, 7.4);
-    ctx.lineTo(-0.2, 7.6);
-    ctx.quadraticCurveTo(1.6, 5.2, 1.2, 2.2);
-    ctx.quadraticCurveTo(3.4, -0.2, 7.6, -0.6);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = o.stripe; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(0, 0, 5.6, -Math.PI * 0.8, -Math.PI * 0.22); ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(0, 0, 6.3, -Math.PI * 0.62, -Math.PI * 0.42); ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.beginPath(); ctx.arc(-1.8, 2.2, 1.2, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = o.mask; ctx.lineWidth = 1.7;
-    ctx.beginPath();
-    ctx.moveTo(7.4, -0.2); ctx.quadraticCurveTo(10.8, 2, 10, 7.6); ctx.lineTo(0.4, 7.6);
-    ctx.moveTo(10.4, 4.4); ctx.lineTo(1.6, 4.4);
-    ctx.moveTo(6.6, 4.4); ctx.lineTo(6.6, 7.6);
-    ctx.stroke();
+    limb(p.neck[0] - 1, p.neck[1] + 5, p.fe[0], p.fe[1], p.fh[0], p.fh[1], 5, k.shade);                  // the far side, in shadow
+    limb(p.hip[0] - 1, p.hip[1], p.fk[0], p.fk[1], p.ff[0], p.ff[1], 6.4, k.pantShade);
+    ctx.strokeStyle = "#0A0A0A"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(p.ff[0] - 1, p.ff[1] - 0.6); ctx.lineTo(p.ff[0] + 4, p.ff[1] - 0.4); ctx.stroke();
+    limb(p.hip[0] + 1, p.hip[1], p.nk[0], p.nk[1], p.nf[0], p.nf[1], 7, k.pants, k.pantLit);             // the near leg: pants, sock, shoe
+    ctx.strokeStyle = k.sock; ctx.lineWidth = 5.4;
+    ctx.beginPath(); ctx.moveTo(lerp(p.nk[0], p.nf[0], 0.45), lerp(p.nk[1], p.nf[1], 0.45)); ctx.lineTo(p.nf[0], p.nf[1] - 1); ctx.stroke();
+    ctx.strokeStyle = "#0A0A0A"; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(p.nf[0] - 1, p.nf[1] - 0.6); ctx.lineTo(p.nf[0] + 4.5, p.nf[1] - 0.4); ctx.stroke();
+    var a = Math.atan2(p.neck[0] - p.hip[0], p.hip[1] - p.neck[1]);
+    ctx.save(); ctx.translate(p.hip[0], p.hip[1]); ctx.rotate(a);                                        // the trunk: narrow waist, wide pads
+    ctx.fillStyle = k.jersey;
+    ctx.beginPath(); ctx.moveTo(-5, 2); ctx.lineTo(-6, -9); ctx.quadraticCurveTo(-10.5, -13, -9, -18); ctx.quadraticCurveTo(-4, -22, 3, -21);
+    ctx.quadraticCurveTo(10, -20, 9.5, -14.5); ctx.quadraticCurveTo(6.5, -11, 5.8, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = k.jerseyLit;
+    ctx.beginPath(); ctx.moveTo(-8, -18.4); ctx.quadraticCurveTo(-3, -22, 3, -21); ctx.quadraticCurveTo(9, -20, 9.6, -15.5); ctx.quadraticCurveTo(1, -19.6, -8, -18.4); ctx.fill();
+    ctx.fillStyle = k.belt; ctx.fillRect(-5.2, 0.2, 11, 2);
+    ctx.save(); ctx.scale(k.dir, 1); ctx.fillStyle = k.number; ctx.font = "700 10px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(num, 0, -9.5); ctx.restore();
     ctx.restore();
+    var hx = p.neck[0] + 1.5, hy = p.neck[1] - 7;                                                        // the helmet: shell, stripe, dark opening, cage
+    ctx.fillStyle = "#0C0C0E"; ctx.beginPath(); ctx.ellipse(hx + 3, hy + 1.5, 5, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = k.helmet;
+    ctx.beginPath(); ctx.moveTo(hx + 7.4, hy - 1.4); ctx.quadraticCurveTo(hx + 6.4, hy - 8, hx - 0.4, hy - 8); ctx.quadraticCurveTo(hx - 8.2, hy - 7.6, hx - 8, hy + 0.6);
+    ctx.quadraticCurveTo(hx - 7.6, hy + 5.6, hx - 3, hy + 6.4); ctx.lineTo(hx + 0.6, hy + 5.6); ctx.quadraticCurveTo(hx + 1.4, hy - 0.6, hx + 7.4, hy - 1.4); ctx.fill();
+    ctx.strokeStyle = k.stripe; ctx.lineWidth = 1.9; ctx.beginPath(); ctx.arc(hx - 0.4, hy, 7, -Math.PI * 0.92, -Math.PI * 0.16); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(hx - 0.6, hy - 0.2, 5.2, -Math.PI * 0.72, -Math.PI * 0.4); ctx.stroke();
+    ctx.strokeStyle = k.mask; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(hx + 7, hy - 0.8); ctx.quadraticCurveTo(hx + 9.8, hy + 2.4, hx + 7.4, hy + 6.4); ctx.lineTo(hx + 1.4, hy + 5.4); ctx.moveTo(hx + 8.6, hy + 2.8); ctx.lineTo(hx + 1.8, hy + 2.4); ctx.stroke();
+    limb(p.neck[0] + 1, p.neck[1] + 5, p.ne[0], p.ne[1], p.nh[0], p.nh[1], 5.6, k.jersey, k.jerseyLit);   // the near arm, over everything
+    ctx.fillStyle = k.glove; ctx.beginPath(); ctx.arc(p.nh[0], p.nh[1], 2.7, 0, Math.PI * 2); ctx.arc(p.fh[0], p.fh[1], 2.4, 0, Math.PI * 2); ctx.fill();
+  }
+  function footShadow(x, w) { ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.ellipse(x, FEET + 1, w, 3.2, 0, 0, Math.PI * 2); ctx.fill(); }
+  function player(x, y, k, pose, num) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(k.dir, 1);
+    athlete(pose || POSE.stand, k, num || "4");
     ctx.restore();
   }
-  var HOME = { jersey: "#151515", helmet: GOLD, stripe: "#151515", pants: GOLD, number: GOLD, mask: "#111", dir: 1 };
-  var AWAY = { jersey: "#ffffff", helmet: "#8A1F1F", stripe: "#ffffff", pants: "#8A1F1F", number: "#8A1F1F", mask: "#F2F2F2", dir: -1 };
-  function kit(base, extra) {
-    var o = {}, k;
-    for (k in base) o[k] = base[k];
-    for (k in extra) o[k] = extra[k];
-    return o;
-  }
+  var HOME = { dir: 1, jersey: "#26262B", jerseyLit: "#85858F", shade: "#131316", pants: GOLD, pantLit: "#FFE88A", pantShade: "#A88400", sock: "#17171A", belt: "#17171A",
+               number: GOLD, helmet: GOLD, stripe: "#17171A", mask: "#E4E7EB", glove: GOLD };
+  var AWAY = { dir: -1, jersey: "#E4E7EB", jerseyLit: "#FFFFFF", shade: "#9BA3AD", pants: "#C9CED5", pantLit: "#F4F6F8", pantShade: "#8E97A2", sock: "#8A1F1F", belt: "#8A1F1F",
+               number: "#8A1F1F", helmet: "#9E2424", stripe: "#FFFFFF", mask: "#DADDE2", glove: "#8A1F1F" };
 
+  // The ball. The finishes differ only in color: the same ball, laces and light on all of them.
+  var SKINS = { football: ["#C67A42", "#8A4A20", "#4A230C", "#F4F1E8", "#FFFFFF"], popcorn: ["#FFFFFF", "#DADEE3", "#8F98A3", "#17171A", "#17171A"], cob: ["#FFE071", GOLD, "#A87F00", "#0D0D0F", "#0D0D0F"],
+                gold: ["#FFF3BE", "#F0BE1E", "#8C6400", "#FFF9DE", "#6B4C00"], pig: ["#54545C", "#1B1B1F", "#050506", GOLD, GOLD], dog: ["#2A2D35", "#0E1014", "#000000", "#FFE55C", "#FFE55C"] };
   function drawBall(x, y, spin) {
+    var c = SKINS[ballId] || SKINS.football, key = "ball" + ballId, skin = grads[key], halo = grads.ballhalo;
+    if (!skin) { skin = gradKeep(key, ctx.createRadialGradient(-2, -5, 1, 0, 0, 15)); skin.addColorStop(0, c[0]); skin.addColorStop(0.45, c[1]); skin.addColorStop(1, c[2]); }
+    if (!halo) { halo = gradKeep("ballhalo", ctx.createRadialGradient(0, 0, 4, 0, 0, 30)); halo.addColorStop(0, "rgba(255,255,255,.34)"); halo.addColorStop(1, "rgba(255,255,255,0)"); }
     ctx.save();
     ctx.translate(x, y);
+    ctx.fillStyle = halo; ctx.fillRect(-30, -30, 60, 60);                                                // a little light round it, so it is never lost against the crowd
     ctx.rotate(spin);
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.lineJoin = "round";
-    if (ballId === "popcorn") {
-      ctx.fillStyle = "#FFFBEA";
-      for (var i = 0; i < 6; i++) {
-        ctx.beginPath(); ctx.arc(Math.cos(i * 1.05) * 6, Math.sin(i * 1.05) * 6, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
-      ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(-1, 1, 2.4, 0, Math.PI * 2); ctx.fill();
-    } else if (ballId === "cob") {
-      ctx.fillStyle = "#3FA34D";
-      ctx.beginPath(); ctx.moveTo(-15, 0); ctx.quadraticCurveTo(-8, -9, -2, -6); ctx.lineTo(-2, 6); ctx.quadraticCurveTo(-8, 9, -15, 0); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = GOLD;
-      ctx.beginPath(); ctx.ellipse(2, 0, 11, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "rgba(0,0,0,.28)";
-      for (var a = -5; a <= 9; a += 3.5) for (var b = -3; b <= 3; b += 3) { ctx.beginPath(); ctx.arc(a, b, 0.9, 0, Math.PI * 2); ctx.fill(); }
-    } else if (ballId === "dog") {
-      ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-9, 0); ctx.stroke();
-      ctx.strokeStyle = "#E8D5A8"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-9, 0); ctx.stroke();
-      ctx.fillStyle = "#B8752E"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-      rr(-10, -7, 24, 14, 7); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = GOLD; ctx.lineWidth = 2.2; ctx.lineJoin = "round";
-      ctx.beginPath(); ctx.moveTo(-6, 1); ctx.lineTo(-2, -3); ctx.lineTo(2, 2); ctx.lineTo(6, -3); ctx.lineTo(10, 1); ctx.stroke();
-    } else if (ballId === "pig") {
-      ctx.fillStyle = "#F4A6B8";
-      ctx.beginPath(); ctx.ellipse(0, 0, 12, 8.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(4, -7); ctx.lineTo(8, -13); ctx.lineTo(10, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#E88AA0";
-      ctx.beginPath(); ctx.ellipse(12, 1, 3.6, 4.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.beginPath(); ctx.arc(6, -2.5, 1.2, 0, Math.PI * 2); ctx.arc(11.4, 0, 0.8, 0, Math.PI * 2); ctx.arc(12.8, 2, 0.8, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(-13.5, -2, 2.4, 0.4, Math.PI * 1.6); ctx.stroke();
-    } else {
-      var skin = grads[ballId === "gold" ? "skin-gold" : "skin"];
-      if (!skin) {
-        skin = gradKeep(ballId === "gold" ? "skin-gold" : "skin", ctx.createLinearGradient(0, -9, 0, 9));
-        skin.addColorStop(0, ballId === "gold" ? "#FFE98A" : "#B86A30");
-        skin.addColorStop(1, ballId === "gold" ? "#D9A300" : "#6B3513");
-      }
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.moveTo(-13, 0); ctx.quadraticCurveTo(0, -11.5, 13, 0); ctx.quadraticCurveTo(0, 11.5, -13, 0);
-      ctx.fill(); ctx.stroke();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = ballId === "gold" ? "rgba(0,0,0,.35)" : "rgba(255,255,255,.85)";
-      ctx.fillRect(-9.6, -12, 2.2, 24); ctx.fillRect(7.4, -12, 2.2, 24);
-      ctx.restore();
-      ctx.strokeStyle = ballId === "gold" ? INK : "#fff"; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(-5, -1.4); ctx.lineTo(5, -1.4);
-      for (var l = -4; l <= 4; l += 2.6) { ctx.moveTo(l, -3.4); ctx.lineTo(l, 0.6); }
-      ctx.stroke();
-      if (ballId === "gold") {
-        ctx.rotate(-spin);
-        ctx.fillStyle = "#fff";
-        var tw = 2 + 2 * Math.sin(now * 9);
-        ctx.fillRect(7 - tw / 2, -9, tw, 1.4); ctx.fillRect(6.3, -9 - tw / 2 + 0.7, 1.4, tw);
-      }
-    }
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.bezierCurveTo(-9, -6.6, -4, -8.4, 0, -8.4); ctx.bezierCurveTo(4, -8.4, 9, -6.6, 14, 0); ctx.bezierCurveTo(9, 6.6, 4, 8.4, 0, 8.4); ctx.bezierCurveTo(-4, 8.4, -9, 6.6, -14, 0); ctx.closePath();
+    ctx.fillStyle = skin; ctx.fill();
+    ctx.strokeStyle = ballId === "dog" ? "#FFE55C" : "rgba(255,255,255,.4)"; ctx.lineWidth = ballId === "dog" ? 1.5 : 0.8; ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = c[3]; ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.moveTo(-8.4, -9); ctx.quadraticCurveTo(-6.6, 0, -8.4, 9); ctx.moveTo(8.4, -9); ctx.quadraticCurveTo(6.6, 0, 8.4, 9); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = c[4]; ctx.lineWidth = 1.2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-4.6, -2.6); ctx.quadraticCurveTo(0, -3.6, 4.6, -2.6);
+    for (var l = -3.6; l <= 3.7; l += 2.4) { ctx.moveTo(l, -5); ctx.lineTo(l, -0.9); }
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -2420,436 +2422,287 @@
     ctx.fill(); ctx.stroke();
   }
 
-  function mix3(a, b, c, t) { return t < 0.5 ? mix(a, b, t * 2) : mix(b, c, (t - 0.5) * 2); }
-
-  // a cloud with a shaded underside
-  function puffCloud(x, y, s, col, under) {
-    for (var pass = 0; pass < 2; pass++) {
-      var dy = pass ? 0 : 6 * s;
-      ctx.fillStyle = pass ? col : under;
-      ctx.beginPath();
-      ctx.ellipse(x, y + dy, 38 * s, 12 * s, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - 18 * s, y - 7 * s + dy, 17 * s, 12 * s, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + 8 * s, y - 12 * s + dy, 22 * s, 16 * s, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + 26 * s, y - 4 * s + dy, 14 * s, 10 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function hills(off, base, amp, col) {
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.moveTo(-20, GY + 10);
-    for (var hx = -20; hx <= VW + 20; hx += 16) {
-      ctx.lineTo(hx, GY - base - amp * Math.sin((hx + off) * 0.006 + 1) - amp * 0.5 * Math.sin((hx + off) * 0.021 + base));
-    }
-    ctx.lineTo(VW + 20, GY + 10); ctx.fill();
-  }
-
-  // the sky runs from afternoon to sunset to dusk to night the longer the punt stays up
+  // The sky over the stadium: the last of the sunset at the kick, full night by the half.
   function sky() {
-    var a = clamp(tod, 0, 1), b = clamp(tod - 1, 0, 1), i;
-    var sky0 = mix3(mix("#2F8FDD", "#2A3C92", a), "#241B5A", "#040716", b), sky1 = mix3(mix("#8CCEF5", "#E56F5C", a), "#7A3F86", "#0E1840", b);
-    var sky2 = mix3(mix("#FFF3CC", "#FFC465", a), "#E67E9B", "#27306E", b), skyKey = "sky" + sky0 + sky1 + sky2, g = grads[skyKey];
-    if (!g) { g = gradKeep(skyKey, ctx.createLinearGradient(0, 0, 0, GY)); g.addColorStop(0, sky0); g.addColorStop(0.55, sky1); g.addColorStop(1, sky2); }
+    var t = Math.round(clamp(tod / 2, 0, 1) * 30) / 30, key = "sky" + t, g = grads[key], i;
+    if (!g) {
+      g = gradKeep(key, ctx.createLinearGradient(0, 0, 0, GY));
+      g.addColorStop(0, mix("#0B1230", "#04060C", t)); g.addColorStop(0.35, mix("#2B2A55", "#0A0F1E", t)); g.addColorStop(0.62, mix("#8A4A3A", "#141B2C", t)); g.addColorStop(1, mix("#C98142", "#1B2334", t));
+    }
     ctx.fillStyle = g; ctx.fillRect(-20, -20, VW + 40, VH + 40);
-
-    if (b > 0) {
-      ctx.fillStyle = "#fff";
-      for (i = 0; i < stars.length; i++) {
-        ctx.globalAlpha = b * (0.45 + 0.55 * Math.sin(now * 2 + stars[i].p));
-        ctx.beginPath(); ctx.arc(stars[i].x * VW, stars[i].y * GY * 0.9, stars[i].r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.globalAlpha = b;
-      var mx = VW * 0.8, my = 92, halo = grads["halo" + mx];
-      if (!halo) { halo = gradKeep("halo" + mx, ctx.createRadialGradient(mx, my, 10, mx, my, 90)); halo.addColorStop(0, "rgba(220,230,255,.35)"); halo.addColorStop(1, "rgba(220,230,255,0)"); }
-      ctx.fillStyle = halo; ctx.fillRect(mx - 95, my - 95, 190, 190);
-      ctx.fillStyle = "#F6F2DC";
-      ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(0,0,0,.08)";
-      ctx.beginPath(); ctx.arc(mx - 7, my - 5, 5, 0, Math.PI * 2); ctx.arc(mx + 6, my + 7, 3.5, 0, Math.PI * 2); ctx.arc(mx + 8, my - 8, 2.5, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
+    ctx.fillStyle = "#fff";
+    for (i = 0; i < stars.length; i++) {
+      ctx.globalAlpha = (0.15 + 0.6 * t) * (0.6 + 0.4 * Math.sin(now * 1.4 + stars[i].p));
+      ctx.fillRect(stars[i].x * VW, stars[i].y * GY * 0.8, stars[i].r, stars[i].r);
     }
-    if (tod < 1.35) {                                   // the sun, with slow rays, sinking as the punt goes on
-      var sx = VW * 0.72, sy = lerp(235, GY + 14, clamp(tod, 0, 1.15)), fade = clamp(1.35 - tod, 0, 1);
-      var glow0 = a > 0.5 ? "rgba(255,196,120," + fade + ")" : "rgba(255,246,190," + fade + ")", glow1 = "rgba(255,220,150," + (0.35 * fade).toFixed(2) + ")";
-      var bloom = grads["bloom" + glow0 + glow1];                    // made around the origin, and moved to the sun as it sinks
-      if (!bloom) {
-        bloom = gradKeep("bloom" + glow0 + glow1, ctx.createRadialGradient(0, 0, 6, 0, 0, 190));
-        bloom.addColorStop(0, glow0); bloom.addColorStop(0.35, glow1); bloom.addColorStop(1, "rgba(255,220,150,0)");
-      }
-      ctx.save(); ctx.translate(sx, sy); ctx.fillStyle = bloom; ctx.fillRect(-200, -200, 400, 400); ctx.restore();
-      var rim = mix("#FFE98A", "#FF8A4C", a), disc = grads["disc" + rim];
-      if (!disc) { disc = gradKeep("disc" + rim, ctx.createRadialGradient(-6, -6, 2, 0, 0, 27)); disc.addColorStop(0, "#FFFDF0"); disc.addColorStop(1, rim); }
-      ctx.fillStyle = disc;
-      ctx.beginPath(); ctx.arc(sx, sy, 27, 0, Math.PI * 2); fillAt(sx, sy);
-    }
-    var cc = mix3(mix("#FFFFFF", "#FFDCC0", a), "#C295BC", "#2F3766", b);
-    var cu = mix3(mix("#CFE2F1", "#E8957A", a), "#7E5796", "#1A2046", b);
-    for (i = 0; i < clouds.length; i++) puffCloud(clouds[i].x, clouds[i].y, clouds[i].s, cc, cu);
-
-    // two ranges of hills, the far one paler, then the barn
-    hills(S.dist * 0.05 + 900, 50, 17, mix3(mix("#ABD9A4", "#B79F74", a), "#5C6F8A", "#16293B", b));
-    hills(S.dist * 0.12 + 300, 26, 13, mix3(mix("#86C37A", "#7E9A5E", a), "#3F5A63", "#102A2A", b));
-
-    var bx = ((520 - S.dist * 0.2) % 1300 + 1300) % 1300 - 120, by = GY - 16, u = 1.7;
-    ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(bx + 24 * u, by + 1, 30 * u, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.lineJoin = "round";
-    var silo = grads.silo;                               // the barn slides by: its gradients are made at x = 0 and moved with it
-    if (!silo) { silo = gradKeep("silo", ctx.createLinearGradient(30 * u, 0, 40 * u, 0)); silo.addColorStop(0, "#F1EEE2"); silo.addColorStop(1, "#B9B5A5"); }
-    ctx.fillStyle = silo;
-    rr(bx + 30 * u, by - 34 * u, 10 * u, 34 * u, 2); fillAt(bx, 0); ctx.stroke();
-    ctx.fillStyle = "#8E8A7B";
-    ctx.beginPath(); ctx.arc(bx + 35 * u, by - 34 * u, 5 * u, Math.PI, 0); ctx.fill(); ctx.stroke();
-    var red = grads.barn;
-    if (!red) { red = gradKeep("barn", ctx.createLinearGradient(0, 0, 26 * u, 0)); red.addColorStop(0, "#C8302A"); red.addColorStop(1, "#8F1C18"); }
-    ctx.fillStyle = red;
-    ctx.beginPath();
-    ctx.moveTo(bx, by); ctx.lineTo(bx, by - 16 * u); ctx.lineTo(bx + 5 * u, by - 24 * u); ctx.lineTo(bx + 13 * u, by - 28 * u);
-    ctx.lineTo(bx + 21 * u, by - 24 * u); ctx.lineTo(bx + 26 * u, by - 16 * u); ctx.lineTo(bx + 26 * u, by); ctx.closePath();
-    fillAt(bx, 0); ctx.stroke();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(bx + 1, by - 16 * u); ctx.lineTo(bx + 25 * u, by - 16 * u); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-    ctx.fillStyle = b > 0.4 ? "#FFE680" : "#fff";
-    ctx.fillRect(bx + 9 * u, by - 11 * u, 8 * u, 11 * u); ctx.strokeRect(bx + 9 * u, by - 11 * u, 8 * u, 11 * u);
-    ctx.beginPath(); ctx.moveTo(bx + 9 * u, by - 11 * u); ctx.lineTo(bx + 17 * u, by); ctx.moveTo(bx + 17 * u, by - 11 * u); ctx.lineTo(bx + 9 * u, by); ctx.stroke();
-    if (b > 0.4) {                                      // a light in the barn at night
-      var lit = "rgba(255,230,128," + (0.45 * b).toFixed(2) + ")", lamp = grads["lamp" + lit];
-      if (!lamp) { lamp = gradKeep("lamp" + lit, ctx.createRadialGradient(13 * u, by - 5 * u, 2, 13 * u, by - 5 * u, 46)); lamp.addColorStop(0, lit); lamp.addColorStop(1, "rgba(255,230,128,0)"); }
-      ctx.save(); ctx.translate(bx, 0); ctx.fillStyle = lamp; ctx.fillRect(-40, by - 60, 130, 90); ctx.restore();
-    }
-    // haze where the land meets the sky
-    var mist = "rgba(255,255,255," + (0.22 * (1 - b)).toFixed(2) + ")", haze = grads["haze" + mist];
-    if (!haze) { haze = gradKeep("haze" + mist, ctx.createLinearGradient(0, GY - 90, 0, GY)); haze.addColorStop(0, "rgba(255,255,255,0)"); haze.addColorStop(1, mist); }
-    ctx.fillStyle = haze; ctx.fillRect(-20, GY - 90, VW + 40, 90);
+    ctx.globalAlpha = 1;
   }
 
-  function cornRow(off, top, step, col, tassel) {
-    ctx.fillStyle = col;
-    ctx.beginPath(); ctx.moveTo(-20, GY + 1);
-    for (var zi = Math.floor(off / step), zx = -(off % step) - step * 2; zx <= VW + 20; zx += step, zi++) {
-      ctx.lineTo(zx, GY - top + (zi % 2 ? 0 : 7) + 1.5 * Math.sin(now * 1.5 + zi));
+  // The stands, full and striped black and gold section by section. A stretch of them is painted once onto a canvas of its
+  // own and slid past, and painted again only when something is built. What "Build your stadium" buys is part of it:
+  // more rows in the upper deck, a press box, more lights, and pennants on a finished stadium.
+  var STAND = { w: 960, wall: 15, low: 16, canvas: null, key: "" };
+  function dice(n) { var v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); }
+  function crowdRows(c, from, rows, h0, h1, seed, dim) {        // rows of people from the bottom up; returns the top
+    var y = from;
+    for (var r = 0; r < rows; r++) {
+      var h = lerp(h0, h1, r / Math.max(1, rows - 1)), step = h * 0.86, n = Math.floor(STAND.w / step), light = (0.62 + 0.38 * r / rows) * dim;
+      step = STAND.w / n;
+      y -= h;
+      c.fillStyle = "#08090B"; c.fillRect(0, y, STAND.w, h + 0.5);
+      for (var i = 0; i < n; i++) {
+        var x = i * step, sec = Math.floor(x / 60), into = x - sec * 60, d = dice(i * 3.1 + r * 57.3 + seed);
+        if (into < 3.6) { if (r % 2) { c.fillStyle = "rgba(150,155,165," + (0.32 * light).toFixed(2) + ")"; c.fillRect(x, y + h * 0.5, step, h * 0.35); } continue; }     // the aisles
+        if (d < 0.035) continue;
+        var gold = sec % 2 === 0, odd = dice(i * 7.7 + r * 13.9 + seed), v = light * (0.68 + 0.5 * d), a, b, e;
+        if (odd > 0.965) { a = b = e = 205; } else if (gold) { a = 250; b = 196; e = 18; } else { a = 46; b = 47; e = 54; }
+        c.fillStyle = "rgb(" + Math.min(255, a * v | 0) + "," + Math.min(255, b * v | 0) + "," + Math.min(255, e * v | 0) + ")";
+        c.fillRect(x + step * 0.1, y + h * 0.36, step * 0.8, h * 0.64);
+        var s = light * (90 + 100 * dice(i + r * 31 + seed));
+        c.fillStyle = "rgb(" + (s | 0) + "," + (s * 0.76 | 0) + "," + (s * 0.6 | 0) + ")";
+        c.beginPath(); c.arc(x + step * 0.5, y + h * 0.26, step * 0.24, 0, Math.PI * 2); c.fill();
+      }
     }
-    ctx.lineTo(VW + 20, GY + 1); ctx.fill();
-    if (!tassel) return;
-    ctx.fillStyle = GOLD;
-    for (var gi = Math.floor(off / 46), gx = -(off % 46); gx < VW + 20; gx += 46, gi++) {
-      ctx.beginPath(); ctx.ellipse(gx, GY - top * 0.45 + (gi % 3) * 2.5, 1.8, 3.8, 0.3, 0, Math.PI * 2); ctx.fill();
-    }
+    return y;
   }
-
-  // There is always a small stand behind the far sideline, with a crowd that gets to its feet when something
-  // good happens. What is built under "Build your stadium" grows from there: more rows of bleachers,
-  // a scoreboard that keeps the score, a press box, light poles, and a tunnel in the end zone. A finished
-  // stadium stays, and each new one adds pennants along the top.
-  var stadiumLv = [];                                  // what is built, as drawn: filled in place each frame
+  function paintStands(lv) {
+    var k = canvas.height / VH, el = STAND.canvas || (STAND.canvas = document.createElement("canvas")), c, g, i, j;
+    el.width = Math.ceil(STAND.w * k); el.height = Math.ceil(GY * k);
+    c = el.getContext("2d");
+    c.setTransform(el.width / STAND.w, 0, 0, k, 0, 0); c.clearRect(0, 0, STAND.w, GY);
+    var top = crowdRows(c, GY - STAND.wall, STAND.low, 7.4, 5.8, 1, 0.95);
+    c.fillStyle = "#050506"; c.fillRect(0, top - 11, STAND.w, 11);                                    // the front of the upper deck, a line of gold light along it
+    c.fillStyle = GOLD; c.fillRect(0, top - 7, STAND.w, 2.6);
+    g = c.createLinearGradient(0, top - 26, 0, top + 14); g.addColorStop(0, "rgba(255,205,0,0)"); g.addColorStop(0.5, "rgba(255,205,0,.26)"); g.addColorStop(1, "rgba(255,205,0,0)");
+    var deck = top - 11;
+    top = crowdRows(c, deck, 11 + lv[0] * 3, 5.6, 4.4, 400, 0.85);
+    c.fillStyle = g; c.fillRect(0, deck - 15, STAND.w, 40);
+    c.fillStyle = "#0B0C0F"; c.fillRect(0, top - 5, STAND.w, 5);                                      // the rim
+    c.fillStyle = "#3A3E46"; c.fillRect(0, top - 5, STAND.w, 1);
+    if (lv[2]) {                                                                                      // the press box, along the rim
+      var pw = 150 + lv[2] * 40, ph = 14 + lv[2] * 4, px = 330 - pw / 2, py = top - 5 - ph;
+      c.fillStyle = "#101216"; c.fillRect(px, py, pw, ph);
+      c.fillStyle = "#FFE9A8"; for (i = 0; i * 12 + 14 < pw; i++) c.fillRect(px + 6 + i * 12, py + 4, 9, ph - 9);
+      c.fillStyle = GOLD; c.fillRect(px, py - 2, pw, 2);
+    }
+    if (stadium > 1) {                                                                                // a pennant for each thing built in the new stadium
+      var n = Math.min(14, built.reduce(function (a, b) { return a + b; }, 0) + (stadium - 2) * 3);
+      for (i = 0; i < n; i++) {
+        var fx = 40 + i * 66;
+        c.fillStyle = "#6B7078"; c.fillRect(fx, top - 24, 1.2, 20);
+        c.fillStyle = i % 2 ? GOLD : "#E9EBEE"; c.beginPath(); c.moveTo(fx + 1, top - 24); c.lineTo(fx + 15, top - 20.5); c.lineTo(fx + 1, top - 17); c.closePath(); c.fill();
+      }
+    }
+    g = c.createLinearGradient(0, top, 0, GY); g.addColorStop(0, "rgba(6,9,18,.45)"); g.addColorStop(0.55, "rgba(6,9,18,.25)"); g.addColorStop(1, "rgba(6,9,18,.42)");      // held back a little, so what is in play stands out
+    c.fillStyle = g; c.fillRect(0, top - 5, STAND.w, GY - top + 5);
+    for (i = 0; i < 2; i++) {                                                                         // the lights: more lamps and a taller tower for each level
+      var lx = 120 + i * 480, ly = Math.max(34, top - 40 - lv[3] * 9), rows = 2 + lv[3], cols = 6;
+      c.fillStyle = "#23262C"; c.fillRect(lx - 2, ly, 4, top - ly); c.fillRect(lx - 24, ly - rows * 6 - 2, 48, rows * 6 + 4);
+      c.globalCompositeOperation = "lighter";
+      g = c.createRadialGradient(lx, ly - rows * 3, 4, lx, ly - rows * 3, 105 + lv[3] * 15); g.addColorStop(0, "rgba(225,235,255,.75)"); g.addColorStop(0.16, "rgba(190,210,255,.26)"); g.addColorStop(1, "rgba(150,180,255,0)");
+      c.fillStyle = g; c.fillRect(lx - 160, ly - 160, 320, 320);
+      c.globalCompositeOperation = "source-over";
+      c.fillStyle = "#FFFFFF";
+      for (j = 0; j < rows * cols; j++) { c.beginPath(); c.arc(lx - 20 + (j % cols) * 8, ly - 3 - Math.floor(j / cols) * 6, 2.3, 0, Math.PI * 2); c.fill(); }
+    }
+    c.fillStyle = "#0A0A0C"; c.fillRect(0, GY - STAND.wall, STAND.w, STAND.wall);                     // the wall round the field
+    c.fillStyle = GOLD; c.fillRect(0, GY - STAND.wall, STAND.w, 1.6);
+    STAND.top = top;
+  }
+  var stadiumLv = [0, 0, 0, 0, 0];                     // what is built, as drawn
   function stadiumBack() {
     if (typeof built === "undefined") return;
     for (var li = 0; li < built.length; li++) stadiumLv[li] = stadium > 1 ? 3 : built[li];
-    var lv = stadiumLv;
-    var base = GY - 12, off = S.dist * 0.42, P = 720, night = clamp(tod - 1, 0, 1), i, r;
-    var joy = clamp(1 - (now - cheerAt) / 1.7, 0, 1);              // how much of the cheer is left
-    var spark = clamp(1 - (now - sparkAt) / 1.6, 0, 1);            // and of the camera flashes, for a big win on the machine
-    for (var k = Math.floor(off / P) - 1; k * P - off < VW + 40; k++) {
-      var x0 = k * P - off, sx = x0 + 60, sw = 330;
-      if (lv[3]) {                                                   // light poles, either side of the stand
-        for (i = 0; i < 2; i++) {
-          var lx = sx - 26 + i * (sw + 52), lh = 96 + lv[3] * 16;
-          ctx.strokeStyle = "#4A4A46"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, base); ctx.lineTo(lx, base - lh); ctx.stroke();
-          ctx.fillStyle = "#2A2A28"; rr(lx - 13, base - lh - 9, 26, 10, 2); ctx.fill();
-          ctx.fillStyle = night > 0.2 ? "#FFF6C2" : "#D9D6C6";
-          for (r = 0; r < 4; r++) { ctx.beginPath(); ctx.arc(lx - 9 + r * 6, base - lh - 4, 2, 0, Math.PI * 2); ctx.fill(); }
-          if (night > 0.2) {
-            var beam = "rgba(255,244,190," + (0.5 * night).toFixed(2) + ")", glow = grads["pole" + lh + beam];     // made at x = 0, moved to the pole
-            if (!glow) { glow = gradKeep("pole" + lh + beam, ctx.createRadialGradient(0, base - lh - 4, 2, 0, base - lh - 4, 90)); glow.addColorStop(0, beam); glow.addColorStop(1, "rgba(255,244,190,0)"); }
-            ctx.save(); ctx.translate(lx, 0); ctx.fillStyle = glow; ctx.fillRect(-90, base - lh - 94, 180, 180); ctx.restore();
-          }
-        }
-      }
-      {                                                              // bleachers: five rows to begin with, two more a level, and somebody in most seats
-        var rows = 5 + lv[0] * 2, rh = 7.5, top = base - rows * rh;
-        ctx.fillStyle = "#6F6F69"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(sx - 8, base); ctx.lineTo(sx + 6, top - 3); ctx.lineTo(sx + sw - 6, top - 3); ctx.lineTo(sx + sw + 8, base); ctx.closePath(); ctx.fill(); ctx.stroke();
-        for (r = 0; r < rows; r++) {
-          var ry = base - (r + 1) * rh, inset = 8 - (r / rows) * 2 + 6 * ((r + 1) / rows);
-          ctx.fillStyle = r % 2 ? "#8C8C85" : "#A3A39B"; ctx.fillRect(sx + inset - 6, ry, sw - (inset - 6) * 2, rh - 1);
-          for (i = 0; i * 9 < sw - inset * 2 - 6; i++) {
-            var seed = (k * 131 + r * 17 + i * 7) % 11;
-            if (seed === 0) continue;                                 // an empty seat here and there
-            ctx.fillStyle = seed < 5 ? GOLD : seed < 8 ? "#151515" : "#F3F1E6";
-            ctx.fillRect(sx + inset + i * 9, ry + 1.2 - (joy > 0 ? Math.abs(Math.sin(now * 10 + i * 1.3 + r)) * 3.4 * joy : Math.sin(now * 3 + i + r) * 0.5), 5, 4.6);
-            if (spark > 0 && (k * 131 + r * 17 + i * 7 + Math.floor(now * 14) * 11) % 41 === 0) { ctx.fillStyle = "rgba(255,255,255," + spark.toFixed(2) + ")"; ctx.fillRect(sx + inset + i * 9 - 2, ry - 2.5, 9, 9); }
-          }
-        }
-        if (lv[2]) {                                                 // the press box sits on top
-          var pw = 86 + lv[2] * 18, ph = 15 + lv[2] * 3, px = sx + sw / 2 - pw / 2, py = top - 3 - ph;
-          ctx.fillStyle = "#1C1C1C"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6; rr(px, py, pw, ph, 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = night > 0.2 ? "#FFE680" : "#BFE4F6";
-          for (i = 0; i * 14 + 8 < pw - 8; i++) ctx.fillRect(px + 6 + i * 14, py + 4, 10, ph - 9);
-          ctx.fillStyle = GOLD; ctx.fillRect(px, py - 2.5, pw, 2.5);
-        }
-        if (stadium > 1) {                                           // a pennant for each thing built in the new stadium
-          var flags = built.reduce(function (a, b) { return a + b; }, 0) + (stadium - 2) * 3;
-          for (i = 0; i < Math.min(flags, 14); i++) {
-            var fx = sx + 14 + i * ((sw - 28) / 13), fy = top - 6 - (lv[2] ? 0 : 0);
-            ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - 12); ctx.stroke();
-            ctx.fillStyle = i % 2 ? GOLD : "#151515"; ctx.beginPath(); ctx.moveTo(fx, fy - 12); ctx.lineTo(fx + 8 + Math.sin(now * 5 + i) * 1.2, fy - 9.5); ctx.lineTo(fx, fy - 7); ctx.closePath(); ctx.fill();
-          }
-        }
-      }
-      if (lv[1]) {                                                   // the scoreboard, and it keeps the real score
-        var bw = 92 + lv[1] * 14, bh = 38 + lv[1] * 5, bx = x0 + 470, by = base - 62 - lv[1] * 10;
-        ctx.strokeStyle = "#4A4A46"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx + 14, base); ctx.lineTo(bx + 14, by + bh); ctx.moveTo(bx + bw - 14, base); ctx.lineTo(bx + bw - 14, by + bh); ctx.stroke();
-        ctx.fillStyle = "#0B0B0B"; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5; rr(bx, by, bw, bh, 4); ctx.fill(); ctx.stroke();
+    var lv = stadiumLv, key = lv.join("") + stadium + built.join("") + canvas.height + sized, i;
+    if (key !== STAND.key) { STAND.key = key; paintStands(lv); }
+    var off = (S.dist * 0.34) % STAND.w, x;
+    var joy = Math.max(clamp(1 - (now - cheerAt) / 1.7, 0, 1), S.hotT > 0 ? 0.45 : 0), spark = Math.max(clamp(1 - (now - sparkAt) / 1.6, 0, 1), joy);
+    for (x = -off; x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, 0, STAND.w, GY);
+    if (joy > 0 && !CALM) {                            // on their feet: the crowd brightens and sways
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.3 * joy;
+      for (x = -off; x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, -2 - 2 * Math.abs(Math.sin(now * 11)), STAND.w, GY);
+      ctx.restore();
+    }
+    ctx.fillStyle = "#fff";                            // cameras going off in the stands
+    for (i = 0; i < (CALM ? 0 : 1 + Math.round(spark * 16)); i++) {
+      var beat = Math.floor(now * 9 + i * 0.37), a = dice(beat * 3.3 + i * 17), b = dice(beat * 7.1 + i * 5);
+      var cx = a * VW, cy = lerp(STAND.top + 8, GY - STAND.wall - 8, b), r = 1 + 1.4 * dice(beat + i);
+      if (dice(beat + i * 29) < 0.35 + 0.65 * spark) { ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.2; ctx.beginPath(); ctx.arc(cx, cy, r * 3.4, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+    if (lv[1]) {                                       // the video board, and it keeps the real score
+      var bw = 116 + lv[1] * 18, bh = 44 + lv[1] * 7;
+      for (x = 470 - off; x < VW + 40; x += STAND.w) {
+        if (x < -bw) continue;
+        var by = Math.max(STAND.top - bh - 6, 40);
+        ctx.fillStyle = "#15171B"; ctx.fillRect(x + 14, by + bh, 5, STAND.top - by - bh); ctx.fillRect(x + bw - 19, by + bh, 5, STAND.top - by - bh);
+        ctx.fillStyle = "#050506"; rr(x, by, bw, bh, 2); ctx.fill(); ctx.fillStyle = GOLD; ctx.fillRect(x, by, bw, 2.4);
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillStyle = "#C9C9BF"; ctx.font = "700 8px " + LABEL; ctx.fillText("ROLL CORN  \u00B7  " + quarterName(S.q || 0), bx + bw / 2, by + 9, bw - 8);
-        ctx.fillStyle = GOLD; ctx.font = "700 " + (18 + lv[1] * 2) + "px " + DISPLAY;
-        ctx.fillText(Math.floor(S.pts || 0).toLocaleString("en-US"), bx + bw / 2, by + bh / 2 + 6, bw - 10);
+        ctx.fillStyle = "#B9BEC6"; ctx.font = "700 9px " + LABEL; ctx.fillText("ROLL CORN   " + quarterName(S.q || 0), x + bw / 2, by + 12, bw - 8);
+        ctx.fillStyle = GOLD; ctx.font = "700 " + (22 + lv[1] * 3) + "px " + DISPLAY; ctx.fillText(Math.floor(S.pts || 0).toLocaleString("en-US"), x + bw / 2, by + bh / 2 + 9, bw - 10);
       }
     }
-    if (lv[4]) {                                                     // the tunnel the team runs out of, right behind the punter
-      var th = 40 + lv[4] * 7, tw = 62 + lv[4] * 6, tx = BX - 54 - S.dist - tw / 2;
+    if (lv[4]) {                                       // the tunnel the team runs out of, right behind the punter
+      var th = 44 + lv[4] * 8, tw = 70 + lv[4] * 8, tx = BX - 74 - S.dist - tw / 2;
       if (tx > -tw - 20) {
-        for (i = 0; i < 5; i++) {
-          ctx.fillStyle = i % 2 ? "#151515" : GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 2, tw / 2 - i * 5, th - i * 6, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-        ctx.fillStyle = "#050505"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 2, tw / 2 - 25, th - 30, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#1B1D22"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 1, tw / 2, th, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = GOLD; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 1, tw / 2 - 7, th - 8, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#020203"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 1, tw / 2 - 11, th - 13, 0, Math.PI, 0); ctx.fill();
       }
     }
   }
 
+  // The field: 100 yards, an end zone, the next field's end zone, and on. Goal line n is goalX(n).
   function field() {
     stadiumBack();
-    // a row of corn along the far sideline
-    cornRow(S.dist * 0.62, 22, 7, HUSK, true);
-
-    // the field scrolls by: mown stripes, yard lines, numbers, and the end zone the punt left from
-    var goal = BX - 40, five = YARD * 5;
-    var first = Math.floor((S.dist - goal) / five) - 1;
+    var home = BX - 40, five = YARD * 5, cyc = PIN.cycle / five, i, x;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    for (var k = first; goal + k * five - S.dist < VW + five; k++) {
-      var x = goal + k * five - S.dist;
-      ctx.fillStyle = k < -3 ? "#6B4F35" : k < 0 ? "#111" : k % 2 ? "#43A951" : "#318F43";
-      ctx.fillRect(x - 0.5, GY, five + 1, TURF_H + 20);
-      if (k < 0) continue;
-      ctx.fillStyle = "rgba(255,255,255,.92)";
-      ctx.fillRect(x - 1.2, GY, 2.4, TURF_H);
-      ctx.fillStyle = "rgba(255,255,255,.5)";                       // hash marks, a yard apart
-      for (var hm = 1; hm < 5; hm++) { ctx.fillRect(x + hm * YARD - 0.6, GY + 9, 1.2, 5); ctx.fillRect(x + hm * YARD - 0.6, GY + TURF_H - 15, 1.2, 5); }
-      var yd = (k * 5) % 100;
-      if (k > 0 && yd === 0) {
-        ctx.fillStyle = GOLD; ctx.font = "700 16px " + DISPLAY;
-        ctx.fillText("ROLL CORN", x, GY + TURF_H * 0.55);
-      } else if (k % 2 === 0 && k > 0) {
-        ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.font = "700 22px " + DISPLAY;
-        ctx.fillText(String(yd <= 50 ? yd : 100 - yd), x - 18, GY + TURF_H * 0.55);
-      }
+    ctx.fillStyle = "#0B0B0D"; ctx.fillRect(-20, GY, VW + 40, TURF_H + 30);
+    for (var k = Math.floor((S.dist - home) / five) - 1; home + k * five - S.dist < VW + five; k++) {
+      x = home + k * five - S.dist;
+      var m = ((k % cyc) + cyc) % cyc;
+      if (k < -4) { ctx.fillStyle = "#123D20"; ctx.fillRect(x - 0.5, GY, five + 1, TURF_H); continue; }
+      if (m >= 20) { ctx.fillStyle = "#0D0D10"; ctx.fillRect(x - 0.5, GY, five + 1, TURF_H); continue; }              // the end zones
+      ctx.fillStyle = m % 2 ? "#23713A" : "#1B6031";
+      ctx.fillRect(x - 0.5, GY, five + 1, TURF_H);
+      ctx.fillStyle = "rgba(255,255,255,.82)";
+      if (m) ctx.fillRect(x - 0.9, GY, 1.8, TURF_H);
+      ctx.fillStyle = "rgba(255,255,255,.42)";                      // hash marks, a yard apart
+      for (var hm = 1; hm < 5; hm++) { ctx.fillRect(x + hm * YARD - 0.5, GY + 10, 1, 4); ctx.fillRect(x + hm * YARD - 0.5, GY + TURF_H - 15, 1, 4); }
     }
-    var ez = goal - S.dist;
-    if (ez > -20) {
-      ctx.fillStyle = GOLD; ctx.font = "700 25px " + DISPLAY;
-      ctx.fillText("ROLL", ez - five * 1.5, GY + TURF_H * 0.3, five * 3 - 24);
-      ctx.fillText("CORN", ez - five * 1.5, GY + TURF_H * 0.72, five * 3 - 24);
-      ctx.fillStyle = "#fff"; ctx.fillRect(ez - 2.5, GY, 5, TURF_H);
-      cornEar(ez, GY + TURF_H * 0.5 + 2, 24);
+    for (k = Math.floor((S.dist - home) / five) - 1; home + k * five - S.dist < VW + 40; k++) {                        // the numbers go over the stripes, each centered on its line
+      var yd = ((k % cyc) + cyc) % cyc;
+      if (k < 1 || yd % 2 || yd < 2 || yd > 18) continue;
+      x = home + k * five - S.dist;
+      ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.font = "700 21px " + DISPLAY;
+      var num = String(yd <= 10 ? yd * 5 : 100 - yd * 5); ctx.fillText(num.charAt(0), x - 9, GY + TURF_H * 0.7); ctx.fillText(num.charAt(1), x + 9, GY + TURF_H * 0.7);
     }
-    // light falls across the grass: darker under the corn, brighter toward the near sideline
+    var near = Math.max(-1, Math.floor((S.dist + BX - goalX(0)) / PIN.cycle) - 1);
+    for (var n = near; goalX(n) - S.dist < VW + 160; n++) {
+      x = goalX(n) - S.dist;
+      if (x < -260) continue;
+      ctx.fillStyle = GOLD; ctx.font = "700 44px " + DISPLAY; ctx.fillText("ROLL CORN", x + PIN.strip, GY + TURF_H * 0.55, PIN.strip * 2 - 30);
+      ctx.fillStyle = "#fff"; ctx.fillRect(x - 2.2, GY, 4.4, TURF_H); ctx.fillRect(x + PIN.strip * 2 - 2.2, GY, 4.4, TURF_H);
+      ctx.fillStyle = "#FF6A13"; ctx.fillRect(x - 2.5, GY - 7, 5, 9); ctx.fillRect(x + PIN.strip * 2 - 2.5, GY - 7, 5, 9);                    // pylons
+      if (n >= 0 && S.phase === "play" && S.pin !== n) goldStrip(x, n);
+    }
     var shade = grads.shade;
-    if (!shade) {
+    if (!shade) {                                      // the lights on the grass: brightest through the middle
       shade = gradKeep("shade", ctx.createLinearGradient(0, GY, 0, GY + TURF_H));
-      shade.addColorStop(0, "rgba(0,0,0,.30)"); shade.addColorStop(0.25, "rgba(0,0,0,.04)");
-      shade.addColorStop(0.7, "rgba(255,255,255,.07)"); shade.addColorStop(1, "rgba(0,0,0,.12)");
+      shade.addColorStop(0, "rgba(0,0,0,.42)"); shade.addColorStop(0.4, "rgba(210,235,255,.10)"); shade.addColorStop(0.62, "rgba(210,235,255,.12)"); shade.addColorStop(1, "rgba(0,0,0,.25)");
     }
     ctx.fillStyle = shade; ctx.fillRect(-20, GY, VW + 40, TURF_H);
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(-20, GY, VW + 40, 2.5);
-    ctx.fillRect(-20, GY + TURF_H - 3.5, VW + 40, 3.5);
-    ctx.fillStyle = "#1C5A2B";
-    ctx.fillRect(-20, GY + TURF_H, VW + 40, 20);
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(-20, GY, VW + 40, 1.8); ctx.fillRect(-20, GY + TURF_H - 3, VW + 40, 3);
+  }
+  // Inside the 10, in front of a goal line: the place to land. In front of an open one it is lit from above as well.
+  function goldStrip(x, n) {
+    var w = PIN.strip, open = n % 2 === 0, pulse = 0.5 + 0.5 * Math.sin(now * 6), beam = grads.beam;
+    ctx.fillStyle = "rgba(255,205,0," + (open ? 0.42 + 0.2 * pulse : 0.2).toFixed(2) + ")"; ctx.fillRect(x - w, GY, w - 2, TURF_H);
+    if (!open) return;
+    if (!beam) { beam = gradKeep("beam", ctx.createLinearGradient(0, GY - 190, 0, GY)); beam.addColorStop(0, "rgba(255,205,0,0)"); beam.addColorStop(1, "rgba(255,205,0,.34)"); }
+    ctx.fillStyle = beam; ctx.fillRect(x - w, GY - 190, w - 2, 190);
+    ctx.fillStyle = "#fff"; ctx.font = "700 13px " + LABEL; ctx.fillText("PIN IT", x - w / 2, GY - 78);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (var i = 0; i < 2; i++) { var ay = GY - 62 + i * 9 + pulse * 5; ctx.beginPath(); ctx.moveTo(x - w / 2 - 8, ay); ctx.lineTo(x - w / 2, ay + 7); ctx.lineTo(x - w / 2 + 8, ay); ctx.stroke(); }
   }
 
-  // one defender, drawn from the feet up to a height of h; the top man reaches for the ball
-  function blocker(cx, feet, h, top, seed) {
-    var sway = Math.sin(now * 2.4 + (seed || 0)), num = 10 + Math.abs(Math.round((seed || 0) * 7)) % 89;
-    ctx.save();
-    ctx.translate(cx, feet); ctx.scale(Math.max(1.05, Math.min(1.25, h / 58)), h / 58);   // always as wide as the space he blocks
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = INK; ctx.lineWidth = 8.5;
-    ctx.beginPath(); ctx.moveTo(-4, -20); ctx.lineTo(-8, -1); ctx.moveTo(4, -20); ctx.lineTo(8, -1); ctx.stroke();
-    ctx.strokeStyle = "#8A1F1F"; ctx.lineWidth = 5.5; ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 7.5;
+  // The camera tower: a scaffold with a platform, and somebody on it filming.
+  function tower(x, w, bot) {
+    var deck = bot + 44, cx = x + w / 2, y, i, up = true;
+    footShadow(cx + 3, w * 0.62);
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "#5C636C"; ctx.lineWidth = 2;                                                                    // the bracing
     ctx.beginPath();
-    if (top) { ctx.moveTo(-8, -37); ctx.lineTo(-13 + sway * 1.8, -56); ctx.moveTo(8, -37); ctx.lineTo(13 + sway * 1.8, -56); }   // hands up, feeling for the ball
-    else { ctx.moveTo(-8, -36); ctx.lineTo(-20, -28 + sway * 2.5); ctx.moveTo(8, -36); ctx.lineTo(20, -28 - sway * 2.5); }       // arms out, keeping his balance
+    for (y = deck + 4; y < FEET - 30; y += 34) { var y2 = Math.min(y + 34, FEET - 26); ctx.moveTo(x + 4, up ? y : y2); ctx.lineTo(x + w - 4, up ? y2 : y); ctx.moveTo(x + 4, y2); ctx.lineTo(x + w - 4, y2); up = !up; }
     ctx.stroke();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 4.5; ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-    rr(-10, -41, 20, 23, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#8A1F1F"; ctx.font = "700 13px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(num), 0, -29, 16);                                                     // his number
-    ctx.beginPath(); ctx.arc(0, -48, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();           // helmet, face on
-    ctx.fillStyle = "#E3B089"; rr(-5.5, -48.5, 11, 6.5, 2.5); ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(0, -56.5); ctx.lineTo(0, -49.5); ctx.stroke();
-    ctx.strokeStyle = "#E6E6E6"; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(-6.5, -45.5); ctx.lineTo(6.5, -45.5); ctx.moveTo(-5.5, -42.6); ctx.lineTo(5.5, -42.6); ctx.moveTo(0, -47.5); ctx.lineTo(0, -41.5); ctx.stroke();
-    ctx.restore();
+    ctx.fillStyle = "#AEB5BE"; ctx.fillRect(x + 1, deck, 4, FEET - deck); ctx.fillStyle = "#7F8791"; ctx.fillRect(x + w - 5, deck, 4, FEET - deck);
+    var pad = Math.max(deck + 6, FEET - 30);                                                                           // the pad round the foot of it
+    ctx.fillStyle = "#101013"; rr(x - 1, pad, w + 2, FEET - pad + 1, 3); ctx.fill(); ctx.fillStyle = GOLD; ctx.fillRect(x - 1, pad + 5, w + 2, 3);
+    ctx.fillStyle = "#D9DEE4"; ctx.fillRect(x - 2, deck - 3, w + 4, 5); ctx.fillStyle = "#3A3F47"; ctx.fillRect(x - 2, deck + 2, w + 4, 3);
+    ctx.strokeStyle = "#8D959F"; ctx.lineWidth = 1.6; ctx.beginPath();                                                  // the rail
+    ctx.moveTo(x, deck - 3); ctx.lineTo(x, deck - 19); ctx.lineTo(x + w, deck - 19); ctx.lineTo(x + w, deck - 3); ctx.stroke();
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    limb(cx + 6, deck - 18, cx + 7, deck - 10, cx + 6, deck - 4, 6, "#2A2D33");                                         // whoever is filming: dark jacket, headset
+    ctx.fillStyle = "#3C414A"; rr(cx, deck - 34, 13, 19, 5); ctx.fill(); ctx.fillStyle = "#6E7682"; ctx.fillRect(cx + 2, deck - 34, 9, 1.6);
+    ctx.fillStyle = "#C99A78"; ctx.beginPath(); ctx.arc(cx + 5, deck - 38, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#15161A"; ctx.beginPath(); ctx.arc(cx + 5.4, deck - 39, 5.4, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - 3, deck - 40, 5, 1.8);
+    ctx.fillStyle = "#17191D"; rr(cx - 14, deck - 36, 16, 10, 2); ctx.fill(); ctx.fillStyle = "#8D959F"; ctx.fillRect(cx - 14, deck - 36, 16, 1.4);   // the camera, on the ball
+    ctx.fillStyle = "#2C3036"; rr(cx - 19, deck - 34.5, 6, 7, 1.5); ctx.fill(); ctx.strokeStyle = "#5C636C"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - 7, deck - 26); ctx.lineTo(cx - 7, deck - 4); ctx.stroke();
+    if (Math.sin(now * 5) > -0.3) { ctx.fillStyle = "#FF3B30"; ctx.beginPath(); ctx.arc(cx - 2, deck - 38, 1.9, 0, Math.PI * 2); ctx.fill(); }
   }
 
-  // the punt-block wall: defenders standing on each other's shoulders, as tall as it needs to be
-  function wall(x, w, bot, seed) {
-    var tall = FEET - bot, n = Math.max(1, Math.round(tall / 60)), each = tall / n, cx = x + w / 2;
-    ctx.fillStyle = "rgba(0,0,0,.26)";
-    ctx.beginPath(); ctx.ellipse(cx + 4, FEET + 2, w * 0.6, 5, 0, 0, Math.PI * 2); ctx.fill();
-    for (var i = 0; i < n; i++) blocker(cx, FEET - i * each, each, i === n - 1, (seed || 0) + i * 37);
-  }
-
-  // goalposts: put the ball between the uprights and over the bar for five
+  // The uprights: put the ball between them and over the bar.
   function gate(o, x) {
     var cx = x + o.w / 2, l = x + 1, r = x + o.w - 1, wv = Math.sin(now * 7 + o.x * 0.05);
-    ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(cx + 3, FEET + 2, 12, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "rgba(255,225,90," + (0.2 + 0.07 * Math.sin(now * 4)).toFixed(2) + ")";      // the way through, gently lit
-    ctx.fillRect(l, o.tip, r - l, o.bot - o.tip);
+    footShadow(cx + 3, 13);
+    ctx.fillStyle = "rgba(255,221,80," + (0.2 + 0.08 * Math.sin(now * 4)).toFixed(2) + ")"; ctx.fillRect(l, o.tip, r - l, o.bot - o.tip);    // the way through, lit
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (var pass = 0; pass < 2; pass++) {
-      ctx.strokeStyle = pass ? "#F2C500" : INK; ctx.lineWidth = pass ? 4.5 : 8;
-      ctx.beginPath();
-      ctx.moveTo(cx, FEET); ctx.lineTo(cx, o.bot);
-      ctx.moveTo(l, o.tip); ctx.lineTo(l, o.bot); ctx.lineTo(r, o.bot); ctx.lineTo(r, o.tip);
-      ctx.stroke();
-    }
-    if (o.bot < FEET - 36) {                                                                     // the pad around the foot of the post
-      ctx.fillStyle = "#151515"; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-      rr(cx - 6.5, FEET - 27, 13, 27, 3); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = GOLD; ctx.fillRect(cx - 5.6, FEET - 18, 11.2, 5);
-    }
-    ctx.fillStyle = RED; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;                            // ribbons on the tips, in the wind
-    for (var side = 0; side < 2; side++) { var ux = side ? r : l; ctx.beginPath(); ctx.moveTo(ux, o.tip); ctx.lineTo(ux + 10 + wv, o.tip + 3.5 + wv * 1.5); ctx.lineTo(ux, o.tip + 8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(cx, FEET); ctx.lineTo(cx, o.bot); ctx.moveTo(l, o.tip); ctx.lineTo(l, o.bot); ctx.lineTo(r, o.bot); ctx.lineTo(r, o.tip);
+    ctx.strokeStyle = "#C99700"; ctx.lineWidth = 5.4; ctx.stroke(); ctx.strokeStyle = "#FFDF52"; ctx.lineWidth = 2.6; ctx.stroke();
+    if (o.bot < FEET - 36) { ctx.fillStyle = "#101013"; rr(cx - 7, FEET - 30, 14, 31, 3); ctx.fill(); ctx.fillStyle = GOLD; ctx.fillRect(cx - 7, FEET - 22, 14, 3); }
+    ctx.fillStyle = "#FF6A13";
+    for (var side = 0; side < 2; side++) { var ux = side ? r : l; ctx.beginPath(); ctx.moveTo(ux, o.tip - 1); ctx.lineTo(ux + 11 + wv, o.tip + 1.5 + wv * 1.5); ctx.lineTo(ux, o.tip + 4); ctx.closePath(); ctx.fill(); }
   }
 
-  // the other team's bench: three of them sitting it out, helmets on, and the water cooler at the end of it
+  // The other team's bench: three of them sitting it out, and the drinks cooler at the end of it.
   function bench(x, o) {
-    var top = o.bot, seat = top + 44, i;
-    ctx.fillStyle = "rgba(0,0,0,.24)";
-    ctx.beginPath(); ctx.ellipse(x + o.w / 2 + 4, FEET + 3, o.w * 0.56, 5, 0, 0, Math.PI * 2); ctx.fill();
-    if (seat < FEET) {                                                                           // the legs of the bench, and of the cooler's table
-      ctx.lineCap = "butt";
-      ctx.strokeStyle = INK; ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(x + 9, seat); ctx.lineTo(x + 9, FEET + 1); ctx.moveTo(x + 83, seat); ctx.lineTo(x + 83, FEET + 1);
-      ctx.moveTo(x + 99, seat); ctx.lineTo(x + 99, FEET + 1); ctx.moveTo(x + 115, seat); ctx.lineTo(x + 115, FEET + 1);
-      ctx.stroke();
-      ctx.strokeStyle = "#8C8C8C"; ctx.lineWidth = 3; ctx.stroke();
-    }
+    var top = o.bot, seat = top + 43, k = AWAY, i;
+    ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.ellipse(x + o.w / 2 + 4, FEET + 2, o.w * 0.55, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#6A727C"; ctx.fillRect(x + 7, seat, 3.4, FEET - seat); ctx.fillRect(x + 81, seat, 3.4, FEET - seat);
+    ctx.fillStyle = "#C9CFD6"; rr(x, seat - 1, 92, 5, 1.5); ctx.fill();
     for (i = 0; i < 3; i++) {
-      var px = x + 22 + i * 28, nod = Math.sin(now * 1.6 + i * 2 + o.x) * 0.8;
-      ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.strokeStyle = INK; ctx.lineWidth = 8.5;                                                 // legs, knees forward
-      ctx.beginPath(); ctx.moveTo(px, seat - 3); ctx.lineTo(px - 11, seat - 3); ctx.lineTo(px - 11, Math.max(seat, FEET - 1)); ctx.stroke();
-      ctx.strokeStyle = "#8A1F1F"; ctx.lineWidth = 5.5; ctx.stroke();
-      ctx.fillStyle = "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-      rr(px - 9, top + 15, 19, 26, 5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#8A1F1F"; ctx.fillRect(px - 3, top + 21, 8, 2.6); ctx.fillRect(px - 3, top + 26, 8, 2.6);
-      ctx.strokeStyle = INK; ctx.lineWidth = 6.5;                                                 // an arm, resting on the knee
-      ctx.beginPath(); ctx.moveTo(px - 1, top + 22); ctx.lineTo(px - 10, seat - 8); ctx.stroke();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 3.8; ctx.stroke();
-      ctx.fillStyle = "#8A1F1F"; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.arc(px - 1 + nod, top + 9, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();      // helmet, facing the ball
-      ctx.fillStyle = "#E3B089"; rr(px - 9 + nod, top + 7, 6, 7, 2); ctx.fill();
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(px - 1 + nod, top + 9, 6.2, -Math.PI * 0.85, -Math.PI * 0.2); ctx.stroke();   // the stripe over the top
-      ctx.strokeStyle = "#E6E6E6"; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(px - 4 + nod, top + 9); ctx.lineTo(px - 11 + nod, top + 10); ctx.lineTo(px - 10 + nod, top + 15); ctx.lineTo(px - 3 + nod, top + 15); ctx.stroke();
+      ctx.save(); ctx.translate(x + 26 + i * 28, seat + 16 + Math.sin(now * 1.6 + i * 2 + o.x) * 0.5); ctx.scale(-1, 1);
+      athlete({ hip: [0, -19], neck: [4, -36], nk: [13, -18], nf: [12, FEET - seat - 17], fk: [11, -17], ff: [9, FEET - seat - 17], ne: [6, -26], nh: [13, -21], fe: [3, -26], fh: [11, -20] }, k, String(52 + i * 13));
+      ctx.restore();
     }
-    ctx.lineJoin = "round";
-    ctx.fillStyle = "#3D6FB5"; ctx.strokeStyle = INK; ctx.lineWidth = 2;                         // the bench itself
-    rr(x, seat, 92, 9, 3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#C9C9C9"; rr(x + 94, seat, 26, 5, 2); ctx.fill(); ctx.stroke();             // the cooler, on its own little table
-    ctx.fillStyle = "#F26A1B"; rr(x + 97, seat - 21, 20, 21, 3); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fff"; rr(x + 96, seat - 25, 22, 6, 2.5); ctx.fill(); ctx.stroke();
-    ctx.fillRect(x + 100, seat - 14, 14, 4.5);
-    ctx.fillStyle = INK; ctx.fillRect(x + 94.5, seat - 6, 3.5, 2.6);
+    ctx.fillStyle = "#59616B"; ctx.fillRect(x + 95, seat + 1, 23, 3); ctx.fillRect(x + 98, seat + 4, 2.6, FEET - seat - 4); ctx.fillRect(x + 112, seat + 4, 2.6, FEET - seat - 4);
+    ctx.fillStyle = "#E8651A"; rr(x + 97, seat - 20, 19, 21, 3); ctx.fill(); ctx.fillStyle = "#FF9A57"; ctx.fillRect(x + 99, seat - 18, 3, 17); ctx.fillStyle = "#F2F4F6"; rr(x + 96, seat - 23, 21, 5, 2); ctx.fill();
   }
 
-  // the mascot: an ear of corn with a face, bouncing on a trampoline
-  function mascot(cx, o) {
-    var near = clamp(1 - o.jy / 16, 0, 1), y = BED - o.jy + near * 5;      // close to the bed it sags under him, and he squashes
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.fillStyle = "rgba(0,0,0,.24)"; ctx.beginPath(); ctx.ellipse(cx + 3, FEET + 2, 40, 5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 5;                                                    // the trampoline stands on the grass: legs, a brace, the bed
-    ctx.beginPath(); ctx.moveTo(cx - 30, BED); ctx.lineTo(cx - 34, FEET); ctx.moveTo(cx + 30, BED); ctx.lineTo(cx + 34, FEET); ctx.stroke();
-    ctx.strokeStyle = "#8C8C8C"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx - 32, BED + 10); ctx.lineTo(cx + 32, BED + 10); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(cx - 34, BED); ctx.quadraticCurveTo(cx, BED + near * 10, cx + 34, BED); ctx.stroke();
-    ctx.strokeStyle = "#3D6FB5"; ctx.lineWidth = 5; ctx.stroke();
-    ctx.save();
-    ctx.translate(cx, y);
-    ctx.scale(1 + near * 0.08, 1 - near * 0.1);
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = INK; ctx.lineWidth = 4.5;
-    ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-8, 0); ctx.moveTo(6, -10); ctx.lineTo(8, 0);          // legs
-    ctx.moveTo(-13, -36); ctx.lineTo(-23, -50); ctx.moveTo(13, -36); ctx.lineTo(23, -50); ctx.stroke();      // arms up
-    ctx.fillStyle = "#3FA34D"; ctx.strokeStyle = INK; ctx.lineWidth = 2;                         // husk
-    ctx.beginPath(); ctx.moveTo(-16, -30); ctx.quadraticCurveTo(-17, -6, 0, -6); ctx.quadraticCurveTo(17, -6, 16, -30); ctx.quadraticCurveTo(0, -16, -16, -30); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = GOLD;                                                                        // the ear
-    ctx.beginPath(); ctx.ellipse(0, -37, 13.5, 25, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#3FA34D";
-    ctx.beginPath(); ctx.moveTo(-16, -30); ctx.quadraticCurveTo(-15, -10, 0, -8); ctx.quadraticCurveTo(-8, -18, -13, -34); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(16, -30); ctx.quadraticCurveTo(15, -10, 0, -8); ctx.quadraticCurveTo(8, -18, 13, -34); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.lineWidth = 1.4;                                                 // face
-    ctx.beginPath(); ctx.arc(-5, -44, 3.6, 0, Math.PI * 2); ctx.arc(5, -44, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(-5.8, -44, 1.5, 0, Math.PI * 2); ctx.arc(4.2, -44, 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(0, -37, 5.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-    ctx.restore();
+  // The sky cam: a camera riding its cables up and down over the field.
+  function skyCam(cx, o) {
+    var y = CAM.low - o.jy, w = CAM.w / 2;
+    footShadow(cx, 12);
+    ctx.strokeStyle = "rgba(205,214,228,.5)"; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(cx - 420, -30); ctx.lineTo(cx - 9, y - 13); ctx.moveTo(cx + 420, -30); ctx.lineTo(cx + 9, y - 13); ctx.moveTo(cx - 190, -30); ctx.lineTo(cx - 5, y - 13); ctx.moveTo(cx + 190, -30); ctx.lineTo(cx + 5, y - 13); ctx.stroke();
+    ctx.fillStyle = "#AEB5BE"; rr(cx - 11, y - 15, 22, 5, 2); ctx.fill();
+    ctx.fillStyle = "#24272D"; rr(cx - w, y - 11, w * 2, 15, 5); ctx.fill(); ctx.fillStyle = "#7C8590"; rr(cx - w + 2, y - 11, w * 2 - 4, 2, 1); ctx.fill();
+    ctx.fillStyle = GOLD; ctx.fillRect(cx - w, y - 4, w * 2, 2.4);
+    ctx.fillStyle = "#121418"; ctx.beginPath(); ctx.arc(cx, y + 5, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#3D5C86"; ctx.beginPath(); ctx.arc(cx - 3, y + 6, 5.4, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#CFE1FF"; ctx.beginPath(); ctx.arc(cx - 5, y + 4, 1.7, 0, Math.PI * 2); ctx.fill();
+    if (Math.sin(now * 8) > 0) { ctx.fillStyle = "#FF3B30"; ctx.beginPath(); ctx.arc(cx + w - 5, y - 7.4, 2, 0, Math.PI * 2); ctx.fill(); }
   }
 
-  // the returner: he waits, crouches as the ball comes, and goes up with both hands
+  // The returner: he waits, crouches as the ball comes, and goes up with both hands.
   function returner(cx, o) {
     var squat = o.st === 0 && o.crouchAt ? clamp((now - o.crouchAt) / 0.16, 0, 1) : 0;
-    ctx.save();
-    ctx.translate(cx, FEET - o.jy);
-    if (squat) ctx.scale(1 + squat * 0.1, 1 - squat * 0.17);
-    player(0, 0, kit(AWAY, { up: o.st === 1, air: o.jy > 0 }));
+    footShadow(cx, lerp(13, 7, clamp(o.jy / 200, 0, 1)));
+    ctx.save(); ctx.translate(cx, FEET - o.jy); ctx.scale(1 + squat * 0.08, 1 - squat * 0.16);
+    player(0, 0, AWAY, o.st === 1 ? POSE.leap : POSE.ready, "21");
     ctx.restore();
   }
 
-  // a referee on the field: stripes, white cap, and an arm that comes up as he throws
+  // An official: stripes, white cap, and an arm that comes up as he throws.
   function referee(x, rf) {
-    var feet = GY + TURF_H * 0.5, up = rf.st === 1 ? Math.min(1, rf.wind / 0.28) : rf.st === 2 ? 1 : 0;
-    ctx.save();
-    ctx.translate(x, feet); ctx.scale(1.5, 1.5);
-    ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.beginPath(); ctx.ellipse(0, 1, 9, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    ctx.strokeStyle = INK; ctx.lineWidth = 5.6;
-    ctx.beginPath(); ctx.moveTo(-1, -11); ctx.lineTo(-4, -0.5); ctx.moveTo(1, -11); ctx.lineTo(4, -0.5); ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
-    rr(-5.5, -25, 11, 15, 3.2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = INK;
-    for (var st = -3.6; st <= 3; st += 3.3) ctx.fillRect(st, -24.4, 1.5, 13.6);                 // the stripes
-    ctx.strokeStyle = INK; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(-2, -22); ctx.lineTo(-7 - up * 2, -17 - up * 17); ctx.stroke();   // throwing arm, toward the ball
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.8; ctx.stroke();
-    if (rf.st < 2) { ctx.fillStyle = "#FFD400"; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(-7 - up * 2, -17 - up * 17, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-    ctx.fillStyle = "#E3B089"; ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(-0.5, -30, 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fff";
-    ctx.beginPath(); ctx.arc(-0.5, -31, 5, Math.PI, 0); ctx.lineTo(-9, -30.6); ctx.closePath(); ctx.fill(); ctx.stroke();   // cap, brim forward
+    var up = rf.st === 1 ? Math.min(1, rf.wind / 0.28) : rf.st === 2 ? 1 : 0, i, hy = lerp(-30, -62, up);
+    footShadow(x, 11);
+    ctx.save(); ctx.translate(x, FEET); ctx.scale(-1, 1); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    limb(-1, -28, -4, -15, -6, -1, 6, "#0B0B0D"); limb(1, -28, 4, -15, 3, -1, 6.4, "#18181B", "#44444A");
+    ctx.save(); rr(-7, -47, 14, 21, 5); ctx.fillStyle = "#F2F4F6"; ctx.fill(); ctx.clip(); ctx.fillStyle = "#111113"; for (i = -6; i < 8; i += 4.6) ctx.fillRect(i, -48, 2.3, 23); ctx.restore();
+    ctx.fillStyle = "#C99A78"; ctx.beginPath(); ctx.arc(1, -52, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#F7F8FA"; ctx.beginPath(); ctx.arc(1, -53, 5.4, Math.PI, 0); ctx.fill(); ctx.fillRect(1, -53.6, 9, 1.8);
+    limb(2, -43, lerp(6, 9, up), lerp(-35, -52, up), lerp(11, 14, up), hy, 4.8, "#D5D9DE", "#FFFFFF");
+    if (rf.st < 2) { ctx.fillStyle = "#FFD400"; ctx.beginPath(); ctx.arc(lerp(11, 14, up), hy, 3.4, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
 
-  // a yellow penalty flag, thrown hard, weighted end first
+  // a penalty flag, thrown hard, weighted end first
   function flag(x, y) {
     var wv = Math.sin(now * 14 + x * 0.02);
-    ctx.fillStyle = "#FFD400"; ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(x - 9, y);
-    ctx.quadraticCurveTo(x + 3, y - 13 - wv * 3, x + 17, y - 7 + wv * 4);
-    ctx.quadraticCurveTo(x + 26, y + wv * 3, x + 19, y + 9 - wv * 3);
-    ctx.quadraticCurveTo(x + 4, y + 11, x - 9, y);
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x - 12, y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#FFDB1A"; ctx.beginPath(); ctx.moveTo(x - 12, y - 2);
+    ctx.bezierCurveTo(x - 2, y - 13 - wv * 3, x + 8, y - 2 + wv * 5, x + 22, y - 8 + wv * 4); ctx.quadraticCurveTo(x + 18, y + 1, x + 21, y + 8 - wv * 3); ctx.bezierCurveTo(x + 8, y + 12, x, y + 3 - wv * 4, x - 12, y + 3); ctx.fill();
+    ctx.strokeStyle = "rgba(150,110,0,.6)"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.quadraticCurveTo(x + 6, y - 2 + wv * 4, x + 18, y + wv * 3); ctx.stroke();
+    ctx.fillStyle = "#D9AE00"; ctx.beginPath(); ctx.arc(x - 12, y, 4.4, 0, Math.PI * 2); ctx.fill();
   }
 
   function drawSym(ch, x, y) {
@@ -2935,13 +2788,12 @@
     var t = clamp((age === undefined ? 1 : age) / 0.28, 0, 1), pop = 1 + 0.35 * Math.sin(t * Math.PI) * (1 - t) + (t - 1) * 0.3;
     ctx.save();
     ctx.translate(VW / 2, cy); ctx.scale(pop, pop);
-    ctx.fillStyle = "rgba(0,0,0,.28)"; rr(-w / 2 + 5, -h / 2 + 6, w, h, 10); ctx.fill();
-    ctx.fillStyle = style === "dark" ? "#111" : GOLD;
-    ctx.strokeStyle = INK; ctx.lineWidth = 4;
-    rr(-w / 2, -h / 2, w, h, 10); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = style === "dark" ? GOLD : INK; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(8,9,12,.92)"; rr(-w / 2, -h / 2, w, h, 4); ctx.fill();
+    ctx.fillStyle = GOLD; ctx.fillRect(-w / 2, -h / 2, w, style === "dark" ? 3 : 6);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "top";
     ctx.font = "700 " + big + "px " + DISPLAY;
     ctx.fillText(lines[0], 0, -h / 2 + 12, w - 16);
+    ctx.fillStyle = "#D3D7DD";
     ctx.font = "700 " + sub + "px " + LABEL;
     for (var j = 1; j < lines.length; j++) ctx.fillText(lines[j], 0, -h / 2 + 14 + big + 5 + (j - 1) * (sub + 8), w - 16);
     ctx.restore();
@@ -3075,9 +2927,8 @@
   function rackAt(i) { return { x: VW - 75 - i * 31, y: 86 }; }
   function badge(code, r) {
     var big = r > 20;
-    ctx.fillStyle = "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = big ? 3 : 2;
+    ctx.fillStyle = "#F2F4F6"; ctx.strokeStyle = GOLD; ctx.lineWidth = big ? 3 : 2;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = GOLD; ctx.lineWidth = big ? 3 : 2; ctx.beginPath(); ctx.arc(0, 0, r - (big ? 4 : 3), 0, Math.PI * 2); ctx.stroke();
     ctx.scale(r / 24, r / 24); drawSym(code, 0, 0);
   }
   function pocketDraw() {
@@ -3106,8 +2957,7 @@
       var bx0 = plain ? VW / 2 - tw / 2 : 8, by0 = plain ? 10 : S.phase !== "intro" && VW < 560 ? 90 : 48, tb = bump("next");
       tagAt = { x: bx0 + tw / 2, y: by0 + 11 };
       ctx.save(); ctx.translate(tagAt.x, tagAt.y); ctx.scale(tb, tb);
-      ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-      rr(-tw / 2, -11, tw, 22, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = GOLD; rr(-tw / 2, -11, tw, 22, 2); ctx.fill();
       ctx.fillStyle = INK; ctx.fillText(text, -tw / 2 + 9, 0.5, tw - 16);
       ctx.restore();
     } else tagAt = null;
@@ -3328,53 +3178,50 @@
 
   // The lives and the corn, in the top corners. In the air the corn is what this punt has caught; while the
   // machine is open it is the whole pile, counting up as prizes land in it.
+  function panel(x, y, w, h) { ctx.fillStyle = "rgba(8,9,12,.86)"; rr(x, y, w, h, 3); ctx.fill(); }
   function chips(pile) {
-    var live = lives > 0 ? lives : extraLives, ln = Math.max(LIVES, live), lw = 9 + ln * 25, lit = live - (pending("lives") ? 1 : 0), lb = bump("lives");
-    ctx.strokeStyle = INK; ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.lineWidth = 2;
-    rr(VW - 8 - lw, 8, lw, 34, 7); ctx.fill(); ctx.stroke();
+    var live = lives > 0 ? lives : extraLives, ln = Math.max(LIVES, live), lw = 10 + ln * 24, lit = live - (pending("lives") ? 1 : 0), lb = bump("lives");
+    panel(VW - 8 - lw, 8, lw, 32);
     for (var lf = 0; lf < ln; lf++) {
       var on = lf < lit, sc = on && lf === lit - 1 ? lb : 1;
-      ctx.save(); ctx.translate(VW - 8 - lw + 17 + lf * 25, 25); ctx.scale(sc, sc);
-      ctx.fillStyle = on ? "#8A4B1F" : "#D4D0C2"; ctx.strokeStyle = on ? INK : "#A9A596"; ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.ellipse(0, 0, 10, 6.5, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      if (on) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(-3.5, 2); ctx.lineTo(3.5, -2); ctx.stroke(); }
+      ctx.save(); ctx.translate(VW - 8 - lw + 17 + lf * 24, 24); ctx.rotate(-0.5); ctx.scale(sc, sc);
+      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.quadraticCurveTo(0, -11, 10, 0); ctx.quadraticCurveTo(0, 11, -10, 0);
+      if (on) { ctx.fillStyle = "#B06A36"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-3.5, 0); ctx.lineTo(3.5, 0); ctx.stroke(); }
+      else { ctx.strokeStyle = "#5A5F68"; ctx.lineWidth = 1.2; ctx.stroke(); }
       ctx.restore();
     }
     var text = (pile ? Math.round(shownBank < 0 ? bank : shownBank) : S.got).toLocaleString("en-US"), cb = bump("corn");
     ctx.font = "700 20px " + DISPLAY; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    var cw2 = Math.max(74, ctx.measureText(text).width + 38);
-    ctx.strokeStyle = INK; ctx.fillStyle = cb > 1 ? "#FFF3A0" : "rgba(255,255,255,.92)"; ctx.lineWidth = 2;
-    rr(8, 8, cw2, 34, 7); ctx.fill(); ctx.stroke();
-    ctx.save(); ctx.translate(21.5, 25); ctx.scale(cb, cb); kernel(0.95); ctx.restore();
-    ctx.fillStyle = INK; ctx.fillText(text, 34, 26);
+    var cw2 = Math.max(66, ctx.measureText(text).width + 44);
+    panel(8, 8, cw2, 32);
+    ctx.save(); ctx.translate(22, 24); ctx.scale(cb, cb); kernel(0.85); ctx.restore();
+    ctx.fillStyle = cb > 1 ? GOLD : "#fff"; ctx.fillText(text, 38, 25);
   }
 
-  // one clock, one kernel count: that is all the screen says while the ball is up
+  // The score bug: the score, the quarter and the clock, momentum along the bottom, and the spins it has earned.
   function hud() {
-    var cw = Math.min(200, VW * 0.4), cx = VW / 2 - cw / 2, hot = S.passedBest || S.newBest;
-    ctx.fillStyle = hot ? "#111" : "rgba(255,255,255,.92)"; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-    rr(cx, 8, cw, 76, 8); ctx.fill(); ctx.stroke();
-    ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillStyle = hot ? GOLD : INK;
-    ctx.font = "700 44px " + DISPLAY;
-    ctx.fillText(Math.floor(S.pts).toLocaleString("en-US"), VW / 2, 12, cw - 14);
-    ctx.font = "700 13px " + LABEL;
-    ctx.fillText((S.superT > 0 ? "SUPER PUNT  \u00B7  " : S.blockT > 0 ? "BLOCKERS " + Math.ceil(S.blockT) + "  \u00B7  " : S.windT > 0 ? "TAILWIND " + Math.ceil(S.windT) + "  \u00B7  " : S.mult > 1 ? S.mult + "X  \u00B7  " : "") +
-                 quarterName(S.q) + "  \u00B7  " + S.t.toFixed(1) + " S" + (hot ? "  \u00B7  NEW BEST" : ""), VW / 2, 62, cw - 12);
-
-    var sw = cw - 16, seg = (sw - 46) / 3;                                      // points turn into spins: each segment that fills is one more for the machine
-    ctx.fillStyle = "#111"; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    var cw = Math.min(216, VW * 0.4), cx = VW / 2 - cw / 2, best1 = S.passedBest || S.newBest, hot = S.hotT > 0, x2 = times();
+    panel(cx, 8, cw, 70); ctx.fillStyle = GOLD; ctx.fillRect(cx, 8, cw, 2.4);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = best1 || hot ? GOLD : "#fff"; ctx.font = "700 38px " + DISPLAY;
+    ctx.fillText(Math.floor(S.pts).toLocaleString("en-US"), VW / 2, 33, cw - 70);
+    if (x2 > 1 && S.phase !== "over") { ctx.fillStyle = GOLD; rr(cx + cw - 34, 20, 26, 20, 2); ctx.fill(); ctx.fillStyle = "#000"; ctx.font = "700 15px " + DISPLAY; ctx.fillText(x2 + "X", cx + cw - 21, 31); }
+    ctx.fillStyle = "#C6CBD3"; ctx.font = "700 12px " + LABEL;
+    ctx.fillText((S.superT > 0 ? "SUPER PUNT   " : S.blockT > 0 ? "BLOCKERS " + Math.ceil(S.blockT) + "   " : S.windT > 0 ? "TAILWIND " + Math.ceil(S.windT) + "   " : "") +
+                 quarterName(S.q) + "   " + S.t.toFixed(1) + (best1 ? "   NEW BEST" : ""), VW / 2, 60, cw - 12);
     if (S.phase !== "over") {
-      var justNow = now - (S.spinAt || -9) < 0.8;
-      rr(cx + 8, 88, sw, 15, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = justNow && Math.sin(now * 30) > 0 ? "#fff" : GOLD; ctx.font = "700 9px " + LABEL; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.fillText("SPINS", cx + 15, 96);
-      for (var sg = 0; sg < 3; sg++) {
-        var sFrom = sg ? SPIN_AT[sg - 1] : 0, fill = clamp((S.pts - (S.base || 0) - sFrom) / (SPIN_AT[sg] - sFrom), 0, 1), gx = cx + 8 + 42 + sg * seg;
-        var blink = justNow && sg === (S.spinN || 0) - 1 && Math.sin(now * 30) > 0;      // the one that just filled
-        ctx.fillStyle = "#3A3A3A"; rr(gx, 92, seg - 4, 7, 3); ctx.fill();
-        if (fill > 0.02) { ctx.fillStyle = fill >= 1 ? (blink ? GOLD : "#fff") : GOLD; rr(gx, 92, (seg - 4) * fill, 7, 3); ctx.fill(); }
+      ctx.fillStyle = "#2B2E35"; ctx.fillRect(cx, 72, cw, 6);                                         // momentum: fills with good things, drains while it pays
+      var fill = hot ? S.hotT / MO.secs : S.mo;
+      ctx.fillStyle = hot && Math.sin(now * 16) > 0.5 ? "#fff" : GOLD; ctx.fillRect(cx, 72, cw * clamp(fill, 0, 1), 6);
+      ctx.font = "700 9.5px " + LABEL; ctx.fillStyle = hot ? GOLD : "#C6CBD3"; ctx.textAlign = "left"; ctx.fillText(hot ? "DOUBLE POINTS" : "MOMENTUM", cx + 1, 87);
+      ctx.textAlign = "right"; ctx.fillText("SPINS", cx + cw - 47, 87);
+      var just = now - (S.spinAt || -9) < 0.8;
+      for (var sg = 0; sg < 3; sg++) {                                                                // points turn into spins: each segment that fills is one more for the machine
+        var from = sg ? SPIN_AT[sg - 1] : 0, part = clamp((S.pts - (S.base || 0) - from) / (SPIN_AT[sg] - from), 0, 1), gx = cx + cw - 43 + sg * 15;
+        ctx.fillStyle = "#3A3E46"; ctx.fillRect(gx, 84, 13, 5);
+        ctx.fillStyle = just && sg === (S.spinN || 0) - 1 && Math.sin(now * 30) > 0 ? "#fff" : GOLD; ctx.fillRect(gx, 84, 13 * part, 5);
       }
+      ctx.textAlign = "center";
     }
     chips(S.phase === "over" && lives <= 0);
   }
@@ -3383,39 +3230,18 @@
     ctx.save();
     if (shake > 0.2 && !CALM) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     sky();
-    if (S.star) {
-      var sa = clamp(Math.min(S.star.life / 0.15, (0.9 - S.star.life) / 0.4), 0, 1), sx0 = S.star.x - S.star.life * 220, sy0 = S.star.y + S.star.life * 90;
-      var tail = ctx.createLinearGradient(sx0, sy0, sx0 + 70, sy0 - 28);
-      tail.addColorStop(0, "rgba(255,255,255," + sa.toFixed(2) + ")"); tail.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.strokeStyle = tail; ctx.lineWidth = 2.5; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx0 + 70, sy0 - 28); ctx.stroke();
-    }
     field();
-    if (S.cow) {                                          // once in a long while, a cow by the far sideline
-      var cwx = S.cow.x - S.dist, cwy = GY - 3;
-      ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(cwx - 12, cwy - 10); ctx.lineTo(cwx - 12, cwy); ctx.moveTo(cwx - 5, cwy - 10); ctx.lineTo(cwx - 5, cwy); ctx.moveTo(cwx + 7, cwy - 10); ctx.lineTo(cwx + 7, cwy); ctx.moveTo(cwx + 13, cwy - 10); ctx.lineTo(cwx + 13, cwy); ctx.stroke();
-      ctx.fillStyle = "#fff";
-      rr(cwx - 16, cwy - 24, 33, 16, 6); ctx.fill(); ctx.stroke();
-      rr(cwx - 27, cwy - 30, 14, 12, 4); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#222";
-      ctx.beginPath(); ctx.ellipse(cwx - 3, cwy - 18, 5, 4, 0.4, 0, Math.PI * 2); ctx.ellipse(cwx + 10, cwy - 15, 4, 3, -0.3, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(cwx - 23, cwy - 26, 1.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#F4A6B8"; rr(cwx - 28, cwy - 23, 6, 5, 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cwx + 17, cwy - 22); ctx.quadraticCurveTo(cwx + 23, cwy - 18, cwx + 20, cwy - 11); ctx.stroke();
-    }
     var i, x;
 
     if (S.phase === "play" && S.bestWas > 2 && !S.passedLong) {      // where the longest hang came down
       var bxLine = bestDist + BX - S.dist;                      // where it came down, whatever the speed of either punt
       if (bxLine < VW + 60) {
-        ctx.strokeStyle = GOLD; ctx.lineWidth = 4; ctx.setLineDash([10, 9]);
+        ctx.strokeStyle = "rgba(255,205,0,.75)"; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
         ctx.beginPath(); ctx.moveTo(bxLine, 96); ctx.lineTo(bxLine, GY + TURF_H); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = GOLD; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-        rr(bxLine - 42, 96, 84, 24, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = GOLD; rr(bxLine - 34, 98, 68, 20, 2); ctx.fill();
         ctx.fillStyle = INK; ctx.font = "700 14px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText("LONGEST", bxLine, 109);
+        ctx.fillText("LONGEST", bxLine, 108.5);
       }
     }
     for (i = 0; i < S.obs.length; i++) {
@@ -3428,12 +3254,12 @@
       }
       if (o.dream && S.dreaming > 0) ctx.globalAlpha = 0.38;       // in a dream the nemesis is pale and harmless
       // whoever stopped the punt has a little jump about it
-      var glee = o === S.killer && S.phase !== "play" && o.kind !== "gate" && o.kind !== "mascot" ? Math.abs(Math.sin(now * 13)) * 6 * clamp(1.5 - (now - (S.diedAt || 0)), 0, 1) : 0;
+      var glee = o === S.killer && S.phase !== "play" && o.kind === "jump" ? Math.abs(Math.sin(now * 13)) * 6 * clamp(1.5 - (now - (S.diedAt || 0)), 0, 1) : 0;
       if (glee) { ctx.save(); ctx.translate(0, -glee); }
       if (o.kind === "gate") { if (o.bot < BASE - 20) gate(o, x); }
-      else if (o.kind === "wall") { if (o.bot < FEET - 10) wall(x, o.w, o.bot, o.x); }
+      else if (o.kind === "wall") { if (o.bot < FEET - 10) tower(x, o.w, o.bot); }
       else if (o.kind === "bench") { if (o.bot < BASE - 20) bench(x, o); }
-      else if (o.kind === "mascot") mascot(x + o.w / 2, o);
+      else if (o.kind === "cam") skyCam(x + o.w / 2, o);
       else returner(x + o.w / 2, o);
       if (glee) ctx.restore();
       if (debugBoxes) { ctx.strokeStyle = "#FF00FF"; ctx.lineWidth = 1.5; boxes(o).forEach(function (b) { ctx.strokeRect(b[0] - S.dist, b[1], b[2], b[3]); }); }
@@ -3445,7 +3271,10 @@
       if (kn.got) continue;
       var kx = kn.x - S.dist, ky = kn.y + Math.sin(now * 3 + kn.ph) * 3;
       ctx.save(); ctx.translate(kx, ky); ctx.rotate(Math.sin(now * 2 + kn.ph) * 0.3);
-      if (kn.big) ctx.scale(1.7, 1.7);
+      var kh = grads.corn;                                // a glow, so it reads against the crowd
+      if (!kh) { kh = gradKeep("corn", ctx.createRadialGradient(0, 0, 2, 0, 0, 21)); kh.addColorStop(0, "rgba(255,221,80,.6)"); kh.addColorStop(1, "rgba(255,221,80,0)"); }
+      if (kn.big) ctx.scale(1.7, 1.7); else if (kn.free) ctx.scale(0.82, 0.82);
+      ctx.fillStyle = kh; ctx.fillRect(-21, -21, 42, 42);
       if (kn.spin) {                                      // it glows, and it is bigger
         var gl = 0.5 + 0.5 * Math.sin(now * 8 + kn.ph);
         ctx.fillStyle = "rgba(255,236,120," + (0.35 + gl * 0.35).toFixed(2) + ")"; ctx.beginPath(); ctx.arc(0, 0, 21 + gl * 4, 0, Math.PI * 2); ctx.fill();
@@ -3457,7 +3286,7 @@
     }
     for (i = 0; i < S.helmets.length; i++) {
       var hm = S.helmets[i], qx = hm.x - S.dist, qy = hm.y + Math.sin(now * 3 + hm.ph) * 4;
-      ctx.fillStyle = "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.fillStyle = "#F2F4F6"; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(qx, qy, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       drawSym(hm.kind || "H", qx, qy - 1);
     }
@@ -3465,24 +3294,14 @@
       var cr = S.crows[i];
       x = cr.x - S.dist;
       if (x > VW + 10) {                                // warn before it shows up
-        ctx.fillStyle = RED; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+        ctx.fillStyle = "#FF3B30";
         ctx.beginPath(); ctx.moveTo(VW - 8, cr.y); ctx.lineTo(VW - 26, cr.y - 12); ctx.lineTo(VW - 26, cr.y + 12); ctx.closePath();
-        if (S.phase === "play" && Math.sin(now * 14) > 0) { ctx.fill(); ctx.stroke(); }
+        if (S.phase === "play" && Math.sin(now * 14) > 0) ctx.fill();
       } else {
         ctx.strokeStyle = "rgba(255,255,255,.38)"; ctx.lineWidth = 3; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(x + 8, cr.y); ctx.lineTo(x + 8 - (cr.vx - S.speed) * 0.045, cr.y - cr.vy * 0.045); ctx.stroke();
         if (S.dreaming > 0) ctx.globalAlpha = 0.38;
-        if (cr.bomb) {                                  // a fat ear with a lit fuse; it flashes as the fuse runs down
-          var hot = cr.fuse < 0.4 && Math.sin(now * 40) > 0;
-          ctx.save(); ctx.translate(x, cr.y); ctx.rotate(-now * 6);
-          ctx.fillStyle = hot ? "rgba(255,80,40,.45)" : "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
-          kernel(1.5);
-          ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineCap = "round";
-          ctx.beginPath(); ctx.moveTo(6, -12); ctx.quadraticCurveTo(12, -19, 9, -24); ctx.stroke();
-          ctx.fillStyle = Math.sin(now * 30) > 0 ? "#FFF3A0" : "#FF7A1A";
-          ctx.beginPath(); ctx.arc(9, -25, 3.6, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        } else if (cr.punt) { ctx.save(); ctx.translate(x, cr.y); ctx.rotate(-now * 9); drawSym("F", 0, 0); ctx.restore(); }
+        if (cr.punt) { ctx.save(); ctx.translate(x, cr.y); ctx.rotate(-now * 9); drawSym("F", 0, 0); ctx.restore(); }
         else flag(x, cr.y);
         ctx.globalAlpha = 1;
       }
@@ -3492,19 +3311,19 @@
 
     // the punter, left behind once the ball is away
     var feet = GY + TURF_H * 0.5, px = BX - 16 - S.dist;
-    if (px > -40) player(px, feet, kit(HOME, { kick: S.phase !== "intro" && S.t < 0.5 }));
+    if (px > -40) { footShadow(px, 14); player(px, feet, HOME, S.phase !== "intro" && S.t < 0.6 ? POSE.kick : POSE.stand); }
     if (S.phase === "play" && S.blockT > 0 && (S.blockT > 2 || Math.sin(now * 20) > 0)) {      // they flicker as their time runs out
-      for (var bk = 0; bk < 3; bk++) player(BX + 62 + bk * 26, feet, kit(HOME, { run: true, seed: bk * 2.1 }));
+      for (var bk = 0; bk < 3; bk++) { footShadow(BX + 62 + bk * 28, 13); player(BX + 62 + bk * 28, feet, HOME, runPose(now * 15 + bk * 2.1), String(63 + bk * 7)); }
     }
-    if (S.phase === "play" && now - (S.swatAt || -9) < 0.3) player(S.swatX - 6, S.swatY + 42, kit(HOME, { up: true, air: true }));   // one goes up for the swat
+    if (S.phase === "play" && now - (S.swatAt || -9) < 0.3) player(S.swatX - 6, S.swatY + 42, HOME, POSE.leap, "90");   // one goes up for the swat
 
     // the ball, its trail and its shadow
     if (S.phase === "play" && S.trail.length > 1) {
       ctx.lineCap = "round";
       for (i = 1; i < S.trail.length; i++) {
         var tt = i / S.trail.length;
-        ctx.strokeStyle = (S.superT > 0 ? "rgba(255," + Math.round(90 + 130 * tt) + ",30," : S.floating ? "rgba(255,205,0," : "rgba(255,255,255,") + (tt * (S.superT > 0 ? 0.95 : S.floating ? 0.8 : 0.5)).toFixed(2) + ")";
-        ctx.lineWidth = S.superT > 0 ? 3 + tt * 16 : 1 + tt * 6;
+        ctx.strokeStyle = (S.superT > 0 ? "rgba(255," + Math.round(90 + 130 * tt) + ",30," : S.floating || S.hotT > 0 ? "rgba(255,205,0," : "rgba(255,255,255,") + (tt * (S.superT > 0 ? 0.95 : S.floating || S.hotT > 0 ? 0.85 : 0.5)).toFixed(2) + ")";
+        ctx.lineWidth = S.superT > 0 ? 3 + tt * 16 : S.hotT > 0 ? 2 + tt * 11 : 1 + tt * 6;
         ctx.beginPath();
         ctx.moveTo(S.trail[i - 1].x - S.dist + BX, S.trail[i - 1].y); ctx.lineTo(S.trail[i].x - S.dist + BX, S.trail[i].y);
         ctx.stroke();
@@ -3516,15 +3335,14 @@
     ctx.beginPath(); ctx.ellipse(BX + up * 6, feet + 3, 14 - 7 * up, 4.4 - 2 * up, 0, 0, Math.PI * 2); ctx.fill();
     if (S.phase === "intro" || (S.phase === "over" && S.rw >= 1)) {
       var gx = BX + 30, gTop = feet - 128, gH = 112, gW = 22, gv = gaugeNow();
-      ctx.fillStyle = "#111"; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-      rr(gx, gTop, gW, gH, 9); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#4A4A4A"; rr(gx + 4, gTop + 4, gW - 8, gH - 8, 5); ctx.fill();
+      panel(gx, gTop, gW, gH);
+      ctx.fillStyle = "#3A3E46"; ctx.fillRect(gx + 4, gTop + 4, gW - 8, gH - 8);
       var half = sweetHalf(), zoneTop = gTop + 4 + (gH - 8) * (1 - Math.min(1, SWEET + half)), zoneH = (gH - 8) * (Math.min(1, SWEET + half) - (SWEET - half));
-      ctx.fillStyle = GOLD; ctx.fillRect(gx + 4, zoneTop, gW - 8, zoneH);   // the sweet spot
-      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(gx + 4, zoneTop, gW - 8, zoneH);
       var my = gTop + 4 + (gH - 8) * (1 - gv), on = Math.abs(gv - SWEET) <= half;
-      ctx.fillStyle = on ? GOLD : "#fff"; ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.lineJoin = "round";
-      ctx.beginPath(); ctx.moveTo(gx + gW + 14, my - 9); ctx.lineTo(gx + gW - 2, my); ctx.lineTo(gx + gW + 14, my + 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = GOLD; ctx.fillRect(gx + 4, zoneTop, gW - 8, zoneH);   // the sweet spot
+      ctx.fillStyle = "#fff"; ctx.fillRect(gx + 1, my - 1.3, gW - 2, 2.6);
+      ctx.fillStyle = on ? GOLD : "#fff";
+      ctx.beginPath(); ctx.moveTo(gx + gW + 13, my - 7); ctx.lineTo(gx + gW + 2, my); ctx.lineTo(gx + gW + 13, my + 7); ctx.closePath(); ctx.fill();
     }
     if (S.phase === "intro") drawBall(BX, feet - 9, -0.5);
     else if (S.safe <= 0 || Math.sin(now * 40) > 0) {
@@ -3551,13 +3369,11 @@
       ctx.setLineDash([]); ctx.restore();
     }
     if (S.shield && S.phase === "play") {                // the helmet: a gold shell around the ball
-      ctx.strokeStyle = INK; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(BX, S.y, 17, Math.PI * 0.85, Math.PI * 2.15); ctx.stroke();
       ctx.strokeStyle = GOLD; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(BX, S.y, 17, Math.PI * 0.85, Math.PI * 2.15); ctx.stroke();
     }
 
-    // popcorn and dust
+    // confetti and dust
     for (i = 0; i < particles.length; i++) {
       var pt = particles[i], fade = 1 - pt.life / pt.max;
       if (pt.life < 0) continue;
@@ -3568,53 +3384,42 @@
         ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(0.1, pt.size * (0.6 + fade * 0.6)), 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
       } else if (pt.kind === "dust" || pt.kind === "puff") {
-        ctx.fillStyle = "rgba(255,252,235," + (fade * 0.8 * clear).toFixed(2) + ")";
+        ctx.fillStyle = "rgba(235,240,230," + (fade * 0.45 * clear).toFixed(2) + ")";
         ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1.4 - fade * 0.4), 0, Math.PI * 2); ctx.fill();
       } else if (pt.kind === "grass") {
         ctx.save(); ctx.globalAlpha = clamp(fade * 2.4, 0, 1) * clear; ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot + pt.life * 9);
-        ctx.fillStyle = "#2E8B3F"; ctx.fillRect(-pt.size * 0.5, -0.9, pt.size, 1.8);
+        ctx.fillStyle = "#2F8A48"; ctx.fillRect(-pt.size * 0.5, -0.9, pt.size, 1.8);
         ctx.restore();
-      } else if (pt.life < pt.pop) {
-        ctx.save(); ctx.globalAlpha = clear; ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot + pt.life * 12);
-        kernel(pt.size / 6.5);
+      } else {                                          // confetti, black and gold and white
+        ctx.save(); ctx.globalAlpha = clamp(fade * 3, 0, 1) * clear; ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot + pt.life * 5);
+        ctx.fillStyle = pt.pop < 0.35 ? GOLD : pt.pop < 0.46 ? "#fff" : "#1B1B1F";
+        ctx.fillRect(-pt.size * 0.8, -pt.size * 0.4 * Math.cos(pt.life * 14 + pt.rot), pt.size * 1.6, Math.max(0.8, pt.size * 0.8 * Math.abs(Math.cos(pt.life * 14 + pt.rot))));
         ctx.restore();
-      } else {
-        ctx.globalAlpha = clamp(fade * 3, 0, 1) * clear;
-        ctx.fillStyle = "#FFFBEA"; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 1;
-        for (var pb = 0; pb < 3; pb++) {
-          ctx.beginPath();
-          ctx.arc(pt.x + Math.cos(pt.rot + pb * 2.1) * pt.size * 0.9, pt.y + Math.sin(pt.rot + pb * 2.1) * pt.size * 0.9, pt.size * 1.1, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
       }
     }
     // the few things worth saying mid-flight, one under another in the middle
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.font = "700 " + Math.min(34, VW * 0.07) + "px " + DISPLAY;
-    for (i = 0; i < floaters.length; i++) {
-      var fo = floaters[i];
+    ctx.font = "700 " + Math.min(30, VW * 0.065) + "px " + DISPLAY;
+    for (i = 0; i < Math.min(3, floaters.length); i++) {   // three at the most; a fourth waits for room
+      var fo = floaters[Math.max(0, floaters.length - 3) + i];
       ctx.globalAlpha = clamp(2.8 - fo.life * 2, 0, 1);
-      ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.lineJoin = "round";
-      ctx.strokeText(fo.text, VW / 2, 136 + 42 * i, VW - 16);
+      ctx.lineWidth = 6; ctx.strokeStyle = "rgba(6,8,12,.72)"; ctx.lineJoin = "round";
+      ctx.strokeText(fo.text, VW / 2, (tutorOn ? 160 : 128) + 38 * i, VW - 16);
       ctx.fillStyle = fo.color;
-      ctx.fillText(fo.text, VW / 2, 136 + 42 * i, VW - 16);
+      ctx.fillText(fo.text, VW / 2, (tutorOn ? 160 : 128) + 38 * i, VW - 16);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
 
-    // evening light over the whole scene, and darker corners
-    var eve = clamp(tod, 0, 1) * (1 - clamp(tod - 1, 0, 1)), night = clamp(tod - 1, 0, 1);
-    if (eve > 0.01) { ctx.fillStyle = "rgba(255,120,60," + (eve * 0.08).toFixed(3) + ")"; ctx.fillRect(0, 0, VW, VH); }
+    // darker corners
     if (S.dreaming > 0 && S.phase === "play") {          // a soft glow while it lasts
       var dg = clamp(Math.min(10 - S.dreaming, S.dreaming) / 1.2, 0, 1) * 0.16;
       var dkey = "dream" + VW + "|" + dg.toFixed(3) + "|" + (dg * 0.8).toFixed(3), glow = grads[dkey];
-      if (!glow) { glow = gradKeep(dkey, ctx.createRadialGradient(VW / 2, VH * 0.4, 20, VW / 2, VH * 0.4, Math.max(VW, VH) * 0.7)); glow.addColorStop(0, "rgba(255,244,214," + dg.toFixed(3) + ")"); glow.addColorStop(1, "rgba(255,190,220," + (dg * 0.8).toFixed(3) + ")"); }
+      if (!glow) { glow = gradKeep(dkey, ctx.createRadialGradient(VW / 2, VH * 0.4, 20, VW / 2, VH * 0.4, Math.max(VW, VH) * 0.7)); glow.addColorStop(0, "rgba(255,244,214," + dg.toFixed(3) + ")"); glow.addColorStop(1, "rgba(255,205,0," + (dg * 0.8).toFixed(3) + ")"); }
       ctx.fillStyle = glow; ctx.fillRect(0, 0, VW, VH);
     }
-    if (night > 0.01) { ctx.fillStyle = "rgba(10,14,60," + (night * 0.30).toFixed(3) + ")"; ctx.fillRect(0, 0, VW, VH); }
     var vig = grads["vig" + VW];
-    if (!vig) { vig = gradKeep("vig" + VW, ctx.createRadialGradient(VW / 2, VH * 0.48, VH * 0.5, VW / 2, VH * 0.48, Math.max(VW, VH) * 0.78)); vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.30)"); }
+    if (!vig) { vig = gradKeep("vig" + VW, ctx.createRadialGradient(VW / 2, VH * 0.48, VH * 0.5, VW / 2, VH * 0.48, Math.max(VW, VH) * 0.78)); vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.5)"); }
     ctx.fillStyle = vig; ctx.fillRect(0, 0, VW, VH);
     if (flash > 0.01 && !CALM) { ctx.fillStyle = "rgba(255,255,255," + (flash * 0.6).toFixed(2) + ")"; ctx.fillRect(0, 0, VW, VH); }
 
@@ -3671,7 +3476,8 @@
     window.__cc = { state: function () { return S; }, tap: tap, ballX: function () { return BX; },
                     step: function (dt, quiet) { update(dt || 1 / 60); if (!quiet) draw(); }, boxes: function (on) { debugBoxes = !!on; },
                     hits: function (o, y) { return touches(o, S.dist + BX, y); },
-                    geo: function () { return { FEET: FEET, FLOOR: FLOOR, BASE: BASE, BED: BED, GY: GY, VW: VW }; },
+                    geo: function () { return { FEET: FEET, FLOOR: FLOOR, BASE: BASE, GY: GY, VW: VW }; },
+                    goals: { x: goalX, open: openGoal, ahead: goalAhead }, dive: function (on) { diving = on; }, momentum: momentum,
                     dream: function () { S.dreamAt = S.t + 0.3; }, hold: function (on) { held = on; },
                     rtp: measureRtp, start: measureStart, rtpAt: rtpAt, gauge: gaugeNow, superPunt: function () { pocket = "S"; }, care: function (d, hot) { if (d !== undefined && d !== null) dry = d; if (hot !== undefined) hotLeft = hot; return { dry: dry, hotLeft: hotLeft, mercyNext: mercyNext, idleGift: idleGift, math: careMath() }; }, popcorn: popcorn, use: usePower, pocket: function (c) { if (c !== undefined) pocket = c; return pocket; }, played: function (n) { if (n !== undefined) played = n; return played; }, blockers: function () { pocket = "B"; }, lives: function (n) { if (n !== undefined) lives = n; return lives; },
                     force: function (syms) { forced = syms; }, golds: function (n) { if (n !== undefined) golds = n; return golds; },

@@ -2,8 +2,10 @@
 // the test harness and driven through its #cctest hook (window.__cc), one real pull at a time (pull, settle, kick,
 // keep), so nothing here depends on where in the file the slot code sits.
 //
-// Usage: node tests/game/rtp.js [--pulls N] [--stakes 1,2,3] [--hot play|none|heavy] [--game path]
+// Usage: node tests/game/rtp.js [--pulls N] [--stakes 1,2,3,1-3] [--split K] [--hot play|none|heavy] [--game path]
 //   --pulls   pulls at each stake (default 2,000,000)
+//   --split   processes to share each stake's pulls between (default 3); their returns are averaged, so it is the same
+//             number of pulls in a third of the time, with a new player starting in each
 //   --hot     how often the machine runs hot, as play makes it (default play; see HOT below)
 //   --game    another copy of the game to measure (default public/hang-time.js)
 // Prints the return at each stake and exits 1 if the machine's return is outside 94.5-95.5% at any of them.
@@ -24,13 +26,14 @@
 var path = require("path"), cp = require("child_process");
 var harness = require("./harness");
 
-var args = process.argv.slice(2), opt = { pulls: 2000000, stakes: "1,2,3", hot: "play", game: "", worker: "" };
+var args = process.argv.slice(2), opt = { pulls: 2000000, stakes: "1,2,3,1-3", split: "3", hot: "play", game: "", worker: "" };
 for (var a = 0; a < args.length; a++) {
   var m = /^--(\w+)(?:=(.*))?$/.exec(args[a]);
   if (!m || !(m[1] in opt)) { console.error("unknown argument " + args[a]); process.exit(2); }
   opt[m[1]] = m[2] !== undefined ? m[2] : args[++a];
 }
-var PULLS = Math.round(Number(opt.pulls)), STAKES = String(opt.stakes).split(",").map(Number);
+var PULLS = Math.round(Number(opt.pulls)), STAKES = String(opt.stakes).split(",").map(function (b) { return b === "1-3" ? b : Number(b); });
+var SPLIT = Math.max(1, Math.round(Number(opt.split)));
 
 // How play makes the machine hot. A game earns spins (about `game` of them) and ends at the machine; when the last
 // three games each scored less than the one before (one time in six, for scores in no order), the next 4 pulls run
@@ -92,14 +95,21 @@ console.log("Hang Time slots: " + PULLS.toLocaleString("en-US") + " pulls at eac
 console.log(pad("stake", 7) + pad("machine (ear excluded)", 24) + pad("full ear, on top", 18) + pad("harvest row, on top", 21) + pad("hot pulls", 11) + "lent at end");
 // the stakes run side by side, one process each
 var t0 = Date.now();
-Promise.all(STAKES.concat(["1-3"]).map(function (b) {
+var jobs = [];
+STAKES.forEach(function (b) { for (var k = 0; k < SPLIT; k++) jobs.push(b); });
+Promise.all(jobs.map(function (b) {
   return new Promise(function (done, fail) {
-    var c = cp.spawn(process.execPath, [__filename, "--worker", b === "1-3" ? "swap" : "1", "--stakes", b === "1-3" ? "1" : String(b), "--pulls", String(PULLS), "--hot", opt.hot].concat(opt.game ? ["--game", opt.game] : [])), out = "", err = "";
+    var c = cp.spawn(process.execPath, [__filename, "--worker", b === "1-3" ? "swap" : "1", "--stakes", b === "1-3" ? "1" : String(b), "--pulls", String(Math.ceil(PULLS / SPLIT)), "--hot", opt.hot].concat(opt.game ? ["--game", opt.game] : [])), out = "", err = "";
     c.stdout.on("data", function (d) { out += d; }); c.stderr.on("data", function (d) { err += d; });
     c.on("close", function (code) { if (code) fail(new Error("stake " + b + ": " + (err || out).trim())); else done(JSON.parse(out)); });
   });
-})).then(function (rs) {
-  var bad = [];
+})).then(function (parts) {
+  var bad = [], rs = STAKES.map(function (b, n) {           // the parts of one stake, put back together
+    var own = parts.slice(n * SPLIT, (n + 1) * SPLIT), r = { stake: b };
+    ["machine", "ear", "harvest", "hot"].forEach(function (key) { r[key] = own.reduce(function (sum, p) { return sum + p[key]; }, 0) / SPLIT; });
+    if (own[0].lent !== undefined) r.lent = own.reduce(function (sum, p) { return sum + p.lent; }, 0);
+    return r;
+  });
   rs.forEach(function (r) {
     console.log(pad("  " + r.stake, 7) + pad(pct(r.machine), 24) + pad(pct(r.ear, true), 18) + pad(pct(r.harvest, true), 21) + pad(pct(r.hot), 11) +
                 (r.lent === undefined ? "-" : Math.round(r.lent) + " corn"));

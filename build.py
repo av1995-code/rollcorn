@@ -1440,57 +1440,44 @@ def one_on_one(g):
     return bool(g.get("h2h") or (g.get("team") == "football" and who and " / " not in who and who.upper() not in ("TBA", "TBD")))
 
 
-def kernels(n, cols, up=True):
-    """`n` kernels of corn, `cols` to a row, with the short row at the tip of the ear."""
-    rows, tip = divmod(int(round(n)), cols)
-    parts = ['<i class="tip" style="--c:%d"></i>' % tip if tip else "", '<i style="--r:%d"></i>' % rows if rows else ""]
-    return '<span class="cob" aria-hidden="true">%s</span>' % "".join(parts if up else parts[::-1])
-
-
-def season_chart(games, nxt=None, scene=""):
-    """A season as a row of corn, one kernel for every point of margin: a win grows up out of the ground, a
-    loss goes under it, and the next game is an ear still in its husk. A long season drops the names under
-    the ears; they stay in the text."""
+def season_chart(games, nxt=None):
+    """A season as bars, one for each game, as tall as its margin: a win stands above the line, a loss hangs
+    below it, and the next game is an empty slot. A long season drops the names and scores under the bars;
+    they stay in the text."""
     done = [g for g in games if is_done(g) and "score" in g and not g.get("exh")]
     if not done:
         return ""
     margins = [abs(g["score"][0] - g["score"][1]) for g in done]
     long = len(done) + bool(nxt) > 16
-    most = max(margins)
-    cols = 1 if most <= 3 else (3 if most > 45 else 2) if long else 7 if most > 70 else 5
-    tall = lambda kind: max([-(-int(round(m)) // cols) for g, m in zip(done, margins) if g.get("result") == kind] + [0])
+    most = max(margins + [1])
+    deep = max([m for g, m in zip(done, margins) if g.get("result") == "L"] + [0])
     bars = []
     for g, m in zip(done, margins):
         kind = {"W": "w", "L": "l"}.get(g.get("result"), "t")
-        num, cob = ("<b>%g-%g</b>" % tuple(g["score"])).replace("--", " to -"), kernels(m, cols, kind != "l")
+        num, bar = ("<b>%g-%g</b>" % tuple(g["score"])).replace("--", " to -"), '<i style="--m:%.3f" aria-hidden="true"></i>' % (m / most)
         bars.append('<li class="%s" title="%s"><div class="up">%s</div><div class="dn">%s</div><span class="who">%s%s</span></li>' % (
             kind, esc("%s %s, %s" % (sched_score(g), sched_vs(g), when_of(g).astimezone(CENTRAL).strftime("%b %-d"))),
-            "" if kind == "l" else num + cob, cob + num if kind == "l" else "",
+            "" if kind == "l" else num + bar, bar + num if kind == "l" else "",
             "at " if g.get("where") == "away" else "", esc(g.get("opponent") or "")))
     if nxt:
         d = when_of(nxt).astimezone(CENTRAL)
-        bars.append('<li class="n" title="%s"><div class="up"><b>%s %d</b><span class="pod" aria-hidden="true"></span></div><div class="dn"></div><span class="who">%s%s</span></li>' % (
+        bars.append('<li class="n" title="%s"><div class="up"><b>%s %d</b><i aria-hidden="true"></i></div><div class="dn"></div><span class="who">%s%s</span></li>' % (
             esc("Next: " + sched_vs(nxt)), d.strftime("%b"), d.day, "at " if nxt.get("where") == "away" else "", esc(nxt.get("opponent") or "")))
-    return ('<div class="farm%s" style="--n:%d;--cols:%d;--up:%d;--dn:%d">%s<div class="soil"></div><ol class="bars">%s</ol></div>' % (
-        (" is-long" if long else "") + (" is-sets" if cols == 1 else ""), len(bars), cols, max(tall("W"), 3), tall("L"), scene, "".join(bars)))
+    return '<ol class="bars%s" style="--n:%d;--dn:%.3f">%s</ol>' % (" is-long" if long else "", len(bars), deep / most, "".join(bars))
 
 
 def next_of(games):
     return next((g for g in games if isinstance(g, dict) and on_strip(g)), None)
 
 
-def season(teams, sport, team, label="", scene=""):
+def season(teams, sport, team, label=""):
     """The record and the season's chart, for a black band."""
     games = [g for g in teams.get(team) or [] if isinstance(g, dict)]
-    chart = season_chart(games, next_of(games), scene)
+    chart = season_chart(games, next_of(games))
     if not chart:
         return ""
-    return ('<div class="season"><h2 class="season-head">%s <span>%sA kernel for every point. Wins grow, losses get buried.</span></h2>%s</div>'
+    return ('<div class="season"><h2 class="season-head">%s <span>%sMargin in every game this season</span></h2>%s</div>'
             % (esc(record([g for g in games if is_done(g)])), esc(label), chart))
-
-
-FARM = (ROOT / "pages" / "farm.svg").read_text(encoding="utf-8")          # the night farm the season grows in front of
-WHEEL = '<svg class="ear big-ear" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><use href="#ear"/></svg>'
 
 
 def hero(teams, lines):
@@ -1517,20 +1504,10 @@ def hero(teams, lines):
     rank = "No. %s " % g["rank"] if g.get("rank") else ""
     name = "Women’s wrestling" if team == "womens-wrestling" else SPORT_NAMES.get(sport, "Iowa")
     pick = ' data-pick data-start="%s"' % iso(d) if timed(g) else ""
-    return ('<div class="hero-game"%s%s data-opp="%s">%s<p class="hero-kicker"><a href="%s">%s</a></p>'
+    return ('<div class="hero-game"%s%s data-opp="%s"><p class="hero-kicker"><a href="%s">%s</a></p>'
             '<h2 class="hero-title" style="--w:%d">Iowa <span class="line"><span>%s</span> %s</span></h2><div class="hero-info">%s<div class="call"></div></div></div>%s' % (
-                game_attr(g), pick, esc(rank + g["opponent"]), WHEEL, page_name(sport), esc(g.get("event") or name),
-                len(g["opponent"]) + 3, "at" if g.get("where") == "away" else "vs", esc(g["opponent"]), "".join(facts), season(teams, sport, team, scene=FARM))), g
-
-
-def quip(sport, g):
-    """What the site has to say about a final. Only for sports scored in points."""
-    if sport not in ("football", "mens-basketball", "womens-basketball") or "score" not in g or g.get("result") not in ("W", "L"):
-        return ""
-    m = abs(g["score"][0] - g["score"][1])
-    if g["result"] == "W":
-        return "Shucked ’em." if m >= 30 else "Popped ’em." if m >= 14 else "Won it by a kernel." if m <= 3 else "In the silo."
-    return "Creamed." if m >= 20 else "Lost it by a kernel." if m <= 3 else "Tough row to hoe."
+                game_attr(g), pick, esc(rank + g["opponent"]), page_name(sport), esc(g.get("event") or name),
+                len(g["opponent"]) + 3, "at" if g.get("where") == "away" else "vs", esc(g["opponent"]), "".join(facts), season(teams, sport, team))), g
 
 
 def sport_row(teams, s, top):
@@ -1543,8 +1520,6 @@ def sport_row(teams, s, top):
     when = ""
     if last:
         when = "%s %s" % (esc(sched_score(last)), esc(sched_vs(dict(last, location=""))))
-        said = quip(s["id"], last)
-        when += '<em>%s</em>' % esc(said) if said else ""
     if nxt:
         when += '<span>Next: %s, %s</span>' % (esc(sched_vs(dict(nxt, location=""))), esc(sched_when(nxt, brief=True).split(",")[0]))
     elif last:

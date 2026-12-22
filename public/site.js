@@ -601,8 +601,6 @@
             if (!savePicks()) { if (before) picks[id] = before; else delete picks[id]; box.textContent = ""; return; }
             [].slice.call(box.querySelectorAll("button")).forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
             say.textContent = words(side);
-            var wheel = big && side === "W" && !calm && doc.querySelector(".big-ear");                                    // a call for Iowa rolls the corn
-            if (wheel && wheel.animate) wheel.animate([{ rotate: "0deg" }, { rotate: "720deg" }], { duration: 1600, easing: "cubic-bezier(.2,.7,.2,1)" });
           });
           box.appendChild(b);
         });

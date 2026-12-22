@@ -1,8 +1,8 @@
 <main id="page">
   <section class="hero" aria-label="Iowa games">
+    {{nextup}}
     {{since}}
     {{hero}}
-    {{nextup}}
   </section>
 
   <div class="latest" id="latest">
@@ -12,7 +12,7 @@
       <ul class="runners">{{runners}}</ul>
     </section>
     <section class="justin" aria-labelledby="h-latest">
-      <h2 class="justin-title" id="h-latest">Fresh picked</h2>
+      <h2 class="justin-title" id="h-latest">Latest</h2>
       <div class="chips" role="group" aria-label="Show headlines for one sport">{{chips}}</div>
       <ol class="briefs">{{latest}}</ol>
       <button class="more-btn" id="latest-more" type="button">More headlines</button>
@@ -20,16 +20,15 @@
   </div>
 
   <section class="sports" aria-labelledby="h-sports">
-    <h2 class="sign" id="h-sports">Around the farm</h2>
+    <h2 class="sign" id="h-sports">All sports</h2>
     <ul class="field">
 {{sections}}
     </ul>
   </section>
 
   <a class="promo" href="hang-time.html">
-    <svg class="ear" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><use href="#ear"/></svg>
     <span class="promo-title">Hang Time</span>
-    <span class="promo-sub" id="promo-line">Punt it, keep it up, spin the corn slots. Free to play.</span>
+    <span class="promo-sub" id="promo-line">Punt it, keep it up, pin them deep. Free to play.</span>
     <span class="promo-btn">Play</span>
   </a>
 </main>
