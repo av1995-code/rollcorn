@@ -1,5 +1,5 @@
 {
-  "intro": "Shirts, a cap and a can cooler with the Roll Corn ear on them. These are the first designs.",
+  "intro": "Shirts, a cap and a can cooler with the Roll Corn logo on them. These are the first designs.",
   "products": [
     {
       "name": "The Ear tee",
@@ -11,7 +11,7 @@
     {
       "name": "Yard Line tee",
       "art": "tee-line",
-      "blurb": "White tee with the name on one line in a gold bar.",
+      "blurb": "White tee with the logo in black on a gold bar.",
       "price": "",
       "url": ""
     },
@@ -25,7 +25,7 @@
     {
       "name": "Ear cap",
       "art": "cap-black",
-      "blurb": "Black cap with the ear stitched on the front.",
+      "blurb": "Black cap with the logo stitched on the front.",
       "price": "",
       "url": ""
     },
@@ -39,7 +39,7 @@
     {
       "name": "Sticker pair",
       "art": "stickers",
-      "blurb": "One round ear and one full logo, for a cooler lid or a laptop.",
+      "blurb": "The logo on round gold and on black, for a cooler lid or a laptop.",
       "price": "",
       "url": ""
     }

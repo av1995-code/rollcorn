@@ -3,9 +3,10 @@
 
 ROLL and CORN are both four letters. Stacked, they make two rows of kernels, so the name is shaped into an
 ear of corn: it narrows to the tip, which is kernels, leans forward, and sits in a husk of two blades that peel
-away from it. The icon is the same ear, in plain kernels, standing up in the same husk. Everything here is worked out from the few numbers in Ear() and the letters in LETTERS.
+away from it. The same drawing is used everywhere, whatever the size. Everything here is worked out from the few
+numbers in Ear() and the letters in LETTERS.
 
-Writes pages/logo.svg (the drawings in every page), pages/logo-merch.svg (the ones only the merch page needs),
+Writes pages/logo.svg (the drawings in every page), pages/logo-merch.svg (the one only the merch page needs),
 and in public/: the SVGs, the browser and phone icons, and the link preview.
 Needs Pillow:  python3 tools/make_images.py
 """
@@ -121,33 +122,12 @@ class Ear:
             y = (self.height + off) * (1 - ((px - x) / (px - start)) ** 3.1) ** .5 if x < px else self.half(x) + off
             line.append((x, y + flick * max(0, (t - .45) / .55) ** peel))
         for i, (x, y) in enumerate(line):
-            t, a, b = i / n, line[max(0, i - 2)], line[min(n, i + 2)]
-            w = thick * (.35 + .65 * math.sin(math.pi / 2 * t / fat) if t < fat else 1 - ((t - fat) / (1 - fat)) ** 1.6)
+            t, a, b = i / n, line[i - 2] if i > 1 else (line[2 - i][0], -line[2 - i][1]), line[min(n, i + 2)]
+            w = thick * (.42 + .58 * math.sin(math.pi / 2 * t / fat) ** 2 if t < fat else 1 - ((t - fat) / (1 - fat)) ** 1.6)
             k = w / math.hypot(b[0] - a[0], b[1] - a[1])
             outer.append((x - (b[1] - a[1]) * k, y + (b[0] - a[0]) * k))
         root = [(outer[0][0], -4), (line[0][0], -4)]           # a little past the stem, so the two blades join without a seam
         return [[self.put(x, side * y) for x, y in (root + line + outer[::-1])[::side]]]      # both the same way round, or the overlap would cut a hole
-
-    def rows(self, count, across):
-        """Plain kernels in rows, every other row set half a kernel along."""
-        out, d = [], self.gap / 2
-        for j in range(count):
-            edges = [0] + [(i + (.5 if j % 2 else 0)) / across for i in range(0 if j % 2 else 1, across)] + [1]
-            for u0, u1 in zip(edges, edges[1:]):
-                def bend(p):
-                    x = u0 * self.length + d + ((u1 - u0) * self.length - self.gap) * p[0] / 100
-                    h = self.half(x)
-                    top, bottom = -h + 2 * h * j / count + (d if j else 0), -h + 2 * h * (j + 1) / count - (d if j < count - 1 else 0)
-                    return self.put(x, top + (bottom - top) * p[1] / 100)
-                out.append([[bend(p) for p in dense(rounded(KERNEL[0]))]])
-        return out
-
-    def cap(self, length):
-        """The end of the ear in one rounded piece."""
-        x0, h = self.length + self.gap / 2, self.half(self.length)
-        edge = [(1 - abs(i) / 24, 1 if i > 0 else -1) for i in range(-24, 25)]
-        return [[self.put(x0 + length * t ** .9, side * h * (1 - t ** 1.9)) for t, side in edge]]
-
 
 # ---------- the drawings: each is (kernels or letters, husk), as lists of shapes ----------
 
@@ -156,27 +136,6 @@ def logo():
     name = [ear.cell(LETTERS[ch], row, col) for row, word in enumerate(("ROLL", "CORN")) for col, ch in enumerate(word)]
     return (name + ear.point(74, ((3, 0, .40), (2, .40, .72), (1, .72, 1))),
             [ear.blade(-1, -52, 265, 10, 38, 24, peel=2.2), ear.blade(1, -52, 165, 10, 38, 38)])
-
-
-def icon(small=False):
-    """small: fewer, larger kernels and a heavier husk, for a browser tab."""
-    ear = (Ear(210, 84, (), butt=.80, tip=.60, gap=16, turn=-52, peak=.34, lean=0) if small
-           else Ear(228, 80, (), butt=.80, tip=.60, gap=9, turn=-52, peak=.34, lean=0))
-    off, thick = (19, 50) if small else (12, 40)
-    return (ear.rows(2, 3) if small else ear.rows(3, 4)) + [ear.cap(ear.half(ear.length) * .95)], [
-        ear.blade(-1, -52, 165, off, thick, 46), ear.blade(1, -52, 125, off, thick, 56)]
-
-
-def one_line(lean=.2):
-    """The name on one line: the same letters, straight."""
-    width, x, out = {"L": 88, "O": 104, "C": 102, "R": 104, "N": 104}, 0, []
-    for ch in "ROLL CORN":
-        if ch == " ":
-            x += 40
-            continue
-        out.append([[(x + p[0] * width[ch] / 100 - lean * (p[1] - 100), p[1]) for p in rounded(o)] for o in LETTERS[ch]])
-        x += width[ch] + 9
-    return out, []
 
 
 def frame(drawing, pad=2, square=False):
@@ -225,12 +184,12 @@ def symbol(name, drawing):
 
 
 def patch_symbol():
-    """The icon with a black edge all round, so it holds on any color."""
-    kernels, husk = icon()
-    d = path(kernels) + path(husk)
+    """The logo with a black edge all round, so it holds on any color."""
+    letters, husk = logo()
+    d = path(letters) + path(husk)
     return ('    <symbol id="patch" viewBox="%s"><path d="%s" stroke="#000" stroke-width="%d" stroke-linejoin="round"/>'
-            '<path d="%s" fill="%s"/><path d="%s" fill="#FFF"/></symbol>\n'
-            % (box(frame((kernels, husk), pad=EDGE / 2 + 2, square=True)), d, EDGE, path(kernels), GOLD, path(husk)))
+            '<path fill-rule="evenodd" d="%s" fill="%s"/><path d="%s" fill="#FFF"/></symbol>\n'
+            % (box(frame((letters, husk), pad=EDGE / 2 + 2)), d, EDGE, path(letters), GOLD, path(husk)))
 
 
 def picture(drawing, colour, husk, square=False, pad=2, ground=""):
@@ -242,7 +201,7 @@ def picture(drawing, colour, husk, square=False, pad=2, ground=""):
 
 # ---------- as PNG ----------
 
-EDGE = 30
+EDGE = 26
 
 
 def draw(size, drawing, colour, husk, f=None, edge=0):
@@ -285,22 +244,20 @@ def on(ground, size, part, share):
 
 def main():
     (PAGES / "logo.svg").write_text(symbol("logo", logo()), encoding="utf-8")
-    (PAGES / "logo-merch.svg").write_text(symbol("logo-line", one_line()) + patch_symbol(), encoding="utf-8")
+    (PAGES / "logo-merch.svg").write_text(patch_symbol(), encoding="utf-8")
 
     (PUBLIC / "logo.svg").write_text(picture(logo(), GOLD, WHITE, pad=30, ground='<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" fill="#000"/>'), encoding="utf-8")
-    (PUBLIC / "logo-line.svg").write_text(picture(one_line(), BLACK, BLACK), encoding="utf-8")
-    # the browser tab: a heavier husk, which is all but lost at 16 pixels otherwise
-    (PUBLIC / "favicon.svg").write_text(picture(icon(small=True), GOLD, WHITE, square=True, pad=26, ground='<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="70" fill="#000"/>'), encoding="utf-8")
+    (PUBLIC / "logo-black.svg").write_text(picture(logo(), BLACK, BLACK), encoding="utf-8")                  # the sign on the game's machine
+    (PUBLIC / "favicon.svg").write_text(picture(logo(), GOLD, WHITE, square=True, pad=14, ground='<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="70" fill="#000"/>'), encoding="utf-8")
 
-    small, plain = (icon(small=True), GOLD, WHITE), (icon(), BLACK, BLACK)
-    on(BLACK, (64, 64), small, .86).save(PUBLIC / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])    # for browsers that do not take the SVG one
-    on(GOLD, (180, 180), plain, .74).save(PUBLIC / "apple-touch-icon.png")
-    # home-screen icons named in site.webmanifest: the ear sits inside the middle circle a phone may crop to
-    on(GOLD, (192, 192), plain, .62).save(PUBLIC / "icon-192.png")
-    on(GOLD, (512, 512), plain, .62).save(PUBLIC / "icon-512.png")
-    patch = icon()
-    draw((512, 512), patch, GOLD, WHITE, f=frame(patch, pad=EDGE / 2 + 2, square=True), edge=EDGE).save(PUBLIC / "mark-512.png")      # the game's jackpot
-    on(BLACK, (1200, 630), (logo(), GOLD, WHITE), .78).save(PUBLIC / "share.png")        # link previews
+    full = (logo(), GOLD, WHITE)
+    on(BLACK, (64, 64), full, .96).save(PUBLIC / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])     # for browsers that do not take the SVG one
+    on(BLACK, (180, 180), full, .88).save(PUBLIC / "apple-touch-icon.png")
+    # home-screen icons named in site.webmanifest: the logo sits inside the middle circle a phone may crop to
+    on(BLACK, (192, 192), full, .74).save(PUBLIC / "icon-192.png")
+    on(BLACK, (512, 512), full, .74).save(PUBLIC / "icon-512.png")
+    draw((512, 512), logo(), GOLD, WHITE, f=frame(logo(), pad=EDGE / 2 + 2, square=True), edge=EDGE).save(PUBLIC / "mark-512.png")      # the game's jackpot, and the paint on every field
+    on(BLACK, (1200, 630), full, .78).save(PUBLIC / "share.png")        # link previews
     print("wrote the logo to", PAGES, "and", PUBLIC)
 
 

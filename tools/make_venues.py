@@ -111,7 +111,7 @@ class Tex:
         self.stamp(m.rotate(turn, expand=True), x, z, fill)
 
     def mark(self, x, z, size, flip=True, turn=0):
-        m = MARK.resize((int(size * self.px),) * 2, Image.LANCZOS)
+        m = MARK.resize((int(size * 1.3 * self.px),) * 2, Image.LANCZOS)
         if flip:
             m = m.transpose(Image.FLIP_TOP_BOTTOM)
         m = m.rotate(turn, expand=True, resample=Image.BICUBIC)
@@ -729,7 +729,7 @@ def wrestling():
     t.rect(-6.4, -6.4, 6.4, 6.4, (20, 20, 22))
     t.disc(0, 0, 5.05, GOLD); t.disc(0, 0, 4.90, (24, 24, 26))
     t.disc(0, 0, 1.62, GOLD); t.disc(0, 0, 1.52, (24, 24, 26))
-    t.mark(0, 0, 2.5, flip=True)
+    t.mark(0, 0, 1.75, flip=True)
     t.rect(-.5, -.42, .5, -.37, WHITE); t.rect(-.5, .37, .5, .42, WHITE)
     for a in (-2.13, 2.13):                           # the seams of the mat
         t.rect(a - .012, -6.4, a + .012, 6.4, (9, 9, 10))

@@ -2,7 +2,7 @@
 
 Products are listed in merch.json. Each names one of the drawings below in
 "art". A product with a "url" gets a Buy link; one without says Coming soon.
-The drawings reuse the #logo symbol every page carries, the ones in
+The drawings reuse the #logo symbol every page carries, the one in
 pages/logo-merch.svg, and the shading gradients in DEFS below.
 """
 import html
@@ -55,13 +55,9 @@ def logo(cx, cy, width, fill=GOLD, husk=WHITE):
     return art("logo", cx, cy, width, 280 / 550, fill, husk)
 
 
-def one_line(cx, cy, width, fill=BLACK):
-    return art("logo-line", cx, cy, width, 105 / 925, fill, fill)
-
-
-def patch(cx, cy, size):
-    """The icon with its black edge, which holds on any color."""
-    return art("patch", cx, cy, size, 1, GOLD, WHITE)
+def patch(cx, cy, width):
+    """The logo with its black edge, which holds on any color."""
+    return art("patch", cx, cy, width, 306 / 576, GOLD, WHITE)
 
 
 # ---------- cloth ----------
@@ -121,7 +117,7 @@ def tee_ear():
 
 def tee_line():
     return tee(WHITE, "#DAD7CB", "#B9B5A5", "#D2CFC2",
-               '<rect x="122" y="150" width="156" height="42" fill="%s"/>' % GOLD + one_line(200, 171, 132))
+               '<rect x="122" y="140" width="156" height="86" fill="%s"/>' % GOLD + logo(200, 183, 136, BLACK, BLACK))
 
 
 def crew_gold():
@@ -147,7 +143,7 @@ def cap_black():
                 "M254 122 C267 154 271 190 270 222", "#3D3D3D")
         + '<ellipse cx="202" cy="101" rx="9" ry="4.5" fill="#222" stroke="#000" stroke-width="1.4"/>'
         + '<circle cx="146" cy="160" r="2.6" fill="#000"/><circle cx="258" cy="160" r="2.6" fill="#000"/>'
-        + '<g filter="url(#m-lift)">' + patch(202, 170, 92) + '</g>')
+        + '<g filter="url(#m-lift)">' + logo(202, 172, 112) + '</g>')
 
 
 def cooler_gold():
@@ -172,7 +168,7 @@ def stickers():
     return (
         '<g filter="url(#m-lift)" transform="rotate(-9 146 150)">'
         '<circle cx="146" cy="150" r="92" fill="#FFF"/><circle cx="146" cy="150" r="82" fill="%s"/>' % GOLD
-        + patch(146, 148, 132) + '</g>'
+        + patch(146, 150, 150) + '</g>'
         '<g filter="url(#m-lift)" transform="rotate(6 236 290)">'
         '<rect x="96" y="222" width="284" height="142" rx="18" fill="#FFF"/>'
         '<rect x="106" y="232" width="264" height="122" rx="10" fill="#000"/>'
@@ -181,11 +177,11 @@ def stickers():
 
 ART = {
     "tee-ear": (tee_ear, "Black T-shirt with the Roll Corn ear in gold and white on the chest"),
-    "tee-line": (tee_line, "White T-shirt with Roll Corn on one line in a gold bar across the chest"),
+    "tee-line": (tee_line, "White T-shirt with the Roll Corn logo in black on a gold bar across the chest"),
     "crew-gold": (crew_gold, "Gold crewneck sweatshirt with the Roll Corn ear in black across the chest"),
-    "cap-black": (cap_black, "Black cap with an ear of corn stitched on the front"),
+    "cap-black": (cap_black, "Black cap with the Roll Corn logo stitched on the front"),
     "cooler-gold": (cooler_gold, "Gold can cooler with the Roll Corn ear in black, holding a can"),
-    "stickers": (stickers, "Two stickers: a round one with an ear of corn, and the Roll Corn logo on black"),
+    "stickers": (stickers, "Two stickers with the Roll Corn logo: a round gold one and a black one"),
 }
 
 

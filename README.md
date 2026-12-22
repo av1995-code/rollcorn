@@ -16,7 +16,7 @@ a punt game. A fan site, not affiliated with the University of Iowa.
 | `public/hang-time.js` | Hang Time, the punt game. |
 | `merch.py`, `merch.json` | The merch page and its drawn mockups. Nothing is for sale. |
 | `public/fonts/`, `tools/get_fonts.py` | The type, served from the site: Antonio, Roboto and Roboto Condensed (Latin, woff2), all under the SIL Open Font License. `get_fonts.py` fetches them again from Google Fonts. |
-| `tools/make_images.py` | Draws the logo and everything made from it: `pages/logo.svg`, the icons and the link preview. Needs Pillow; only run it when the logo changes. |
+| `tools/make_images.py` | Draws the logo and everything made from it: `pages/logo.svg`, `pages/logo-merch.svg`, the icons and the link preview. Needs Pillow; only run it when the logo changes. |
 | `tools/make_venues.py` | Renders the 3D venue at the head of every page (`public/venue-*.webp`). Needs numpy and Pillow. Name one or more to redraw only those; `--quick` with `OUT` set makes drafts. |
 | `.github/workflows/update.yml` | Rebuilds and republishes the site on GitHub. |
 

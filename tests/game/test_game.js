@@ -88,6 +88,7 @@ test("coffin corner: past the line is a touchback, short of the gold is down, an
   var cc = fresh().cc; toPlay(cc); drop(cc, 0, -40);
   assert.strictEqual(cc.state().cause, "Touchback");
   cc = fresh().cc; toPlay(cc); drop(cc, 0, 200);
+  assert.strictEqual(cc.state().phase, "play", "no moment left for a drop kick"); steps(cc, 0.2);
   assert.strictEqual(cc.state().cause, "Downed");
   cc = fresh().cc; toPlay(cc); drop(cc, 0, 100); drop(cc, 0, 40);
   assert.strictEqual(cc.state().pins, 1);
@@ -127,8 +128,8 @@ test("tackle: a dive onto a target from above flattens it, pays, and bounces the
   var S = cc.state(), o = overTower(cc, 60, 30), was = S.pts;
   cc.dive(true); steps(cc, 0.3);
   assert(o.down && S.trucks === 1 && S.phase === "play" && S.vy < 0 && S.pts - was >= 15, "no tackle");
-  cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 60, 30); steps(cc, 0.6);
-  assert.notStrictEqual(S.phase, "play", "falling onto the tower without a dive was not a hit");
+  cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 8, 20); steps(cc, 0.25);
+  assert(S.phase !== "play" && S.cause === "Hit the camera tower", "falling onto the tower without a dive was not a hit");
   cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 60, 600); cc.dive(true); steps(cc, 0.8);
   assert.notStrictEqual(S.phase, "play", "a dive that misses cost nothing");
 });
@@ -146,7 +147,45 @@ test("momentum: filling it again while it lasts steps up to 3X, and it all goes 
   cc.momentum(1.1); assert.strictEqual(S.hot, 2); cc.momentum(1.1); assert.strictEqual(S.hot, 3);
   for (var i = 0; i < 20; i++) cc.momentum(2);
   assert.strictEqual(S.hot, 5);
-  keepUp(cc, 60 * 9); assert.strictEqual(S.hot, 0);
+  assert(S.fire && S.fires === 1, "no fire at 5X"); keepUp(cc, 60 * 15); assert.strictEqual(S.hot, 0); assert(!S.fire && !S.fired);
+});
+// ---------- the physics: bounces, drop kicks, flying tackles, updrafts, fixed steps
+function overGrass(cc, above, vy) {
+  var S = cc.state(); overTower(cc, 100, 99999); S.y = cc.geo().FLOOR - above; S.vy = vy; S.rush = 0; S.dropRun = 0; S.gusts.length = 0; S.dist = cc.goals.x(0) - cc.ballX() - 600;
+  return S;
+}
+test("bounce: a harder landing comes off higher and faster", function () {
+  var up = [30, 200].map(function (above) { var cc = fresh().cc; toPlay(cc); var S = cc.state(), o = overTower(cc, above, 20 + above / 6); S.rush = 0; cc.dive(true); for (var i = 0; i < 90 && !o.down; i++) cc.step(1 / 120, true); assert(o.down, "no tackle from " + above); return [-S.vy, S.rush]; });
+  assert(up[1][0] > up[0][0] + 60 && up[1][1] > up[0][1] + 20, "came off at " + JSON.stringify(up));
+});
+test("drop kick: a tap just before or just after the landing kicks it back up; too late and the punt is down", function () {
+  var cc = fresh().cc; toPlay(cc); var S = overGrass(cc, 12, 600), was = S.pts; cc.tap();
+  assert(S.drops === 1 && S.vy < -500 && S.pts > was, "early tap: " + S.vy);
+  cc = fresh().cc; toPlay(cc); S = overGrass(cc, 1, 600); steps(cc, 0.05); assert.strictEqual(S.phase, "play"); cc.tap(); assert(S.drops === 1 && S.vy < -500, "late tap"); steps(cc, 0.3); assert.strictEqual(S.phase, "play");
+  cc = fresh().cc; toPlay(cc); S = overGrass(cc, 1, 600); steps(cc, 0.2); assert.strictEqual(S.phase, "dead"); assert.strictEqual(S.cause, "Downed");
+  cc = fresh().cc; toPlay(cc); S = overGrass(cc, 150, 600); cc.tap(); assert(S.drops === 0 && S.vy > -500, "a tap well above the grass is only a tap");
+});
+test("drop kick: each one in a row leaves less time", function () {
+  function lasts(run) { var cc = fresh().cc; toPlay(cc); var S = overGrass(cc, 1, 600); S.dropRun = run; for (var n = 0; n < 60 && S.phase === "play"; n++) cc.step(1 / 240, true); return n; }
+  assert(lasts(0) > lasts(2) && lasts(2) > lasts(6), [lasts(0), lasts(2), lasts(6)].join());
+});
+test("flying tackle: a hit square on top sends him into the next one, who goes down and pays; an edge hit does not", function () {
+  function hit(aim) {
+    var cc = fresh().cc; toPlay(cc); var S = cc.state(), a = overTower(cc, 60, aim), b = { kind: "wall", x: a.x + 260, w: 48, bot: a.bot }; S.obs.push(b);
+    cc.dive(true); for (var i = 0; i < 200; i++) { S.safe = Math.max(S.safe, a.down ? 9 : 0); cc.step(1 / 120, true); }
+    assert(a.down, "no tackle at " + aim); return [b.down === true, S.dominoes];
+  }
+  assert.deepStrictEqual(hit(38), [true, 1]); assert.deepStrictEqual(hit(60), [false, 0]);
+});
+test("updraft: it lifts a falling ball, and a dive goes through it", function () {
+  function fly(dive) { var cc = fresh().cc; toPlay(cc); var S = overGrass(cc, 240, 200); S.gusts.push({ x: S.dist + cc.ballX() - 10, w: 120 }); cc.dive(dive); steps(cc, 0.25); return S.vy; }
+  assert(fly(false) < 0 && fly(true) > 500, fly(false) + " and " + fly(true));
+});
+test("fixed steps: the ball flies the same at 60, 90 and 144 frames a second", function () {
+  var ys = [60, 90, 144].map(function (fps) {
+    var H = fresh(), cc = H.cc; toPlay(cc); var S = overGrass(cc, 330, -300), t = 1000; H.frame(t); S.y = cc.geo().FLOOR - 330; S.vy = -300; S.safe = 0;
+    for (var i = 1; i <= fps / 2; i++) H.frame(t + i * 1000 / fps); return S.y; });
+  assert(Math.max.apply(null, ys) - Math.min.apply(null, ys) < 7, "after half a second: " + ys.map(Math.round));
 });
 test("drills: three at a time; one done pays and is replaced, three make a rank with two spins, and it is all saved", function () {
   var H = fresh(), cc = H.cc; toPlay(cc);
