@@ -584,7 +584,9 @@
           say.textContent = "Your call: " + e.p; box.appendChild(say);
           return;
         }
-        say.textContent = "Your call"; box.appendChild(say);
+        var big = tile.hasAttribute("data-opp");
+        var words = function (p) { return !big || !p ? "Your call" : p === "W" ? "Roll Corn." : "We saw that."; };      // the site has an opinion
+        say.textContent = words(e && e.p); box.appendChild(say);
         box.setAttribute("role", "group"); box.setAttribute("aria-label", "Your call");
         var them = tile.querySelector(".score-teams span:not(.is-iowa)"), opp = tile.getAttribute("data-opp") || (them && them.textContent.trim()), vs = opp ? " against " + opp : "";
         ["W", "L"].forEach(function (side) {
@@ -598,6 +600,9 @@
             picks[id] = { p: side, at: at };
             if (!savePicks()) { if (before) picks[id] = before; else delete picks[id]; box.textContent = ""; return; }
             [].slice.call(box.querySelectorAll("button")).forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+            say.textContent = words(side);
+            var wheel = big && side === "W" && !calm && doc.querySelector(".big-ear");                                    // a call for Iowa rolls the corn
+            if (wheel && wheel.animate) wheel.animate([{ rotate: "0deg" }, { rotate: "720deg" }], { duration: 1600, easing: "cubic-bezier(.2,.7,.2,1)" });
           });
           box.appendChild(b);
         });

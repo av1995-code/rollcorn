@@ -150,7 +150,8 @@ class BigGame(unittest.TestCase):
                  sgame(hours=-48, status="completed", result="L", score=[60, 70])]
         chart = build.season_chart(games, sgame(hours=30))
         self.assertEqual((chart.count('<li class="w"'), chart.count('<li class="l"'), chart.count('<li class="n"')), (1, 1, 1))
-        self.assertIn("--m:0.500", chart)
+        self.assertIn('<i style="--r:4"></i>', chart)          # 20 points: four full rows of five
+        self.assertEqual(build.kernels(7, 5).count("<i"), 2)              # seven: a row, and a tip of two
         self.assertEqual(build.season_chart([], sgame()), "")
 
 

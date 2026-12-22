@@ -741,6 +741,14 @@ def site_sports():
 
 
 SPORT_NAMES = {s["id"]: s["name"] for s in CFG["sports"] + [CFG["other_sport"]]}
+# Each sport's own field, as a line drawing (the symbols are in template.html).
+TURF = {"football": "football", "mens-basketball": "basketball", "womens-basketball": "basketball", "wrestling": "wrestling",
+        "volleyball": "volleyball", "baseball": "diamond", "softball": "diamond", OTHER: "track"}
+
+
+def turf(key):
+    name = TURF.get(key)
+    return '<svg class="turf" aria-hidden="true" focusable="false"><use href="#turf-%s"/></svg>' % name if name else ""
 
 
 def story(it, tag="li", cls="story", kicker=False):
@@ -1432,29 +1440,39 @@ def one_on_one(g):
     return bool(g.get("h2h") or (g.get("team") == "football" and who and " / " not in who and who.upper() not in ("TBA", "TBD")))
 
 
+def kernels(n, cols, up=True):
+    """`n` kernels of corn, `cols` to a row, with the short row at the tip of the ear."""
+    rows, tip = divmod(int(round(n)), cols)
+    parts = ['<i class="tip" style="--c:%d"></i>' % tip if tip else "", '<i style="--r:%d"></i>' % rows if rows else ""]
+    return '<span class="cob" aria-hidden="true">%s</span>' % "".join(parts if up else parts[::-1])
+
+
 def season_chart(games, nxt=None):
-    """A season as bars, one for each game, as tall as the margin: gold up for a win, gray down for a loss,
-    and a dashed one for the next game. A long season drops the names under the bars; they stay in the text."""
+    """A season as a row of corn, one kernel for every point of margin: a win grows up out of the ground, a
+    loss goes under it, and the next game is an ear still in its husk. A long season drops the names under
+    the ears; they stay in the text."""
     done = [g for g in games if is_done(g) and "score" in g and not g.get("exh")]
     if not done:
         return ""
     margins = [abs(g["score"][0] - g["score"][1]) for g in done]
-    most = max(margins) or 1
-    up = max([m for g, m in zip(done, margins) if g.get("result") == "W"] + [most * .35]) / most
-    down = max([m for g, m in zip(done, margins) if g.get("result") == "L"] + [0]) / most
+    long = len(done) + bool(nxt) > 16
+    most = max(margins)
+    cols = 1 if most <= 3 else (3 if most > 45 else 2) if long else 7 if most > 70 else 5
+    tall = lambda kind: max([-(-int(round(m)) // cols) for g, m in zip(done, margins) if g.get("result") == kind] + [0])
     bars = []
     for g, m in zip(done, margins):
         kind = {"W": "w", "L": "l"}.get(g.get("result"), "t")
-        num, bar = "<b>%g-%g</b>" % tuple(g["score"]), '<i style="--m:%.3f"></i>' % (m / most)
-        bars.append('<li class="%s" title="%s"><div class="up">%s</div><div class="dn">%s</div><span>%s%s</span></li>' % (
+        num, cob = ("<b>%g-%g</b>" % tuple(g["score"])).replace("--", " to -"), kernels(m, cols, kind != "l")
+        bars.append('<li class="%s" title="%s"><div class="up">%s</div><div class="dn">%s</div><span class="who">%s%s</span></li>' % (
             kind, esc("%s %s, %s" % (sched_score(g), sched_vs(g), when_of(g).astimezone(CENTRAL).strftime("%b %-d"))),
-            "" if kind == "l" else num + bar, bar + num if kind == "l" else "",
+            "" if kind == "l" else num + cob, cob + num if kind == "l" else "",
             "at " if g.get("where") == "away" else "", esc(g.get("opponent") or "")))
     if nxt:
         d = when_of(nxt).astimezone(CENTRAL)
-        bars.append('<li class="n" title="%s"><div class="up"><b>%s %d</b><i style="--m:.35"></i></div><div class="dn"></div><span>%s%s</span></li>' % (
+        bars.append('<li class="n" title="%s"><div class="up"><b>%s %d</b><span class="pod" aria-hidden="true"></span></div><div class="dn"></div><span class="who">%s%s</span></li>' % (
             esc("Next: " + sched_vs(nxt)), d.strftime("%b"), d.day, "at " if nxt.get("where") == "away" else "", esc(nxt.get("opponent") or "")))
-    return ('<ol class="bars%s" style="--n:%d;--up:%.3f;--dn:%.3f">%s</ol>' % (" is-long" if len(bars) > 16 else "", len(bars), up, down, "".join(bars)))
+    return ('<ol class="bars%s" style="--n:%d;--cols:%d;--up:%d;--dn:%d">%s</ol>' % (
+        (" is-long" if long else "") + (" is-sets" if cols == 1 else ""), len(bars), cols, max(tall("W"), 3), tall("L"), "".join(bars)))
 
 
 def next_of(games):
@@ -1467,8 +1485,11 @@ def season(teams, sport, team, label=""):
     chart = season_chart(games, next_of(games))
     if not chart:
         return ""
-    return ('<div class="season"><h2 class="season-head">%s <span>%sEvery game this season, by margin</span></h2>%s</div>'
+    return ('<div class="season"><h2 class="season-head">%s <span>%sA kernel for every point. Wins grow, losses get buried.</span></h2>%s</div>'
             % (esc(record([g for g in games if is_done(g)])), esc(label), chart))
+
+
+WHEEL = '<svg class="ear big-ear" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><use href="#ear"/></svg>'
 
 
 def hero(teams, lines):
@@ -1495,10 +1516,10 @@ def hero(teams, lines):
     rank = "No. %s " % g["rank"] if g.get("rank") else ""
     name = "Women’s wrestling" if team == "womens-wrestling" else SPORT_NAMES.get(sport, "Iowa")
     pick = ' data-pick data-start="%s"' % iso(d) if timed(g) else ""
-    return ('<div class="hero-game"%s%s data-opp="%s"><p class="hero-kicker"><a href="%s">%s</a></p>'
-            '<h2 class="hero-title">Iowa <span>%s</span> %s</h2><div class="hero-info">%s<div class="call"></div></div></div>%s' % (
-                game_attr(g), pick, esc(rank + g["opponent"]), page_name(sport), esc(g.get("event") or name),
-                "at" if g.get("where") == "away" else "vs", esc(g["opponent"]), "".join(facts), season(teams, sport, team))), g
+    return ('<div class="hero-game"%s%s data-opp="%s">%s<p class="hero-kicker"><a href="%s">%s</a></p>'
+            '<h2 class="hero-title" style="--w:%d">Iowa <span class="line"><span>%s</span> %s</span></h2><div class="hero-info">%s<div class="call"></div></div></div>%s' % (
+                game_attr(g), pick, esc(rank + g["opponent"]), WHEEL, page_name(sport), esc(g.get("event") or name),
+                len(g["opponent"]) + 3, "at" if g.get("where") == "away" else "vs", esc(g["opponent"]), "".join(facts), season(teams, sport, team))), g
 
 
 def sport_row(teams, s, top):
@@ -1515,8 +1536,8 @@ def sport_row(teams, s, top):
         when += '<span>Next: %s, %s</span>' % (esc(sched_vs(dict(nxt, location=""))), esc(sched_when(nxt, brief=True).split(",")[0]))
     elif last:
         when += "<span>Season complete</span>"
-    return ('<li class="sport-row" id="%s"><h3><a href="%s">%s</a></h3><div class="rec">%s</div><p class="last">%s</p>%s</li>' % (
-        s["id"], page_name(s["id"]), esc(s["name"]),
+    return ('<li class="sport-row" id="%s"><h3><a href="%s">%s<span>%s</span></a></h3><div class="rec">%s</div><p class="last">%s</p>%s</li>' % (
+        s["id"], page_name(s["id"]), turf(s["id"]), esc(s["name"]),
         '<b>%s</b><span class="marks" aria-hidden="true">%s</span>' % (esc(rec), marks) if rec else "", when,
         story(top, "div", "story")))
 
@@ -1726,7 +1747,7 @@ def render(items, sports):
             description=("The latest Iowa %s headlines from around the web, updated through the day." % lower if s["id"] != OTHER else
                          "Iowa headlines from the sports without a page of their own: swimming, track, golf, gymnastics and the rest."),
             path=page_name(s["id"]), skip_href="#page", skip_text="Skip to headlines",
-            main=page_main(s["name"], meta, body, band=band), **common)
+            main=page_main(s["name"], meta, body, band=band, art=s["id"]), **common)
 
     # ---- the lines: every game with a number on it
     board, _ = odds_parts(games, checked, lost=lost)
@@ -1753,11 +1774,11 @@ def site_data(items, sports, teams):
         for s in sports]}
 
 
-def page_main(title, meta, body, band="", cls=""):
-    """An inside page: a black band with the title (and a sport's season), then the page."""
-    return ('<main class="page%s" id="page"><header class="page-head"><a class="crumb" href="./">Home</a>'
+def page_main(title, meta, body, band="", cls="", art=""):
+    """An inside page: a black band with the title on its sport's field (and the season), then the page."""
+    return ('<main class="page%s" id="page"><header class="page-head">%s<a class="crumb" href="./">Home</a>'
             '<h1 class="page-title">%s</h1>%s%s</header>%s</main>' % (
-                " " + cls if cls else "", esc(title), '<p class="page-meta">%s</p>' % esc(meta) if meta else "", band, body))
+                " " + cls if cls else "", turf(art), esc(title), '<p class="page-meta">%s</p>' % esc(meta) if meta else "", band, body))
 
 
 def sport_links(sports, current=""):
