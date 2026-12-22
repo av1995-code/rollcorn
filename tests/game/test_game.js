@@ -114,6 +114,55 @@ test("momentum: a full meter doubles points for its time, then points are worth 
   for (var i = 0; i < 9; i++) second();
   assert(Math.abs(second() / plain - 1) < 0.05, "still double after its time");
 });
+// a camera tower right under the ball, and the ball `above` its top, `ahead` units short of it
+function overTower(cc, above, ahead) {
+  var S = cc.state(), g = cc.geo();
+  S.dreamAt = 0; S.obs.length = S.refs.length = S.crows.length = S.kernels.length = S.helmets.length = 0; S.hotT = S.mo = S.safe = 0; S.shield = false; S.nextX = 1e9; S.laid = 99;
+  var o = { kind: "wall", x: S.dist + cc.ballX() + ahead - 24, w: 48, bot: g.FEET - 150 };
+  S.obs.push(o); S.y = o.bot - 10 - above; S.vy = 0;
+  return o;
+}
+test("tackle: a dive onto a target from above flattens it, pays, and bounces the ball; falling on it without a dive does not", function () {
+  var cc = fresh().cc; toPlay(cc);
+  var S = cc.state(), o = overTower(cc, 60, 30), was = S.pts;
+  cc.dive(true); steps(cc, 0.3);
+  assert(o.down && S.trucks === 1 && S.phase === "play" && S.vy < 0 && S.pts - was >= 15, "no tackle");
+  cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 60, 30); steps(cc, 0.6);
+  assert.notStrictEqual(S.phase, "play", "falling onto the tower without a dive was not a hit");
+  cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 60, 600); cc.dive(true); steps(cc, 0.8);
+  assert.notStrictEqual(S.phase, "play", "a dive that misses cost nothing");
+});
+test("tackle: hits inside the window chain and pay more each; a tap pulls out of a dive", function () {
+  var cc = fresh().cc; toPlay(cc);
+  var S = cc.state(), pay = [];
+  for (var i = 0; i < 3; i++) { overTower(cc, 60, 30); var was = S.br.trucks || 0; cc.dive(true); steps(cc, 0.3); pay.push(S.br.trucks - was); }
+  assert(pay[1] > pay[0] && pay[2] > pay[1] && S.chain === 3, "paid " + pay);
+  S.obs.length = 0; S.y = 150; S.vy = 0; cc.dive(true); cc.step(1 / 60, true); cc.tap(); cc.step(1 / 60, true);
+  assert(S.vy < -300, "the tap did not lift it out of the dive");
+});
+test("momentum: filling it again while it lasts steps up to 3X, and it all goes when the time runs out", function () {
+  var cc = fresh().cc; toPlay(cc); var S = cc.state();
+  overTower(cc, 100, 99999);
+  cc.momentum(1.1); assert.strictEqual(S.hot, 2); cc.momentum(1.1); assert.strictEqual(S.hot, 3);
+  for (var i = 0; i < 20; i++) cc.momentum(2);
+  assert.strictEqual(S.hot, 5);
+  keepUp(cc, 60 * 9); assert.strictEqual(S.hot, 0);
+});
+test("drills: three at a time; one done pays and is replaced, three make a rank with two spins, and it is all saved", function () {
+  var H = fresh(), cc = H.cc; toPlay(cc);
+  assert.deepStrictEqual(Array.from(cc.drills().on, function (d) { return d.id; }), ["truck", "corn", "perfect"]);
+  var S = cc.state(), spins = cc.spins(0);
+  S.trucks = 3; S.perfect = 1; S.got = 0; S.kernels.length = 0; keepUp(cc, 2);
+  assert(cc.drills().stars === 2 && S.got >= 30, "two drills done, " + cc.drills().stars + " counted");
+  S.got = 60; keepUp(cc, 2);
+  assert(cc.drills().rank === 1 && cc.drills().stars === 0 && cc.spins(0) >= spins + 2, "no promotion");
+  land(cc);
+  var on = cc.drills().on, ids = Array.from(on, function (d) { return d.id; });
+  assert(on.length === 3 && !on.some(function (d) { return d.done; }) && ids.indexOf("truck") < 0, "not replaced: " + ids);
+  var again = harness(H.store).cc.drills();
+  assert.deepStrictEqual(JSON.stringify(again), JSON.stringify(cc.drills()));
+  ["{", "[]", '{"on":[{"id":"constructor","need":3}]}', '{"on":null,"rank":"x"}'].forEach(function (bad) { assert.strictEqual(harness({ "rollcorn-hang-drills": bad }).cc.drills().on.length, 3); });
+});
 test("start: the page opens ready to punt, with the machine one button away", function () {
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-spins": "3" });
   steps(H.cc, 0.5);

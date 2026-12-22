@@ -54,10 +54,15 @@
   // that is the ground for the ball as well: FLOOR is the ball's centre when it lies there. Whatever
   // stands on the field measures its height up from BASE, so a thing is as tall as it is drawn.
   var FEET = GY + TURF_H * 0.5, FLOOR = FEET - R, BASE = FLOOR + 6;
+  // The picture of the field is in true perspective. Everything in play stands on the line FEET, where one unit is one
+  // unit; the grass runs back from there to TOP and forward past the bottom edge, and HORIZON is where its lines would meet.
+  var TOP = 372, HORIZON = 300, LENS = 330;            // LENS: how far the camera stands back, in the same units
+  function depth(y) { return (y - HORIZON) / (FEET - HORIZON); }                          // how large things are at height y on the grass
+  function lay(x, y) { return VW / 2 + (x - VW / 2) * depth(y); }                         // where screen point x on the line FEET falls at y
   var MAN = 60;                                        // how tall a standing player is drawn, feet to helmet
   var GRAV = 1350, TAP = -430, PUNT = -640;
   var SPIN = 1.5;                                      // seconds each spin of the slots takes
-  var W = 960, H = 480, U = 1, VW = 960, BX = 270;
+  var W = 960, H = 480, U = 1, DPR = 1, VW = 960, BX = 270;
 
   function load(key) { try { var v = Number(localStorage.getItem(key)); return isFinite(v) && v > 0 ? v : 0; } catch (e) { return 0; } }
   function loadText(key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } }
@@ -180,7 +185,7 @@
   var now = 0, shake = 0, tod = 0, flash = 0, zoom = 0, cheerAt = -9, sparkAt = -9;
   var particles = [], floaters = [], stars = [];
   (function () {
-    for (var st = 0; st < 40; st++) stars.push({ x: Math.random(), y: Math.random() * 0.4, r: 0.6 + Math.random() * 1.2, p: Math.random() * 6 });
+    for (var st = 0; st < 90; st++) stars.push({ x: Math.random(), y: Math.random() * 0.4, r: 0.6 + Math.random() * 1.2, p: Math.random() * 6 });
   })();
 
   function reset() {
@@ -193,7 +198,8 @@
           rw: 1, rewindFrom: 0, dreamAt: 0, dreaming: 0, kwave: 0,
           floatLeft: 0, floating: false, closeRun: 0,
           combo: 0, slowT: 0, sq: 0, mo: 0, hotT: 0, pin: -1, laid: -1, pins: 0, run: [], lastK: null, todayBest: dayStats(0).best,
-          newSpins: 0, br: {}, q: 0, beatT: 0, beatN: 0 };
+          newSpins: 0, br: {}, q: 0, beatT: 0, beatN: 0,
+          hot: 0, heat: 0, hotMax: 1, trucks: 0, chain: 0, chainMax: 0, chainAt: -99, diveAt: -9, perfect: 0, ptsAt: -9, ptsWas: 0 };
   }
 
   // ---------- sound: a few synthesized blips, no files ----------
@@ -249,6 +255,24 @@
     g.gain.value = vol || 0.5;
     src.buffer = thudBuf; src.connect(f); f.connect(g); g.connect(ac.destination); src.start();
   }
+  function snare(vol, at, bright) {                    // the same noise again, cut short and thin
+    var ac = audio(); if (!ready(ac)) return;
+    if (!thudBuf) thud(0.05);
+    var t = ac.currentTime + (at || 0), src = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+    f.type = "highpass"; f.frequency.value = bright ? 5200 : 1500;
+    if (src.playbackRate) src.playbackRate.value = bright ? 3.2 : 1.9;
+    g.gain.value = vol;
+    src.buffer = thudBuf; src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t);
+  }
+  // The drumline. It starts as a bass drum and a rim; the snares join in as the meter fills or the quarters pass, and with
+  // momentum up the whole line plays, a low brass figure under it. `len` is one beat, cut into four.
+  var CADENCE = ["x..xx.x.", "x.xxx..x", "x..xx.xx", "xxx.x.xx"], BRASS = [98, 98, 117, 131, 98, 98, 87, 73];
+  function drumline(n, len, hot, level) {
+    var six = len / 4, i, c = CADENCE[(n >> 2) % 4], off = n % 2 ? 4 : 0;
+    if (n % 2 === 1) tone(68, 0.13, "sine", hot ? 0.16 : 0.09, 36); else { snare(0.035 + 0.012 * hot, 0, true); if (hot) tone(68, 0.1, "sine", 0.1, 40, six * 2); }
+    if (level > 0 || hot) for (i = 0; i < 4; i++) { var hit = c.charAt(off + i) === "x"; if (hit || hot > 2) snare((hit ? 0.075 : 0.028) + 0.012 * hot, i * six); }
+    if (hot) { tone(BRASS[n % 8], len * 0.5, "sawtooth", 0.028 + 0.006 * hot, 0, 0); if (hot > 2) tone(BRASS[n % 8] * 2, len * 0.25, "sawtooth", 0.02, 0, six * 3); }
+  }
   function buzz(ms) {
     // the browser only allows a buzz once the player has really touched the page
     try { if (!muted && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) {}
@@ -260,6 +284,8 @@
     power: function () { [660, 880, 1320].forEach(function (f, i) { tone(f, 0.14, "square", 0.07, 0, i * 0.06); }); },
     saved: function () { tone(220, 0.25, "square", 0.1, 660); thud(0.4); buzz(60); },
     gate: function () { cheerAt = now; roar(0.5); [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.2, "triangle", 0.16, 0, i * 0.07); }); buzz(40); },
+    truck: function (n) { thud(0.75); roar(0.25 + 0.05 * n); tone(110, 0.22, "square", 0.12, 42); tone(NOTES[Math.min(n, 9)], 0.2, "triangle", 0.13, NOTES[Math.min(n, 9)] * 1.5, 0.03); buzz(35); },
+    drill: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tone(f, 0.16, "triangle", 0.12, 0, i * 0.06); }); buzz([20, 40, 20]); },
     mark: function () { tone(523, 0.12, "triangle", 0.14); tone(784, 0.18, "triangle", 0.14, 0, 0.1); },
     hit: function () { tone(220, 0.3, "sine", 0.12, 110); thud(0.3); buzz(40); },
     over: function () { [392, 330, 262].forEach(function (f, i) { tone(f, 0.26, "triangle", 0.12, 0, i * 0.15); }); }
@@ -298,7 +324,7 @@
     if (sized === w + "x" + h + "x" + dpr) return;               // a phone's address bar sliding away is no reason to start over
     if (sized && S && S.phase === "play") pause();               // the ball's place on the field moves with the width: give the player a beat
     sized = w + "x" + h + "x" + dpr;
-    W = w; H = h;
+    W = w; H = h; DPR = dpr;
     canvas.style.height = H + "px";
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
@@ -336,20 +362,46 @@
   function sweetHalf() { return 0.07 + 0.08 * rookieAt(played); }
   function gaugeNow() { return 0.5 - 0.5 * Math.cos(now * 5.4); }
   // every point is filed under where it came from, so the final score can be shown as a sum
-  function times() { return (S.mult || 1) * (S.hotT > 0 ? 2 : 1); }      // what a point is worth right now
+  function times() { return (S.mult || 1) * (S.hotT > 0 ? S.hot || 2 : 1); }      // what a point is worth right now
   function addPts(n, why) { n *= times(); S.pts += n; S.br[why || "bonus"] = (S.br[why || "bonus"] || 0) + n; }
 
-  // Momentum: close calls, kicks through the uprights, corn and pins fill the meter. Full, it is double points for
-  // as long as it lasts, and doing more of the same keeps it going.
-  var MO = { secs: 8, close: 0.2, kick: 0.34, corn: 0.035, big: 0.1, pin: 0.5, perfect: 0.25 };
+  // Momentum: tackles, close calls, kicks through the uprights, corn and pins fill the meter. Full, it is double points for
+  // as long as it lasts. Doing more of the same keeps it going, and filling it again while it lasts makes it 3X, 4X, 5X.
+  var MO = { secs: 8, close: 0.2, kick: 0.34, corn: 0.035, big: 0.1, pin: 0.5, perfect: 0.25, truck: 0.24, top: 5 };
+  function heatNeed() { return 1 + 0.5 * (S.hot - 2); }     // each step up takes more than the last
   function momentum(n) {
     if (S.phase !== "play") return;
-    if (S.hotT > 0) { S.hotT = Math.min(MO.secs, S.hotT + n * MO.secs * 0.4); return; }
-    S.mo += n;
-    if (S.mo < 1) return;
-    S.mo = 0; S.hotT = MO.secs; S.hotAt = now; cheerAt = now;
-    floaters.push({ text: "MOMENTUM: DOUBLE POINTS", life: -0.4, color: GOLD });
-    roar(0.8); tone(330, 0.3, "sawtooth", 0.05, 990); shake = Math.max(shake, 6); buzz(40);
+    if (S.hotT > 0) {
+      S.hotT = Math.min(MO.secs, S.hotT + n * MO.secs * 0.4);
+      if (S.hot >= MO.top) return;
+      S.heat += n;
+      if (S.heat < heatNeed()) return;
+      S.heat = 0; S.hot += 1; S.hotT = MO.secs;
+    } else {
+      S.mo += n;
+      if (S.mo < 1) return;
+      S.mo = 0; S.heat = 0; S.hot = 2; S.hotT = MO.secs;
+    }
+    S.hotAt = now; cheerAt = now; S.hotMax = Math.max(S.hotMax, S.hot);
+    floaters.push({ text: S.hot === 2 ? "MOMENTUM: DOUBLE POINTS" : S.hot + "X POINTS", life: -0.4, color: GOLD, big: true });
+    roar(0.8); tone(330, 0.3, "sawtooth", 0.05, 990); shake = Math.max(shake, 6); cam.kick = 0.06; buzz(40);
+    if (S.hot > 3) fireworks();
+  }
+
+  // The tackle: dive onto a player, a cameraman or the sky cam from above and he goes down, and the ball bounces back up.
+  // Each one inside CHAIN.secs of the last is worth more than the one before it. Miss, and there is only grass.
+  var TRUCK = { pay: 15, top: 8, secs: 6, grace: 0.12 };
+  function canTruck(o, by, crest, dt) { return o.kind !== "gate" && now - S.diveAt < TRUCK.grace && S.vy > 120 && by - S.vy * dt < crest + 10; }
+  function truck(o) {
+    S.chain = now - S.chainAt < TRUCK.secs ? S.chain + 1 : 1; S.chainAt = now; S.chainMax = Math.max(S.chainMax, S.chain); S.trucks += 1;
+    var n = Math.min(TRUCK.top, S.chain), pay = TRUCK.pay * n, x = o.x + o.w / 2 - S.dist;
+    o.down = true; o.downAt = now; o.flung = o.kind === "jump" || o.kind === "cam"; o.passed = true;
+    S.vy = PUNT * 0.94; S.floatLeft = 0.9; S.safe = Math.max(S.safe, 0.45); S.sq = 1; diving = false; S.diveAt = -9; S.freeze = 0.06;
+    addPts(pay, "trucks");
+    floaters.push({ text: (n > 1 ? n + " IN A ROW  +" : "TRUCKED  +") + pay * times(), life: 0, color: n > 1 ? GOLD : "#fff", big: n > 2 });
+    shake = Math.max(shake, 8 + n); cam.kick = 0.05 + 0.01 * n; cheerAt = now; S.bamAt = now; S.bamY = S.y;
+    sfx.truck(n); burst(x, S.y, 12 + n * 4); dust(x, S.y, 8);
+    momentum(MO.truck);
   }
 
   // The coffin corner. Fields are 100 yards, with an end zone at each end of every one, so a goal line comes by every
@@ -385,7 +437,8 @@
   function endQuarter(q) {
     var pay = q <= 4 ? QUARTER.bonus[q - 1] : QUARTER.overtime;
     addPts(pay);
-    S.nextX = Math.max(S.nextX, S.dist + VW + 300);        // a breather before the next one starts
+    S.nextX = Math.max(S.nextX, S.dist + VW + 720);        // a breather before the next one starts, with a river of corn through it
+    for (var rk = 0; rk < 16; rk++) S.kernels.push({ x: S.dist + VW + 60 + rk * 36, y: 215 + 78 * Math.sin(rk * 0.42 + q), got: false, ph: rk * 0.3, free: true });
     var gold = q === 2 || q === 4;                         // halftime and the final whistle each pay a golden spin
     if (gold) goldSpin();
     floaters.push({ text: (q === 1 ? "END OF 1ST QUARTER" : q === 2 ? "HALFTIME" : q === 3 ? "END OF 3RD QUARTER" : q === 4 ? "FINAL WHISTLE" : "OVERTIME") + "  +" + pay * times() + (gold ? "  \u00B7  GOLDEN SPIN" : ""), life: -0.5, color: GOLD });
@@ -461,6 +514,7 @@
     } else if (lives <= 0) {                               // a new game
       lives = LIVES + extraLives; gameLives = lives; extraLives = 0; carry = 0; save("rollcorn-hang-extra", 0);
       gameFeed = 0; gameSpins = 0; gameGolds = 0;
+      if (played > 0 && games.length) sceneBase = (sceneBase + 1) % SCENES.length;
     }
     stepUp();
     S.base = carry; S.pts = carry;
@@ -477,7 +531,7 @@
     // the kick: how well the tap was timed against the gauge
     var g = gaugeNow();
     if (Math.abs(g - SWEET) <= 0.07 + 0.08 * S.rookie) {
-      S.kick = "perfect"; S.vy = PUNT * 1.14; S.safe = 1.6; S.pts += POINTS.perfect * (doubleNext ? 2 : 1); S.br.bonus = POINTS.perfect * (doubleNext ? 2 : 1);
+      S.kick = "perfect"; S.perfect = 1; S.vy = PUNT * 1.14; S.safe = 1.6; S.pts += POINTS.perfect * (doubleNext ? 2 : 1); S.br.bonus = POINTS.perfect * (doubleNext ? 2 : 1);
       burst(BX, FEET - 34, 26); shake = 7; cheerAt = now; S.mo = MO.perfect; roar(0.4);
       floaters.push({ text: "PERFECT PUNT  +" + POINTS.perfect * (doubleNext ? 2 : 1), life: 0, color: GOLD });
       tone(660, 0.12, "triangle", 0.12); tone(990, 0.2, "triangle", 0.12, 0, 0.09);
@@ -530,7 +584,7 @@
       start(); return;
     }
     if (S.phase !== "play") return;
-    S.vy = TAP;
+    S.vy = TAP; diving = false;                            // a tap always pulls out of a dive
     S.floatLeft = 0.9;
     S.sq = 1;
     S.taps.push(S.t);
@@ -1480,7 +1534,8 @@
     if (spun === 0 && spins === 0 && S.newSpins === 0) S.newSpins = 1;   // a first spin on the house, however short the first punt
     spins += S.newSpins;
     save("rollcorn-hang-spins", spins);
-    S.goalDone = goalCount();
+    S.goalDone = goalCount(); drillEnd();
+    trucksEver += S.trucks; save("rollcorn-hang-trucks", trucksEver);
     gameSpins += spins - spinsWas + (S.golds || 0); gameGolds += S.golds || 0;
     if (lives <= 0 && (gameSpins || gameFeed)) {             // the machine opens by saying what this game put into it
       ui.msg = (gameSpins ? "YOUR GAME EARNED " + gameSpins + (gameSpins === 1 ? " SPIN" : " SPINS") + (gameGolds ? " (" + gameGolds + " GOLDEN)" : "") : "") +
@@ -1570,12 +1625,13 @@
 
   // where this punt's points came from, as a sum; it is read out under the game, not on the field
   function scoreSum() {
-    var br = S.br, got = S.pts - S.base, air = Math.floor(br.air || 0), kn = Math.round(br.kernels || 0), kk = Math.round(br.kicks || 0), cl = Math.round(br.close || 0), pn = Math.round(br.pins || 0);
-    var bonus = Math.max(0, got - air - kn - kk - cl - pn), parts = [S.t.toFixed(1) + " seconds in the air, " + air];
+    var br = S.br, got = S.pts - S.base, air = Math.floor(br.air || 0), kn = Math.round(br.kernels || 0), kk = Math.round(br.kicks || 0), cl = Math.round(br.close || 0), pn = Math.round(br.pins || 0), tk = Math.round(br.trucks || 0);
+    var bonus = Math.max(0, got - air - kn - kk - cl - pn - tk), parts = [S.t.toFixed(1) + " seconds in the air, " + air];
     if (kn) parts.push("corn " + kn);
     if (kk) parts.push("kicks good " + kk);
     if (cl) parts.push("close calls " + cl);
     if (pn) parts.push("pins " + pn);
+    if (tk) parts.push("tackles " + tk);
     if (bonus) parts.push("bonuses " + bonus);
     return "This punt: " + parts.join(" + ") + " = " + got.toLocaleString("en-US") + ".";
   }
@@ -1609,12 +1665,101 @@
     save(goalKey, goal.id + "|" + goalN.toFixed(1)); goalShow();
     return false;
   }
+  // Drills: three on the go at all times, each replaced as it is done. Three done is a step up the depth chart, and the
+  // drills get longer as the rank gets higher. "one" counts a single punt; the rest add up from punt to punt.
+  var DRILLS = {
+    truck: { n: [3, 6, 10, 16], text: "Dive on # players", got: function () { return S.trucks; } },
+    corn: { n: [12, 25, 40, 60], one: true, text: "Catch # corn in one punt", got: function () { return Math.max(0, S.got - (S.drillPay || 0)); } },
+    perfect: { n: [1, 3, 5, 8], text: "Hit # perfect punt@", got: function () { return S.perfect; } },
+    pins: { n: [1, 3, 5, 8], text: "Pin # punt@", got: function () { return S.pins; } },
+    close: { n: [3, 8, 14, 22], text: "Make # close calls", got: function () { return S.closes; } },
+    chain: { n: [2, 3, 4, 6], one: true, text: "Dive on # in a row", got: function () { return S.chainMax; } },
+    heat: { n: [2, 3, 4, 5], one: true, text: "Reach #X points", got: function () { return S.hotMax > 1 ? S.hotMax : 0; } },
+    gates: { n: [2, 4, 8, 12], text: "Kick # through the uprights", got: function () { return S.gates; } },
+    score: { n: [250, 500, 900, 1600], one: true, text: "Score # on one punt", got: function () { return Math.max(0, Math.floor(S.pts - S.base)); } },
+    air: { n: [20, 30, 45, 60], one: true, text: "Stay up # seconds", got: function () { return Math.floor(S.t); } },
+    caught: { n: [1, 3, 5, 8], text: "Catch # power-up@", got: function () { return S.caught || 0; } }
+  };
+  var DRILL_ORDER = ["truck", "corn", "perfect", "pins", "close", "chain", "air", "gates", "heat", "score", "caught"];
+  var RANKS = ["Walk-on", "Redshirt", "Special teams", "Second string", "Starter", "Captain", "All-Conference", "All-American", "Legend"];
+  var drill = { rank: 0, stars: 0, next: 3, on: [] };
+  function rankName(r) { return r < RANKS.length ? RANKS[r] : "Legend " + (r - RANKS.length + 2); }
+  function drillLevel() { return Math.min(3, Math.floor(drill.rank / 2)); }
+  function drillNew(id) { return { id: id, need: DRILLS[id].n[drillLevel()], had: 0, done: false }; }
+  function drillSave() { save("rollcorn-hang-drills", JSON.stringify(drill)); }
+  function drillLoad() {
+    var d = null;
+    try { d = JSON.parse(loadText("rollcorn-hang-drills") || "null"); } catch (e) { d = null; }
+    if (d && Array.isArray(d.on)) {
+      drill.rank = Math.max(0, Math.floor(Number(d.rank)) || 0); drill.stars = clamp(Math.floor(Number(d.stars)) || 0, 0, 2); drill.next = Math.max(0, Math.floor(Number(d.next)) || 0);
+      drill.on = d.on.filter(function (x) { return x && Object.prototype.hasOwnProperty.call(DRILLS, x.id) && Number(x.need) > 0; }).slice(0, 3).map(function (x) { return { id: x.id, need: Number(x.need), had: Number(x.had) || 0, done: !!x.done }; });
+    }
+    drillFill();
+  }
+  drillLoad();
+  function drillFill() {                                 // done ones go, new ones come up
+    drill.on = drill.on.map(function (d) { return d.done ? null : d; });
+    while (drill.on.length < 3) drill.on.push(null);
+    for (var i = 0; i < 3; i++) while (!drill.on[i]) {
+      var id = DRILL_ORDER[drill.next++ % DRILL_ORDER.length];
+      if (drill.next === 4 && !drill.rank && !drill.stars) { drill.next = 3; id = DRILL_ORDER[i]; }                    // a new player starts with the first three
+      if (!drill.on.some(function (d) { return d && d.id === id; })) drill.on[i] = drillNew(id);
+    }
+  }
+  function drillAt(d) { return d.done ? d.need : Math.min(d.need, d.had + (S && (S.phase === "play" || S.phase === "dead") ? DRILLS[d.id].got() : 0)); }
+  function drillText(d) { return DRILLS[d.id].text.replace("#", d.need.toLocaleString("en-US")).replace("@", d.need === 1 ? "" : "s"); }
+  function drillTick() {                                 // in the air: has one just been done?
+    for (var i = 0; i < 3; i++) {
+      var d = drill.on[i];
+      if (d.done || drillAt(d) < d.need) continue;
+      d.done = true; d.doneAt = now; drill.stars += 1; S.drills = (S.drills || 0) + 1;
+      var pay = 15 * (drillLevel() + 1); S.got += pay; S.drillPay = (S.drillPay || 0) + pay;       // what a drill pays does not count as corn caught
+      floaters.push({ text: "DRILL DONE: " + drillText(d).toUpperCase(), life: -0.7, color: "#fff" });
+      sfx.drill(); burst(VW / 2, 120, 24);
+      if (drill.stars >= 3) {
+        drill.stars = 0; drill.rank += 1; S.rankUp = rankName(drill.rank); spins += 2; save("rollcorn-hang-spins", spins);
+        floaters.push({ text: "PROMOTED: " + S.rankUp.toUpperCase(), life: -1.2, color: GOLD, big: true }); fireworks(); roar(0.9);
+      }
+      drillSave();
+    }
+  }
+  function drillEnd() {                                  // the punt is down: what adds up is kept
+    drill.on.forEach(function (d) { if (!d.done && !DRILLS[d.id].one) d.had = Math.min(d.need, d.had + DRILLS[d.id].got()); });
+    S.drillCard = drill.on.map(function (d) { return { text: drillText(d), at: d.done ? d.need : DRILLS[d.id].one ? Math.min(d.need, DRILLS[d.id].got()) : d.had, need: d.need, done: d.done }; });
+    S.rankShown = rankName(drill.rank); S.starsShown = drill.stars;
+    drillFill(); drillSave();
+  }
+  // the card: rank, how far to the next one, and the three drills with how far along each is
+  function drillCard(top, age) {
+    var list = S.phase === "over" && S.drillCard ? S.drillCard : drill.on.map(function (d) { return { text: drillText(d), at: drillAt(d), need: d.need, done: d.done }; });
+    var w = Math.min(VW - 24, 320), x = VW / 2 - w / 2, h = 98, e = clamp((age === undefined ? 1 : age - 0.12) / 0.25, 0, 1), i;
+    if (e <= 0) return;
+    ctx.save(); ctx.globalAlpha = e; ctx.translate(0, (1 - e) * 14);
+    panel(x, top, w, h);
+    ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.font = "700 15px " + DISPLAY; ctx.fillStyle = "#fff"; ctx.fillText(rankName(drill.rank), x + 12, top + 15);
+    for (i = 0; i < 3; i++) { ctx.fillStyle = i < drill.stars ? GOLD : "#3A3E46"; ctx.beginPath(); ctx.ellipse(x + w - 18 - (2 - i) * 20, top + 15, 8, 4.6, -0.4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.textAlign = "right"; ctx.font = "700 11px " + LABEL; ctx.fillStyle = "#AEB4BE"; ctx.fillText(3 - drill.stars + " to " + rankName(drill.rank + 1), x + w - 76, top + 16);
+    list.forEach(function (d, k) {
+      var y = top + 38 + k * 21, part = clamp(d.at / d.need, 0, 1) * clamp(e * 1.4, 0, 1);
+      ctx.fillStyle = "#2B2E35"; ctx.fillRect(x + 12, y + 8.5, w - 24, 2.5); ctx.fillStyle = GOLD; ctx.fillRect(x + 12, y + 8.5, (w - 24) * part, 2.5);
+      ctx.textAlign = "left"; ctx.font = "700 13px " + LABEL; ctx.fillStyle = d.done ? GOLD : "#E9ECF0"; ctx.fillText(d.text, x + 12, y);
+      ctx.textAlign = "right"; ctx.fillText(d.done ? "Done" : d.at.toLocaleString("en-US") + " / " + d.need.toLocaleString("en-US"), x + w - 12, y);
+    });
+    ctx.restore();
+  }
   // A challenge: a shared link carries the score to beat.
   var rival = 0;
   try { rival = Math.min(999999, Math.max(0, parseInt((/[?&]beat=(\d{1,6})/.exec(location.search) || [])[1], 10) || 0)); } catch (e) { rival = 0; }
   // The walkthrough: only on a first-ever punt, one short prompt at a time.
   var tutor = played === 0, tutorStep = 0;
+  var trucksEver = load("rollcorn-hang-trucks");
   function tutorText() {
+    if (S.phase === "play" && !tutor && trucksEver + S.trucks < 3 && S.t > 2) {                // and until it has been done a few times, when to dive on somebody
+      for (var ti = 0; ti < S.obs.length; ti++) {
+        var to = S.obs[ti], tg = to.x - S.dist - BX;
+        if (to.kind !== "gate" && !to.down && !to.passed && tg > 0 && tg < 330 && S.y < crestOf(to) - 40) return (COARSE ? "DRAG DOWN" : "DOWN ARROW") + " WHEN THE RING CLOSES";
+      }
+    }
     if (S.phase === "play" && pinsEver < 2 && S.pin < 0) {  // until it has been done twice, say what the gold is for
       var gap = goalX(openGoal(S.dist + BX)) - S.dist - BX;
       if (gap < 460 && gap > 40) return (COARSE ? "DRAG DOWN" : "DOWN ARROW") + ": DIVE INTO THE GOLD";
@@ -1848,6 +1993,7 @@
     else if (k === "rollcorn-hang-pot") pot = load(k) || pot;
     else if (k === "rollcorn-hang-cob") cob = load(k) % COB;
     else if (k === "rollcorn-hang-xp") xp = load(k);
+    else if (k === "rollcorn-hang-drills") drillLoad();
     else if (k === "rollcorn-hang-spun") spun = load(k);
     else if (k === "rollcorn-hang-refill") refillAt = load(k) || refillAt;
     else if (k === "rollcorn-hang-next2x") doubleNext = load(k) === 1;
@@ -1868,7 +2014,7 @@
     if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") diving = false;
   });
   document.addEventListener("keydown", function (e) {
-    if ((e.key === "ArrowDown" || e.key === "s" || e.key === "S") && S.phase === "play" && !paused) { e.preventDefault(); diving = true; held = false; }
+    if ((e.key === "ArrowDown" || e.key === "s" || e.key === "S") && S.phase === "play" && !paused) { e.preventDefault(); if (!e.repeat) { diving = true; held = false; } }
   });
   document.addEventListener("keydown", function (e) {
     if (e.key !== " " && e.key !== "Enter" && e.key !== "ArrowUp") return;
@@ -1947,8 +2093,7 @@
     now += dt;
     shake = Math.max(0, shake - dt * 24);
     flash = Math.max(0, flash - dt * 5);
-    tod = S.phase === "over" ? lerp(tod, 0, Math.min(1, dt * 2.5))      // the day comes back with the ball
-                             : lerp(tod, clamp(S.t / QUARTER.secs, 0, 2), Math.min(1, dt * 0.8));
+    weather(dt); camera(dt);
     popTick(dt); flyTick(dt);
     if (!idleGift && S.phase === "over" && lives <= 0 && ui.state === "idle" && now - lastInput > CARE.idleSecs && S.wait > CARE.idleSecs) {
       idleGift = true;                                     // a long pause at game over, once a visit: one on the house, and it cannot miss
@@ -1983,7 +2128,7 @@
     if (S.phase === "over") {
       S.wait += dt;
       if (S.rw < 1) {
-        S.rw = Math.min(1, S.rw + dt / 0.95);
+        S.rw = Math.min(1, S.rw + dt / 0.6);
         var back = 1 - Math.pow(1 - S.rw, 3);
         S.dist = S.rewindFrom * (1 - back);
         S.y = lerp(FLOOR, FEET - 9, back) - Math.sin(Math.PI * back) * 130;
@@ -2000,7 +2145,7 @@
       if (S.y < FLOOR) {
         S.vy = Math.min(S.vy + GRAV * dt, 700); S.y += S.vy * dt; S.spin += dt * 14;
         if (S.y >= FLOOR) { S.y = FLOOR; thud(0.3); dust(BX, FEET, 10); divot(BX, FEET, 12); S.wait = 0.15; }
-      } else if (S.wait > 0.4) finish();
+      } else if (S.wait > 0.3) finish();
       return;
     }
 
@@ -2038,12 +2183,11 @@
         tone(660, 0.07, "triangle", 0.07); tone(990, 0.1, "triangle", 0.07, 0, 0.07);
       }
     }
-    S.beatT -= raw;                                        // a quiet pulse that quickens with the ball
+    S.beatT -= raw;                                        // a drumline that quickens with the ball
     if (S.beatT <= 0) {
       S.beatT += BEAT * 2 * 210 / Math.max(210, S.speed - (S.superT > 0 ? SUPER.speed : 0));
       S.beatN += 1;
-      if (S.beatN % 2) tone(62, 0.11, "sine", 0.07, 38); else tone(1900, 0.012, "triangle", 0.012);
-      if (S.beatN % 8 === 7) tone(S.q % 2 ? 196 : 147, 0.16, "triangle", 0.03);
+      drumline(S.beatN, BEAT * 2 * 210 / Math.max(210, S.speed), S.hotT > 0 ? S.hot : 0, S.q > 0 || S.mo > 0.45 ? 1 : 0);
     }
     if (Math.floor(S.t / QUARTER.secs) > S.q) { S.q += 1; endQuarter(S.q); }
     if (rival && !S.beatRival && S.base <= rival && S.pts > rival) {          // past the score on the challenge link, on the punt that passes it
@@ -2060,19 +2204,20 @@
     }
     S.dist += S.speed * dt;
     var dive = diving && S.dreaming <= 0;
-    if (dive && !S.dove) { S.dove = true; }
+    if (dive) { S.dove = true; S.diveAt = now; }
     var glide = held && !dive && S.windT > 0;                      // a tailwind: hold, and the ball stays up for as long as it blows
     S.floating = held && !dive && S.vy > 0 && (glide || S.floatLeft > 0);   // holding after a tap: the ball hangs, for a moment
     if (S.floating && !glide) S.floatLeft -= raw;
     var weight = S.dreaming > 0 ? 0.45 : dive ? 3 : S.floating ? 0.22 : 1;
-    if (dive && S.vy < 0) S.vy *= Math.max(0, 1 - dt * 14);     // a dive cuts the climb short
+    if (dive && S.vy < 0) S.vy = 0;                              // a dive cuts the climb short, there and then, so it can be timed
     if (glide && S.vy >= 0) S.vy *= Math.max(0, 1 - dt * 9);       // riding the wind: it levels off and holds
     else S.vy = Math.min(S.vy + GRAV * weight * dt, S.dreaming > 0 ? 300 : dive ? 980 : S.floating ? 110 : 640);
     S.y += S.vy * dt;
     S.spin += dt * 9;
     if (S.y < R + 2) { S.y = R + 2; S.vy = Math.max(S.vy, 0); }
     S.trail.push({ x: S.dist, y: S.y });
-    if (S.trail.length > 8) S.trail.shift();
+    if (S.trail.length > 14) S.trail.shift();
+    if (S.hotT > 0 && !CALM && Math.random() < raw * 22 * S.hot) particles.push({ kind: "ember", x: BX - 4, y: S.y + (Math.random() - 0.5) * 12, vx: (Math.random() - 0.5) * 60, vy: -20 - Math.random() * 70, life: 0, max: 0.35 + Math.random() * 0.45, size: 1.4 + Math.random() * 2.2 });
     addPts(POINTS.second * dt, "air");
     var sn = spinsFor(S.pts - S.base);
     if (sn > (S.spinN || 0)) {                             // a segment of the meter just filled: a spin for the machine
@@ -2139,6 +2284,7 @@
         S.obs.splice(i, 1);
         continue;
       }
+      if (hit !== hitWas && canTruck(o, by, crest, dt)) { hit = hitWas; truck(o); by = S.y; continue; }
       if (hit !== hitWas) killer = o;                    // remembered, so whoever stopped the punt can enjoy it
       if (bx > o.x - R && bx < o.x + o.w + R) {
         var room = crest - by - R;
@@ -2254,7 +2400,8 @@
       S.bestGold = S.base < S.bestPtsWas;                  // only the punt that began below the old best earns the golden spin; it is banked when the punt lands
       floaters.push({ text: S.bestGold ? "NEW BEST!  GOLDEN SPIN" : "NEW BEST!", life: 0, color: GOLD });
     }
-    if (S.hotT > 0) S.hotT -= raw;
+    if (S.hotT > 0) { S.hotT -= raw; if (S.hotT <= 0) { S.hot = 0; S.heat = 0; } }
+    drillTick();
     var lay = openGoal(bx);                              // corn leads down into the gold as an open goal line comes up
     if (S.laid < lay && goalX(lay) - S.dist < VW + 260) {
       S.laid = lay;
@@ -2341,7 +2488,10 @@
     limb(p.neck[0] + 1, p.neck[1] + 5, p.ne[0], p.ne[1], p.nh[0], p.nh[1], 5.6, k.jersey, k.jerseyLit);   // the near arm, over everything
     ctx.fillStyle = k.glove; ctx.beginPath(); ctx.arc(p.nh[0], p.nh[1], 2.7, 0, Math.PI * 2); ctx.arc(p.fh[0], p.fh[1], 2.4, 0, Math.PI * 2); ctx.fill();
   }
-  function footShadow(x, w) { ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.ellipse(x, FEET + 1, w, 3.2, 0, 0, Math.PI * 2); ctx.fill(); }
+  function footShadow(x, w) {                          // four banks of lights: one dark shadow under him, and two long faint ones
+    ctx.fillStyle = "rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(x - w * 1.5, FEET - 3, w * 1.7, 2.4, 0.13, 0, Math.PI * 2); ctx.ellipse(x + w * 1.5, FEET - 3, w * 1.7, 2.4, -0.13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.ellipse(x, FEET + 1, w, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  }
   function player(x, y, k, pose, num) {
     ctx.save(); ctx.translate(x, y); ctx.scale(k.dir, 1);
     athlete(pose || POSE.stand, k, num || "4");
@@ -2355,58 +2505,63 @@
   // The ball. The finishes differ only in color: the same ball, laces and light on all of them.
   var SKINS = { football: ["#C67A42", "#8A4A20", "#4A230C", "#F4F1E8", "#FFFFFF"], popcorn: ["#FFFFFF", "#DADEE3", "#8F98A3", "#17171A", "#17171A"], cob: ["#FFE071", GOLD, "#A87F00", "#0D0D0F", "#0D0D0F"],
                 gold: ["#FFF3BE", "#F0BE1E", "#8C6400", "#FFF9DE", "#6B4C00"], pig: ["#54545C", "#1B1B1F", "#050506", GOLD, GOLD], dog: ["#2A2D35", "#0E1014", "#000000", "#FFE55C", "#FFE55C"] };
-  function drawBall(x, y, spin) {
-    var c = SKINS[ballId] || SKINS.football, key = "ball" + ballId, skin = grads[key], halo = grads.ballhalo;
-    if (!skin) { skin = gradKeep(key, ctx.createRadialGradient(-2, -5, 1, 0, 0, 15)); skin.addColorStop(0, c[0]); skin.addColorStop(0.45, c[1]); skin.addColorStop(1, c[2]); }
-    if (!halo) { halo = gradKeep("ballhalo", ctx.createRadialGradient(0, 0, 4, 0, 0, 30)); halo.addColorStop(0, "rgba(255,255,255,.34)"); halo.addColorStop(1, "rgba(255,255,255,0)"); }
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = halo; ctx.fillRect(-30, -30, 60, 60);                                                // a little light round it, so it is never lost against the crowd
-    ctx.rotate(spin);
-    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.bezierCurveTo(-9, -6.6, -4, -8.4, 0, -8.4); ctx.bezierCurveTo(4, -8.4, 9, -6.6, 14, 0); ctx.bezierCurveTo(9, 6.6, 4, 8.4, 0, 8.4); ctx.bezierCurveTo(-4, 8.4, -9, 6.6, -14, 0); ctx.closePath();
-    ctx.fillStyle = skin; ctx.fill();
-    ctx.strokeStyle = ballId === "dog" ? "#FFE55C" : "rgba(255,255,255,.4)"; ctx.lineWidth = ballId === "dog" ? 1.5 : 0.8; ctx.stroke();
-    ctx.save(); ctx.clip();
-    ctx.strokeStyle = c[3]; ctx.lineWidth = 2.1;
-    ctx.beginPath(); ctx.moveTo(-8.4, -9); ctx.quadraticCurveTo(-6.6, 0, -8.4, 9); ctx.moveTo(8.4, -9); ctx.quadraticCurveTo(6.6, 0, 8.4, 9); ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = c[4]; ctx.lineWidth = 1.2; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(-4.6, -2.6); ctx.quadraticCurveTo(0, -3.6, 4.6, -2.6);
-    for (var l = -3.6; l <= 3.7; l += 2.4) { ctx.moveTo(l, -5); ctx.lineTo(l, -0.9); }
+  // It turns over and rolls as it flies, but the light on it stays where the lights are.
+  function drawBall(x, y, spin, roll) {
+    var c = SKINS[ballId] || SKINS.football, key = "ball" + ballId, lit = grads[key], halo = grads.ballhalo, dark = grads.balldark, rim = grads.ballrim, i;
+    if (!lit) { lit = gradKeep(key, ctx.createRadialGradient(-5, -8, 0.5, -1, -2, 17)); lit.addColorStop(0, c[0]); lit.addColorStop(0.5, c[1]); lit.addColorStop(1, c[2]); }
+    if (!halo) { halo = gradKeep("ballhalo", ctx.createRadialGradient(0, 0, 4, 0, 0, 34)); halo.addColorStop(0, "rgba(255,255,255,.38)"); halo.addColorStop(1, "rgba(255,255,255,0)"); }
+    if (!dark) { dark = gradKeep("balldark", ctx.createLinearGradient(0, -12, 0, 14)); dark.addColorStop(0, "rgba(255,255,255,.30)"); dark.addColorStop(0.32, "rgba(255,255,255,0)"); dark.addColorStop(0.55, "rgba(0,0,0,0)"); dark.addColorStop(1, "rgba(0,0,0,.62)"); }
+    if (!rim) { rim = gradKeep("ballrim", ctx.createRadialGradient(-3, -4, 11, -3, -4, 20)); rim.addColorStop(0, "rgba(160,200,255,0)"); rim.addColorStop(1, "rgba(170,205,255,.7)"); }
+    roll = roll || 0;
+    ctx.save(); ctx.translate(x, y); ctx.scale(1.14, 1.14);
+    ctx.fillStyle = halo; ctx.fillRect(-34, -34, 68, 68);                                                // a little light round it, so it is never lost against the crowd
+    ctx.save(); ctx.rotate(spin);
+    ctx.beginPath(); ctx.moveTo(-14.4, 0); ctx.bezierCurveTo(-9.5, -6.4, -4.4, -8.7, 0, -8.7); ctx.bezierCurveTo(4.4, -8.7, 9.5, -6.4, 14.4, 0); ctx.bezierCurveTo(9.5, 6.4, 4.4, 8.7, 0, 8.7); ctx.bezierCurveTo(-4.4, 8.7, -9.5, 6.4, -14.4, 0); ctx.closePath();
+    ctx.clip();
+    ctx.rotate(-spin); ctx.fillStyle = lit; ctx.fillRect(-16, -16, 32, 32); ctx.rotate(spin);             // leather, lit from above whichever way it points
+    ctx.strokeStyle = "rgba(0,0,0,.28)"; ctx.lineWidth = 0.7; ctx.beginPath();                            // the seams, coming round as it rolls
+    for (i = 0; i < 4; i++) { var sa = roll + i * Math.PI / 2; if (Math.cos(sa) > 0) { var sy = Math.sin(sa) * 11; ctx.moveTo(-14.4, 0); ctx.quadraticCurveTo(0, sy * 1.55, 14.4, 0); } }
     ctx.stroke();
+    ctx.strokeStyle = c[3]; ctx.lineWidth = 2.3;
+    ctx.beginPath(); ctx.moveTo(-8.6, -9); ctx.quadraticCurveTo(-6.6, 0, -8.6, 9); ctx.moveTo(8.6, -9); ctx.quadraticCurveTo(6.6, 0, 8.6, 9); ctx.stroke();
+    var face = Math.cos(roll), ly = Math.sin(roll) * 7.6 - 2.4 * face;
+    if (face > 0.05) {                                                                                    // the laces, when they face us
+      ctx.strokeStyle = c[4]; ctx.lineWidth = 1.35; ctx.lineCap = "round"; ctx.globalAlpha = Math.min(1, face * 2);
+      ctx.beginPath(); ctx.moveTo(-5, ly); ctx.quadraticCurveTo(0, ly * 1.15, 5, ly);
+      for (i = -3.8; i <= 3.9; i += 1.9) { ctx.moveTo(i, ly - 2.1 * face); ctx.lineTo(i, ly + 2.1 * face); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    ctx.rotate(-spin); ctx.fillStyle = dark; ctx.fillRect(-16, -16, 32, 32); ctx.fillStyle = rim; ctx.fillRect(-16, -16, 32, 32);
+    ctx.restore();
+    if (ballId === "dog") { ctx.rotate(spin); ctx.strokeStyle = "#FFE55C"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, 14.2, 8.5, 0, 0, Math.PI * 2); ctx.stroke(); }
     ctx.restore();
   }
 
-  // An ear of corn, drawn around the current origin: the same ear shape,
-  // tilted the same 30 degrees, black with the same brick pattern of rounded gold corn.
+  // An ear of corn, drawn around the current origin. It is painted once, lit like everything else, and stamped from then on.
+  var EAR = { canvas: null, w: 40, h: 56, q: 4 };
+  function paintEar() {
+    var el = EAR.canvas = document.createElement("canvas"), c, g, r, i;
+    el.width = EAR.w * EAR.q; el.height = EAR.h * EAR.q; c = el.getContext("2d"); c.setTransform(EAR.q, 0, 0, EAR.q, EAR.w * EAR.q / 2, EAR.h * EAR.q / 2);
+    function ear(k) { c.beginPath(); c.moveTo(0, -24 * k); c.bezierCurveTo(7 * k, -23 * k, 10.5 * k, -11 * k, 10.5 * k, 2); c.bezierCurveTo(10.5 * k, 15 * k, 6 * k, 20 * k, 0, 20 * k); c.bezierCurveTo(-6 * k, 20 * k, -10.5 * k, 15 * k, -10.5 * k, 2); c.bezierCurveTo(-10.5 * k, -11 * k, -7 * k, -23 * k, 0, -24 * k); c.closePath(); }
+    ear(1.09); c.fillStyle = "#1A1200"; c.fill();
+    c.save(); ear(1); c.clip(); c.fillStyle = "#8A5A00"; c.fillRect(-20, -30, 40, 60);
+    for (r = 0; r < 12; r++) for (i = -3; i <= 2; i++) {
+      var turn = (i + 0.5 + (r % 2 ? 0.25 : -0.25)) / 3, x = Math.sin(turn * 1.35) * 11, w = 4.1 * Math.cos(turn * 1.2), y = -22 + r * 3.75;
+      c.fillStyle = i < -1 ? "#FFE27A" : i < 1 ? "#FFD021" : "#E0A100"; c.beginPath();
+      if (c.roundRect) c.roundRect(x - w / 2, y, w, 3.3, 1.3); else c.rect(x - w / 2, y, w, 3.3);
+      c.fill(); c.fillStyle = "rgba(255,255,255,.55)"; c.fillRect(x - w * 0.28, y + 0.5, w * 0.36, 0.9);
+    }
+    g = c.createLinearGradient(-11, 0, 11, 0); g.addColorStop(0, "rgba(255,255,255,.18)"); g.addColorStop(0.35, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(70,30,0,.55)"); c.fillStyle = g; c.fillRect(-20, -30, 40, 60);
+    c.restore();
+    [[-1, "#F4F1DF", "#B9B48F"], [1, "#D9D6BC", "#8D8968"]].forEach(function (h) {                      // the husk, peeled back at the foot of it
+      g = c.createLinearGradient(0, 4, 0, 25); g.addColorStop(0, h[1]); g.addColorStop(1, h[2]); c.fillStyle = g; c.strokeStyle = "#1A1200"; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(0, 25); c.bezierCurveTo(h[0] * 10, 23, h[0] * 13, 12, h[0] * 15, -1); c.bezierCurveTo(h[0] * 10, 8, h[0] * 5, 12, 0, 14); c.closePath(); c.fill(); c.stroke();
+    });
+  }
   function kernel(k) {
-    ctx.save();
-    ctx.rotate(Math.PI / 6);
-    ctx.scale(k * 0.33, k * 0.33);                       // the ear is 85 units tall
-    function ear() {
-      ctx.beginPath();
-      ctx.moveTo(0, -43);
-      ctx.bezierCurveTo(12, -43, 19.5, -23, 19.5, 2);
-      ctx.bezierCurveTo(19.5, 26, 13, 42, 0, 42);
-      ctx.bezierCurveTo(-13, 42, -19.5, 26, -19.5, 2);
-      ctx.bezierCurveTo(-19.5, -23, -12, -43, 0, -43);
-      ctx.closePath();
-    }
-    ctx.strokeStyle = INK; ctx.lineCap = "round"; ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.moveTo(0, 42); ctx.lineTo(0, 54); ctx.stroke();     // the stem
-    ear(); ctx.fillStyle = INK; ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = GOLD;
-    for (var row = 0, y = -44 + 1.1; y < 44; y += 10.5, row++) {
-      for (var x = -6.3 - 12.6 * 2 + (row % 2 ? -6.3 : 0) + 1.1; x < 22; x += 12.6) {
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(x, y, 10.4, 8.3, 3.4); else ctx.rect(x, y, 10.4, 8.3);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-    ear(); ctx.lineWidth = 5.5; ctx.lineJoin = "round"; ctx.stroke();
+    if (!EAR.canvas) paintEar();
+    ctx.save(); ctx.rotate(Math.PI / 6); ctx.scale(k * 0.72, k * 0.72);
+    ctx.drawImage(EAR.canvas, -EAR.w / 2, -EAR.h / 2, EAR.w, EAR.h);
     ctx.restore();
   }
 
@@ -2422,26 +2577,66 @@
     ctx.fill(); ctx.stroke();
   }
 
-  // The sky over the stadium: the last of the sunset at the kick, full night by the half.
+  // The night. Each quarter brings the next one, and each game starts one further on: a sunset, a clear night, rain, snow.
+  // Overtime is a blackout, with the crowd's phones lit. `wx` holds how much of each there is, so one runs into the next.
+  var SCENES = ["sunset", "clear", "rain", "snow"], wx = { rain: 0, snow: 0, black: 0 }, sceneBase = 0, drops = [];
+  (function () { for (var i = 0; i < 150; i++) drops.push({ x: Math.random(), y: Math.random(), z: 0.4 + 0.6 * Math.random(), p: Math.random() * 6 }); })();
+  function sceneNow() { return SCENES[(sceneBase + (S.q || 0)) % SCENES.length]; }
+  function weather(dt) {
+    var sc = sceneNow(), ot = S.phase === "play" && S.q >= 4, k = Math.min(1, dt * 0.9);
+    wx.rain = lerp(wx.rain, sc === "rain" ? 1 : 0, k); wx.snow = lerp(wx.snow, sc === "snow" ? 1 : 0, k); wx.black = lerp(wx.black, ot ? 1 : 0, k);
+    tod = lerp(tod, sc === "sunset" ? clamp(S.t / QUARTER.secs, 0, 1) * 1.1 : 2, k);
+  }
   function sky() {
     var t = Math.round(clamp(tod / 2, 0, 1) * 30) / 30, key = "sky" + t, g = grads[key], i;
     if (!g) {
-      g = gradKeep(key, ctx.createLinearGradient(0, 0, 0, GY));
-      g.addColorStop(0, mix("#0B1230", "#04060C", t)); g.addColorStop(0.35, mix("#2B2A55", "#0A0F1E", t)); g.addColorStop(0.62, mix("#8A4A3A", "#141B2C", t)); g.addColorStop(1, mix("#C98142", "#1B2334", t));
+      g = gradKeep(key, ctx.createLinearGradient(0, 0, 0, 230));
+      g.addColorStop(0, mix("#1A1F4A", "#03050B", t)); g.addColorStop(0.4, mix("#5B3466", "#081024", t)); g.addColorStop(0.75, mix("#E0683C", "#13213F", t)); g.addColorStop(1, mix("#FFB347", "#24365A", t));
     }
     ctx.fillStyle = g; ctx.fillRect(-20, -20, VW + 40, VH + 40);
-    ctx.fillStyle = "#fff";
-    for (i = 0; i < stars.length; i++) {
-      ctx.globalAlpha = (0.15 + 0.6 * t) * (0.6 + 0.4 * Math.sin(now * 1.4 + stars[i].p));
-      ctx.fillRect(stars[i].x * VW, stars[i].y * GY * 0.8, stars[i].r, stars[i].r);
+    var clouds = Math.max(wx.rain, wx.snow);
+    if (clouds < 0.95) {
+      ctx.fillStyle = "#fff";
+      for (i = 0; i < stars.length; i++) {
+        ctx.globalAlpha = (0.08 + 0.75 * t) * (0.55 + 0.45 * Math.sin(now * 1.4 + stars[i].p)) * (1 - clouds);
+        ctx.fillRect(((stars[i].x * VW * 1.2 - S.dist * 0.01) % (VW * 1.2) + VW * 1.2) % (VW * 1.2), stars[i].y * 420, stars[i].r, stars[i].r);
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
+    if (clouds > 0.02) {                               // low cloud, lit from below by the stadium
+      var cg = grads.cloud;
+      if (!cg) { cg = gradKeep("cloud", ctx.createLinearGradient(0, 0, 0, 230)); cg.addColorStop(0, "rgba(30,36,50,.9)"); cg.addColorStop(1, "rgba(120,132,158,.75)"); }
+      ctx.globalAlpha = clouds; ctx.fillStyle = cg; ctx.fillRect(-20, -20, VW + 40, 270); ctx.globalAlpha = 1;
+    }
+  }
+  // what falls between the camera and the play
+  function falling() {
+    var i, d, x, y;
+    if (wx.rain > 0.03) {
+      ctx.strokeStyle = "rgba(205,220,255," + (0.34 * wx.rain).toFixed(2) + ")"; ctx.lineWidth = 1.1; ctx.beginPath();
+      for (i = 0; i < drops.length; i++) {
+        d = drops[i]; y = ((d.y + now * 1.9 * d.z) % 1) * (VH + 40) - 20; x = ((d.x * VW * 1.4 - y * 0.24 - S.dist * d.z * 0.5) % (VW * 1.4) + VW * 1.4) % (VW * 1.4) - VW * 0.1;
+        ctx.moveTo(x, y); ctx.lineTo(x + 5 * d.z, y - 24 * d.z);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(220,232,255," + (0.4 * wx.rain).toFixed(2) + ")"; ctx.beginPath();                  // and where it lands
+      for (i = 0; i < 34; i++) { var b = Math.floor(now * 7 + i * 0.29), sx = dice(b * 1.7 + i * 11) * VW, sy = lerp(TOP + 8, VH, dice(b * 2.3 + i * 5)), sr = 5 * depth(sy); ctx.moveTo(sx + sr, sy); ctx.ellipse(sx, sy, sr, sr * 0.34, 0, 0, Math.PI * 2); }
+      ctx.stroke();
+    }
+    if (wx.snow > 0.03) {
+      ctx.fillStyle = "#fff"; ctx.globalAlpha = 0.85 * wx.snow; ctx.beginPath();
+      for (i = 0; i < drops.length; i++) {
+        d = drops[i]; y = ((d.y + now * 0.13 * d.z) % 1) * (VH + 20) - 10; x = ((d.x * VW * 1.2 + Math.sin(now * 0.9 + d.p) * 16 - S.dist * d.z * 0.4) % (VW * 1.2) + VW * 1.2) % (VW * 1.2) - VW * 0.1;
+        ctx.moveTo(x + 2.3 * d.z, y); ctx.arc(x, y, 2.3 * d.z, 0, Math.PI * 2);
+      }
+      ctx.fill(); ctx.globalAlpha = 1;
+    }
   }
 
   // The stands, full and striped black and gold section by section. A stretch of them is painted once onto a canvas of its
   // own and slid past, and painted again only when something is built. What "Build your stadium" buys is part of it:
   // more rows in the upper deck, a press box, more lights, and pennants on a finished stadium.
-  var STAND = { w: 960, wall: 15, low: 16, canvas: null, key: "" };
+  var STAND = { w: 960, wall: 15, low: 17, canvas: null, key: "" };
   function dice(n) { var v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); }
   function crowdRows(c, from, rows, h0, h1, seed, dim) {        // rows of people from the bottom up; returns the top
     var y = from;
@@ -2457,20 +2652,23 @@
         var gold = sec % 2 === 0, odd = dice(i * 7.7 + r * 13.9 + seed), v = light * (0.68 + 0.5 * d), a, b, e;
         if (odd > 0.965) { a = b = e = 205; } else if (gold) { a = 250; b = 196; e = 18; } else { a = 46; b = 47; e = 54; }
         c.fillStyle = "rgb(" + Math.min(255, a * v | 0) + "," + Math.min(255, b * v | 0) + "," + Math.min(255, e * v | 0) + ")";
-        c.fillRect(x + step * 0.1, y + h * 0.36, step * 0.8, h * 0.64);
+        var jx = (dice(i * 5.9 + r * 3.3 + seed) - 0.5) * step * 0.34, jy = (dice(i * 2.3 + r * 9.1 + seed) - 0.5) * h * 0.4; x += jx; y += jy;
+        c.beginPath(); c.ellipse(x + step * 0.5, y + h * 0.78, step * 0.47, h * 0.46, 0, 0, Math.PI * 2); c.fill();
+        if (d > 0.86) { c.fillRect(x + step * 0.02, y - h * 0.12, step * 0.16, h * 0.7); c.fillRect(x + step * 0.82, y - h * 0.12, step * 0.16, h * 0.7); }      // arms up
         var s = light * (90 + 100 * dice(i + r * 31 + seed));
         c.fillStyle = "rgb(" + (s | 0) + "," + (s * 0.76 | 0) + "," + (s * 0.6 | 0) + ")";
-        c.beginPath(); c.arc(x + step * 0.5, y + h * 0.26, step * 0.24, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(x + step * 0.5, y + h * 0.24, step * 0.25, 0, Math.PI * 2); c.fill();
+        y -= jy;
       }
     }
     return y;
   }
   function paintStands(lv) {
     var k = canvas.height / VH, el = STAND.canvas || (STAND.canvas = document.createElement("canvas")), c, g, i, j;
-    el.width = Math.ceil(STAND.w * k); el.height = Math.ceil(GY * k);
+    el.width = Math.ceil(STAND.w * k); el.height = Math.ceil(TOP * k);
     c = el.getContext("2d");
-    c.setTransform(el.width / STAND.w, 0, 0, k, 0, 0); c.clearRect(0, 0, STAND.w, GY);
-    var top = crowdRows(c, GY - STAND.wall, STAND.low, 7.4, 5.8, 1, 0.95);
+    c.setTransform(el.width / STAND.w, 0, 0, k, 0, 0); c.clearRect(0, 0, STAND.w, TOP);
+    var top = crowdRows(c, TOP - STAND.wall, STAND.low, 7.4, 5.8, 1, 0.95);
     c.fillStyle = "#050506"; c.fillRect(0, top - 11, STAND.w, 11);                                    // the front of the upper deck, a line of gold light along it
     c.fillStyle = GOLD; c.fillRect(0, top - 7, STAND.w, 2.6);
     g = c.createLinearGradient(0, top - 26, 0, top + 14); g.addColorStop(0, "rgba(255,205,0,0)"); g.addColorStop(0.5, "rgba(255,205,0,.26)"); g.addColorStop(1, "rgba(255,205,0,0)");
@@ -2493,8 +2691,8 @@
         c.fillStyle = i % 2 ? GOLD : "#E9EBEE"; c.beginPath(); c.moveTo(fx + 1, top - 24); c.lineTo(fx + 15, top - 20.5); c.lineTo(fx + 1, top - 17); c.closePath(); c.fill();
       }
     }
-    g = c.createLinearGradient(0, top, 0, GY); g.addColorStop(0, "rgba(6,9,18,.45)"); g.addColorStop(0.55, "rgba(6,9,18,.25)"); g.addColorStop(1, "rgba(6,9,18,.42)");      // held back a little, so what is in play stands out
-    c.fillStyle = g; c.fillRect(0, top - 5, STAND.w, GY - top + 5);
+    g = c.createLinearGradient(0, top, 0, TOP); g.addColorStop(0, "rgba(6,9,18,.45)"); g.addColorStop(0.55, "rgba(6,9,18,.25)"); g.addColorStop(1, "rgba(6,9,18,.42)");      // held back a little, so what is in play stands out
+    c.fillStyle = g; c.fillRect(0, top - 5, STAND.w, TOP - top + 5);
     for (i = 0; i < 2; i++) {                                                                         // the lights: more lamps and a taller tower for each level
       var lx = 120 + i * 480, ly = Math.max(34, top - 40 - lv[3] * 9), rows = 2 + lv[3], cols = 6;
       c.fillStyle = "#23262C"; c.fillRect(lx - 2, ly, 4, top - ly); c.fillRect(lx - 24, ly - rows * 6 - 2, 48, rows * 6 + 4);
@@ -2505,8 +2703,17 @@
       c.fillStyle = "#FFFFFF";
       for (j = 0; j < rows * cols; j++) { c.beginPath(); c.arc(lx - 20 + (j % cols) * 8, ly - 3 - Math.floor(j / cols) * 6, 2.3, 0, Math.PI * 2); c.fill(); }
     }
-    c.fillStyle = "#0A0A0C"; c.fillRect(0, GY - STAND.wall, STAND.w, STAND.wall);                     // the wall round the field
-    c.fillStyle = GOLD; c.fillRect(0, GY - STAND.wall, STAND.w, 1.6);
+    c.save(); c.globalCompositeOperation = "lighter";                                                 // their beams, fanning down onto the field
+    for (i = 0; i < 2; i++) {
+      var bx = 120 + i * 480, byy = Math.max(34, top - 40 - lv[3] * 9) - 8;
+      for (j = -2; j <= 2; j++) {
+        g = c.createLinearGradient(0, byy, 0, TOP); g.addColorStop(0, "rgba(190,212,255,.15)"); g.addColorStop(0.5, "rgba(180,205,255,.05)"); g.addColorStop(1, "rgba(170,200,255,0)");
+        c.fillStyle = g; c.beginPath(); c.moveTo(bx - 9 + j * 5, byy); c.lineTo(bx + 9 + j * 5, byy); c.lineTo(bx + 58 + j * 88, TOP); c.lineTo(bx - 58 + j * 88, TOP); c.closePath(); c.fill();
+      }
+    }
+    c.restore();
+    c.fillStyle = "#0A0A0C"; c.fillRect(0, TOP - STAND.wall, STAND.w, STAND.wall);                     // the wall round the field
+    c.fillStyle = GOLD; c.fillRect(0, TOP - STAND.wall, STAND.w, 1.6);
     STAND.top = top;
   }
   var stadiumLv = [0, 0, 0, 0, 0];                     // what is built, as drawn
@@ -2515,18 +2722,28 @@
     for (var li = 0; li < built.length; li++) stadiumLv[li] = stadium > 1 ? 3 : built[li];
     var lv = stadiumLv, key = lv.join("") + stadium + built.join("") + canvas.height + sized, i;
     if (key !== STAND.key) { STAND.key = key; paintStands(lv); }
-    var off = (S.dist * 0.34) % STAND.w, x;
+    var off = (S.dist * 0.5) % STAND.w, x;
     var joy = Math.max(clamp(1 - (now - cheerAt) / 1.7, 0, 1), S.hotT > 0 ? 0.45 : 0), spark = Math.max(clamp(1 - (now - sparkAt) / 1.6, 0, 1), joy);
-    for (x = -off; x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, 0, STAND.w, GY);
+    for (x = -off; x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, 0, STAND.w, TOP);
     if (joy > 0 && !CALM) {                            // on their feet: the crowd brightens and sways
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.3 * joy;
-      for (x = -off; x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, -2 - 2 * Math.abs(Math.sin(now * 11)), STAND.w, GY);
+      for (x = -off; x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, -2 - 2 * Math.abs(Math.sin(now * 11)), STAND.w, TOP);
       ctx.restore();
+    }
+    if (wx.black > 0.02) {                             // the blackout: the stands go dark and the phones come out
+      ctx.fillStyle = "rgba(2,3,8," + (0.78 * wx.black).toFixed(2) + ")"; ctx.fillRect(-20, STAND.top - 6, VW + 40, TOP - STAND.top + 6 - STAND.wall);
+      ctx.fillStyle = "#FFF6D8";
+      for (i = 0; i < 170; i++) {
+        var phx = ((dice(i * 3.7) * 1100 - S.dist * 0.5) % 1100 + 1100) % 1100 - 40, phy = lerp(STAND.top + 6, TOP - STAND.wall - 6, dice(i * 9.1));
+        if (phx > VW + 10) continue;
+        ctx.globalAlpha = wx.black * (0.45 + 0.5 * Math.sin(now * 2 + i)); ctx.fillRect(phx + Math.sin(now * 1.8 + i) * 2.5, phy, 2, 2);
+      }
+      ctx.globalAlpha = 1;
     }
     ctx.fillStyle = "#fff";                            // cameras going off in the stands
     for (i = 0; i < (CALM ? 0 : 1 + Math.round(spark * 16)); i++) {
       var beat = Math.floor(now * 9 + i * 0.37), a = dice(beat * 3.3 + i * 17), b = dice(beat * 7.1 + i * 5);
-      var cx = a * VW, cy = lerp(STAND.top + 8, GY - STAND.wall - 8, b), r = 1 + 1.4 * dice(beat + i);
+      var cx = a * VW, cy = lerp(STAND.top + 8, TOP - STAND.wall - 8, b), r = 1 + 1.4 * dice(beat + i);
       if (dice(beat + i * 29) < 0.35 + 0.65 * spark) { ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.2; ctx.beginPath(); ctx.arc(cx, cy, r * 3.4, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.globalAlpha = 1;
@@ -2545,65 +2762,172 @@
     if (lv[4]) {                                       // the tunnel the team runs out of, right behind the punter
       var th = 44 + lv[4] * 8, tw = 70 + lv[4] * 8, tx = BX - 74 - S.dist - tw / 2;
       if (tx > -tw - 20) {
-        ctx.fillStyle = "#1B1D22"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 1, tw / 2, th, 0, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = GOLD; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 1, tw / 2 - 7, th - 8, 0, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = "#020203"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, GY + 1, tw / 2 - 11, th - 13, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#1B1D22"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, TOP + 1, tw / 2, th, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = GOLD; ctx.beginPath(); ctx.ellipse(tx + tw / 2, TOP + 1, tw / 2 - 7, th - 8, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#020203"; ctx.beginPath(); ctx.ellipse(tx + tw / 2, TOP + 1, tw / 2 - 11, th - 13, 0, Math.PI, 0); ctx.fill();
       }
     }
   }
 
-  // The field: 100 yards, an end zone, the next field's end zone, and on. Goal line n is goalX(n).
+  // The field: 100 yards, an end zone, the next field's end zone, and on. Goal line n is goalX(n). One length of it is
+  // painted flat, seen from straight above, and then laid down in perspective a row of the screen at a time.
+  var GRASS = { w: 1440, far: 312, near: -95, kx: 2, ky: 1.5, canvas: null, key: "" };
+  function paintGrass() {
+    var el = GRASS.canvas || (GRASS.canvas = document.createElement("canvas")), c, i, x, five = YARD * 5, deep = GRASS.far - GRASS.near;
+    el.width = GRASS.w * GRASS.kx; el.height = Math.round(deep * GRASS.ky);
+    c = el.getContext("2d"); c.setTransform(GRASS.kx, 0, 0, GRASS.ky, 0, 0);
+    function at(z) { return GRASS.far - z; }           // z: how far behind the line of play
+    for (i = 0; i < 20; i++) { c.fillStyle = i % 2 ? "#2C8443" : "#216C35"; c.fillRect(i * five, 0, five, deep); }
+    for (i = 0; i < 9; i++) { c.fillStyle = "rgba(0,0,0," + (i % 2 ? 0.07 : 0) + ")"; c.fillRect(0, i * 48, PIN.field, 48); }      // mown both ways
+    for (i = 0; i < 16000; i++) {                      // blades, wear and light in the grass
+      var r = dice(i * 1.31), q = dice(i * 2.77 + 5), l = dice(i * 0.73 + 9);
+      c.fillStyle = l > 0.5 ? "rgba(150,220,120," + (0.05 + 0.13 * l).toFixed(2) + ")" : "rgba(0,22,8," + (0.08 + 0.3 * l).toFixed(2) + ")";
+      c.fillRect(r * PIN.field, q * deep, 0.8 + l, 3 + 6 * l);
+    }
+    c.fillStyle = "#0B0B0E"; c.fillRect(PIN.field, 0, PIN.strip * 2, deep);                                            // the end zones, back to back
+    c.save(); c.beginPath(); c.rect(PIN.field, 0, PIN.strip * 2, deep); c.clip();
+    c.strokeStyle = "rgba(255,205,0,.10)"; c.lineWidth = 9; c.beginPath();
+    for (i = -14; i < 14; i++) { c.moveTo(PIN.field + i * 26, deep); c.lineTo(PIN.field + i * 26 + 330, 0); }
+    c.stroke(); c.restore();
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = GOLD; c.font = "700 100px " + DISPLAY;
+    ["ROLL", "CORN"].forEach(function (w, k) { c.save(); c.translate(PIN.field + PIN.strip, at(k ? 18 : 186)); c.scale(1.1, k ? 1.05 : 1.75); c.fillText(w, 0, 4, 200); c.restore(); });
+    if (markImg.complete && markImg.naturalWidth) { c.globalAlpha = 0.92; c.drawImage(markImg, 600 - 105, at(262), 210, 250); c.globalAlpha = 1; }          // midfield
+    c.fillStyle = "rgba(255,255,255,.9)";
+    for (i = 0; i <= 20; i++) { x = i * five; if (i === 10) { c.fillRect(x - 1.7, 0, 3.4, at(266)); c.fillRect(x - 1.7, at(8), 3.4, deep); } else c.fillRect(x - 1.7, 0, 3.4, deep); }
+    for (i = 1; i < 100; i++) if (i % 5) [282, 190, 76, -70].forEach(function (z) { c.fillRect(i * YARD - 0.8, at(z), 1.6, 11); });
+    c.fillRect(-4, 0, 8, deep); c.fillRect(GRASS.w - 4, 0, 8, deep); c.fillRect(PIN.field - 4, 0, 8, deep);           // the goal lines
+    c.font = "700 46px " + DISPLAY;
+    for (i = 2; i <= 18; i += 2) {
+      var num = String(i <= 10 ? i * 5 : 100 - i * 5);
+      [[-36, 1.05, 1], [236, 1.3, 1]].forEach(function (z) {
+        for (var d = 0; d < 2; d++) { c.save(); c.translate(i * five + (d ? 19 : -19), at(z[0])); c.scale(1.15, z[1]); c.fillText(num.charAt(d), 0, 3); c.restore(); }
+      });
+    }
+    c.fillStyle = "#F4F6F4"; c.fillRect(0, 0, GRASS.w, 15); c.fillRect(0, at(-88), GRASS.w, 30);                       // the sidelines
+  }
   function field() {
     stadiumBack();
-    var home = BX - 40, five = YARD * 5, cyc = PIN.cycle / five, i, x;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = "#0B0B0D"; ctx.fillRect(-20, GY, VW + 40, TURF_H + 30);
-    for (var k = Math.floor((S.dist - home) / five) - 1; home + k * five - S.dist < VW + five; k++) {
-      x = home + k * five - S.dist;
-      var m = ((k % cyc) + cyc) % cyc;
-      if (k < -4) { ctx.fillStyle = "#123D20"; ctx.fillRect(x - 0.5, GY, five + 1, TURF_H); continue; }
-      if (m >= 20) { ctx.fillStyle = "#0D0D10"; ctx.fillRect(x - 0.5, GY, five + 1, TURF_H); continue; }              // the end zones
-      ctx.fillStyle = m % 2 ? "#23713A" : "#1B6031";
-      ctx.fillRect(x - 0.5, GY, five + 1, TURF_H);
-      ctx.fillStyle = "rgba(255,255,255,.82)";
-      if (m) ctx.fillRect(x - 0.9, GY, 1.8, TURF_H);
-      ctx.fillStyle = "rgba(255,255,255,.42)";                      // hash marks, a yard apart
-      for (var hm = 1; hm < 5; hm++) { ctx.fillRect(x + hm * YARD - 0.5, GY + 10, 1, 4); ctx.fillRect(x + hm * YARD - 0.5, GY + TURF_H - 15, 1, 4); }
+    var key = (markImg.complete && markImg.naturalWidth ? 1 : 0) + "|" + (document.fonts && document.fonts.status === "loaded" ? 1 : 0), i, x, y;
+    if (key !== GRASS.key) { GRASS.key = key; paintGrass(); }
+    sideline();
+    var home = BX - 40, step = Math.max(1 / (U * DPR), VH / 700) * (fxLevel ? 1 : 2), m = 26;
+    ctx.fillStyle = "#1F6A35"; ctx.fillRect(-m, TOP, VW + m * 2, VH - TOP + 20);
+    for (y = TOP; y < VH + 12; y += step) {
+      var k = depth(y + step / 2), z = LENS * (1 / k - 1), v = (GRASS.far - z) * GRASS.ky, from = S.dist - home + VW / 2 - (VW / 2 + m) / k, left = (VW + m * 2) / k;
+      if (v < 0) v = 0;
+      if (v > GRASS.canvas.height - 1) v = GRASS.canvas.height - 1;
+      from = ((from % GRASS.w) + GRASS.w) % GRASS.w; x = -m;
+      while (left > 0.01) {
+        var run = Math.min(left, GRASS.w - from);
+        ctx.drawImage(GRASS.canvas, from * GRASS.kx, v, run * GRASS.kx, 1, x, y, run * k + 0.4, step + 0.35);
+        x += run * k; left -= run; from = 0;
+      }
     }
-    for (k = Math.floor((S.dist - home) / five) - 1; home + k * five - S.dist < VW + 40; k++) {                        // the numbers go over the stripes, each centered on its line
-      var yd = ((k % cyc) + cyc) % cyc;
-      if (k < 1 || yd % 2 || yd < 2 || yd > 18) continue;
-      x = home + k * five - S.dist;
-      ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.font = "700 21px " + DISPLAY;
-      var num = String(yd <= 10 ? yd * 5 : 100 - yd * 5); ctx.fillText(num.charAt(0), x - 9, GY + TURF_H * 0.7); ctx.fillText(num.charAt(1), x + 9, GY + TURF_H * 0.7);
+    if (wx.snow > 0.02) {                              // snow settles, deepest away from the play
+      var sg = grads.snow;
+      if (!sg) { sg = gradKeep("snow", ctx.createLinearGradient(0, TOP, 0, VH)); sg.addColorStop(0, "rgba(226,234,248,.62)"); sg.addColorStop(0.6, "rgba(226,234,248,.24)"); sg.addColorStop(1, "rgba(226,234,248,.45)"); }
+      ctx.globalAlpha = wx.snow; ctx.fillStyle = sg; ctx.fillRect(-m, TOP, VW + m * 2, VH - TOP + 20); ctx.globalAlpha = 1;
     }
-    var near = Math.max(-1, Math.floor((S.dist + BX - goalX(0)) / PIN.cycle) - 1);
-    for (var n = near; goalX(n) - S.dist < VW + 160; n++) {
-      x = goalX(n) - S.dist;
-      if (x < -260) continue;
-      ctx.fillStyle = GOLD; ctx.font = "700 44px " + DISPLAY; ctx.fillText("ROLL CORN", x + PIN.strip, GY + TURF_H * 0.55, PIN.strip * 2 - 30);
-      ctx.fillStyle = "#fff"; ctx.fillRect(x - 2.2, GY, 4.4, TURF_H); ctx.fillRect(x + PIN.strip * 2 - 2.2, GY, 4.4, TURF_H);
-      ctx.fillStyle = "#FF6A13"; ctx.fillRect(x - 2.5, GY - 7, 5, 9); ctx.fillRect(x + PIN.strip * 2 - 2.5, GY - 7, 5, 9);                    // pylons
-      if (n >= 0 && S.phase === "play" && S.pin !== n) goldStrip(x, n);
+    if (wx.rain > 0.02 && fxLevel) {                   // wet grass: the stands and their lights, upside down in it
+      ctx.save(); ctx.beginPath(); ctx.rect(-m, TOP, VW + m * 2, VH - TOP + 20); ctx.clip();
+      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.34 * wx.rain; ctx.translate(0, TOP * 2); ctx.scale(1, -1);
+      for (x = -((S.dist * 0.5) % STAND.w); x < VW; x += STAND.w) ctx.drawImage(STAND.canvas, x, TOP - TOP * 0.62, STAND.w, TOP * 0.62);
+      ctx.restore();
     }
     var shade = grads.shade;
-    if (!shade) {                                      // the lights on the grass: brightest through the middle
-      shade = gradKeep("shade", ctx.createLinearGradient(0, GY, 0, GY + TURF_H));
-      shade.addColorStop(0, "rgba(0,0,0,.42)"); shade.addColorStop(0.4, "rgba(210,235,255,.10)"); shade.addColorStop(0.62, "rgba(210,235,255,.12)"); shade.addColorStop(1, "rgba(0,0,0,.25)");
+    if (!shade) {                                      // the lights on the grass: brightest where the play is
+      shade = gradKeep("shade", ctx.createLinearGradient(0, TOP, 0, VH));
+      shade.addColorStop(0, "rgba(0,4,12,.5)"); shade.addColorStop(0.45, "rgba(225,240,255,.10)"); shade.addColorStop(0.66, "rgba(225,240,255,.13)"); shade.addColorStop(1, "rgba(0,4,12,.42)");
     }
-    ctx.fillStyle = shade; ctx.fillRect(-20, GY, VW + 40, TURF_H);
-    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(-20, GY, VW + 40, 1.8); ctx.fillRect(-20, GY + TURF_H - 3, VW + 40, 3);
+    ctx.fillStyle = shade; ctx.fillRect(-m, TOP, VW + m * 2, VH - TOP + 20);
+    if (wx.black > 0.02) { ctx.fillStyle = "rgba(2,3,8," + (0.42 * wx.black).toFixed(2) + ")"; ctx.fillRect(-m, TOP, VW + m * 2, VH - TOP + 20); }
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (var n = Math.max(-1, Math.floor((S.dist + BX - goalX(0)) / PIN.cycle) - 1); goalX(n) - S.dist < VW * 1.6 + 260; n++) {
+      x = goalX(n) - S.dist;
+      if (x < -VW * 0.6 - 260) continue;
+      if (n >= 0 && S.phase === "play" && S.pin !== n) goldStrip(x, n);
+      for (i = 0; i < 2; i++) {                        // pylons, at both ends of both goal lines
+        var gx = x + i * PIN.strip * 2;
+        ctx.fillStyle = "#FF6A13"; ctx.fillRect(lay(gx, TOP + 6) - 1.6, TOP - 3, 3.2, 9); ctx.fillRect(lay(gx, VH - 6) - 3.6, VH - 26, 7.2, 21);
+      }
+    }
   }
+  // a patch of grass from x0 to x1 on the line of play, seen in perspective
+  function patch(x0, x1) { ctx.beginPath(); ctx.moveTo(lay(x0, TOP), TOP); ctx.lineTo(lay(x1, TOP), TOP); ctx.lineTo(lay(x1, VH + 8), VH + 8); ctx.lineTo(lay(x0, VH + 8), VH + 8); ctx.closePath(); }
   // Inside the 10, in front of a goal line: the place to land. In front of an open one it is lit from above as well.
   function goldStrip(x, n) {
     var w = PIN.strip, open = n % 2 === 0, pulse = 0.5 + 0.5 * Math.sin(now * 6), beam = grads.beam;
-    ctx.fillStyle = "rgba(255,205,0," + (open ? 0.42 + 0.2 * pulse : 0.2).toFixed(2) + ")"; ctx.fillRect(x - w, GY, w - 2, TURF_H);
+    ctx.fillStyle = "rgba(255,205,0," + (open ? 0.4 + 0.22 * pulse : 0.16).toFixed(2) + ")"; patch(x - w, x - 2); ctx.fill();
     if (!open) return;
-    if (!beam) { beam = gradKeep("beam", ctx.createLinearGradient(0, GY - 190, 0, GY)); beam.addColorStop(0, "rgba(255,205,0,0)"); beam.addColorStop(1, "rgba(255,205,0,.34)"); }
-    ctx.fillStyle = beam; ctx.fillRect(x - w, GY - 190, w - 2, 190);
-    ctx.fillStyle = "#fff"; ctx.font = "700 13px " + LABEL; ctx.fillText("PIN IT", x - w / 2, GY - 78);
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (var i = 0; i < 2; i++) { var ay = GY - 62 + i * 9 + pulse * 5; ctx.beginPath(); ctx.moveTo(x - w / 2 - 8, ay); ctx.lineTo(x - w / 2, ay + 7); ctx.lineTo(x - w / 2 + 8, ay); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(255,232,140,.9)"; ctx.lineWidth = 2; ctx.stroke();
+    if (!beam) { beam = gradKeep("beam", ctx.createLinearGradient(0, FEET - 230, 0, FEET)); beam.addColorStop(0, "rgba(255,205,0,0)"); beam.addColorStop(1, "rgba(255,214,60,.42)"); }
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = beam; ctx.fillRect(x - w, FEET - 230, w - 2, 230); ctx.restore();
+    ctx.fillStyle = "#fff"; ctx.font = "700 14px " + LABEL; ctx.fillText("PIN IT", x - w / 2, FEET - 112);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.8; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (var i = 0; i < 2; i++) { var ay = FEET - 94 + i * 10 + pulse * 6; ctx.beginPath(); ctx.moveTo(x - w / 2 - 9, ay); ctx.lineTo(x - w / 2, ay + 8); ctx.lineTo(x - w / 2 + 9, ay); ctx.stroke(); }
+  }
+  // The far sideline: both teams, half as tall as the men in play because they are twice as far off. Painted once and slid past.
+  var SIDE = { w: 1100, h: 44, k: 0.54, canvas: null };
+  function sideline() {
+    if (!SIDE.canvas) {
+      var el = SIDE.canvas = document.createElement("canvas"), was = ctx, i;
+      el.width = SIDE.w * 2.5; el.height = SIDE.h * 2.5;
+      ctx = el.getContext("2d"); ctx.setTransform(2.5, 0, 0, 2.5, 0, 0);
+      for (i = 0; i < 40; i++) {
+        var gap = dice(i * 5.3); if (gap < 0.24) continue;
+        var team = i < 21 ? HOME : AWAY, x = 20 + i * 27 + gap * 9;
+        ctx.save(); ctx.translate(x, SIDE.h - 4); ctx.fillStyle = "rgba(0,0,0,.5)"; ctx.beginPath(); ctx.ellipse(0, 1, 8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.scale(SIDE.k * (dice(i) > 0.5 ? 1 : -1), SIDE.k); athlete(gap > 0.8 ? POSE.ready : POSE.stand, team, String(10 + i * 2)); ctx.restore();
+      }
+      ctx.globalCompositeOperation = "source-atop"; ctx.fillStyle = "rgba(6,9,18,.38)"; ctx.fillRect(0, 0, SIDE.w, SIDE.h);     // farther off, so dimmer
+      ctx = was;
+    }
+    for (var o = -((S.dist * SIDE.k) % SIDE.w); o < VW + 20; o += SIDE.w) ctx.drawImage(SIDE.canvas, o, TOP + 4 - SIDE.h + 3, SIDE.w, SIDE.h);
+  }
+
+  // Light. The finished picture is shrunk, its darks crushed, and laid back over itself: whatever is bright glows.
+  // It costs a little, so a device that cannot keep up loses it first (fxLevel).
+  var fxLevel = 2, slow = 0, BL = { a: null, b: null, key: "" };
+  function bloom() {
+    if (fxLevel < 2) return;
+    var key = canvas.width + "x" + canvas.height, w = Math.max(8, Math.round(canvas.width / (4 * DPR))), h = Math.max(8, Math.round(canvas.height / (4 * DPR)));
+    if (key !== BL.key) {
+      BL.key = key; BL.a = BL.a || document.createElement("canvas"); BL.b = BL.b || document.createElement("canvas");
+      BL.a.width = w; BL.a.height = h; BL.b.width = Math.round(w / 4); BL.b.height = Math.round(h / 4);
+      BL.ca = BL.a.getContext("2d"); BL.cb = BL.b.getContext("2d");
+    }
+    BL.ca.globalCompositeOperation = "copy"; BL.ca.drawImage(canvas, 0, 0, w, h);
+    BL.ca.globalCompositeOperation = "multiply"; BL.ca.drawImage(BL.a, 0, 0); BL.ca.drawImage(BL.a, 0, 0);
+    BL.cb.globalCompositeOperation = "copy"; BL.cb.drawImage(BL.a, 0, 0, BL.b.width, BL.b.height);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.34; ctx.drawImage(BL.a, 0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 0.5; ctx.drawImage(BL.b, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+  function pace(ms) {                                    // called with each real frame's length
+    if (ms > 60 || document.hidden) return;              // a hitch, or a page that was away: not the picture's doing
+    slow = clamp(slow + (ms > 21 ? 1 : -0.5), 0, 100);
+    if (slow >= 100 && fxLevel > 0) { fxLevel -= 1; slow = 0; }
+  }
+  // The camera leans in a little when things heat up, and kicks on a big hit.
+  var cam = { z: 1, kick: 0 };
+  function camera(dt) {
+    var want = S.phase === "play" && !CALM ? 1 + (S.hotT > 0 ? 0.025 * (S.hot || 2) : 0) + (S.superT > 0 ? 0.04 : 0) + (diving ? 0.03 : 0) : 1;
+    cam.z = lerp(cam.z, want, Math.min(1, dt * 5)); cam.kick = Math.max(0, cam.kick - dt * 0.5);
+  }
+  // Spotlights sweep the field while momentum is up: gold, and more of them the hotter it gets.
+  function spots() {
+    var on = S.phase === "play" ? clamp(S.hotT / 1.2, 0, 1) : 0, g = grads.spot, i;
+    if (on <= 0 || CALM) return;
+    if (!g) { g = gradKeep("spot", ctx.createLinearGradient(0, -20, 0, FEET)); g.addColorStop(0, "rgba(255,214,70,.34)"); g.addColorStop(1, "rgba(255,205,0,.05)"); }
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = on; ctx.fillStyle = g;
+    for (i = 0; i < (S.hot || 2) + 1; i++) {
+      var sx = VW * (i + 0.5) / ((S.hot || 2) + 1), tx = sx + Math.sin(now * 1.3 + i * 2.1) * 210;
+      ctx.beginPath(); ctx.moveTo(sx - 4, -20); ctx.lineTo(sx + 4, -20); ctx.lineTo(tx + 46, FEET); ctx.lineTo(tx - 46, FEET); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(tx, FEET, 46, 11, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   // The camera tower: a scaffold with a platform, and somebody on it filming.
@@ -2660,10 +2984,10 @@
   }
 
   // The sky cam: a camera riding its cables up and down over the field.
-  function skyCam(cx, o) {
+  function skyCam(cx, o, loose) {
     var y = CAM.low - o.jy, w = CAM.w / 2;
-    footShadow(cx, 12);
-    ctx.strokeStyle = "rgba(205,214,228,.5)"; ctx.lineWidth = 1.1;
+    if (!loose) footShadow(cx, 12);
+    ctx.strokeStyle = loose ? "rgba(0,0,0,0)" : "rgba(205,214,228,.5)"; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(cx - 420, -30); ctx.lineTo(cx - 9, y - 13); ctx.moveTo(cx + 420, -30); ctx.lineTo(cx + 9, y - 13); ctx.moveTo(cx - 190, -30); ctx.lineTo(cx - 5, y - 13); ctx.moveTo(cx + 190, -30); ctx.lineTo(cx + 5, y - 13); ctx.stroke();
     ctx.fillStyle = "#AEB5BE"; rr(cx - 11, y - 15, 22, 5, 2); ctx.fill();
     ctx.fillStyle = "#24272D"; rr(cx - w, y - 11, w * 2, 15, 5); ctx.fill(); ctx.fillStyle = "#7C8590"; rr(cx - w + 2, y - 11, w * 2 - 4, 2, 1); ctx.fill();
@@ -2676,7 +3000,7 @@
   // The returner: he waits, crouches as the ball comes, and goes up with both hands.
   function returner(cx, o) {
     var squat = o.st === 0 && o.crouchAt ? clamp((now - o.crouchAt) / 0.16, 0, 1) : 0;
-    footShadow(cx, lerp(13, 7, clamp(o.jy / 200, 0, 1)));
+    if (!o.down) footShadow(cx, lerp(13, 7, clamp(o.jy / 200, 0, 1)));
     ctx.save(); ctx.translate(cx, FEET - o.jy); ctx.scale(1 + squat * 0.08, 1 - squat * 0.16);
     player(0, 0, AWAY, o.st === 1 ? POSE.leap : POSE.ready, "21");
     ctx.restore();
@@ -2975,7 +3299,8 @@
     var lines = [title, "Tap when the arrow is on the gold"];
     if (pocket) lines.push((touch ? "In the air, tap the badge: " : "In the air, press space: ") + POWERS[pocket].toLowerCase());   // what the machine sent out with the punter
     else if (spins > 0) lines.push(spins + (spins === 1 ? " spin saved" : " spins saved") + " for after this punt");
-    sign(lines, 170, "gold", now - awayAt);
+    sign(lines, 128, "gold", now - awayAt);
+    drillCard(196, now - awayAt);
   }
 
   // the machine, under the sign: the jackpot in lights, the reels, then what to do next
@@ -3199,7 +3524,7 @@
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = best1 || hot ? GOLD : "#fff"; ctx.font = "700 38px " + DISPLAY;
     ctx.fillText(Math.floor(S.pts).toLocaleString("en-US"), VW / 2, 33, cw - 70);
-    if (x2 > 1 && S.phase !== "over") { ctx.fillStyle = GOLD; rr(cx + cw - 34, 20, 26, 20, 2); ctx.fill(); ctx.fillStyle = "#000"; ctx.font = "700 15px " + DISPLAY; ctx.fillText(x2 + "X", cx + cw - 21, 31); }
+    if (x2 > 1 && S.phase !== "over") { ctx.fillStyle = GOLD; var xb = 1 + 0.5 * clamp(1 - (now - (S.hotAt || -9)) / 0.3, 0, 1); ctx.save(); ctx.translate(cx + cw - 24, 31); ctx.scale(xb, xb); rr(-17, -13, 34, 26, 3); ctx.fill(); ctx.fillStyle = "#000"; ctx.font = "700 20px " + DISPLAY; ctx.fillText(x2 + "X", 0, 1); ctx.restore(); }
     ctx.fillStyle = "#C6CBD3"; ctx.font = "700 12px " + LABEL;
     ctx.fillText((S.superT > 0 ? "SUPER PUNT   " : S.blockT > 0 ? "BLOCKERS " + Math.ceil(S.blockT) + "   " : S.windT > 0 ? "TAILWIND " + Math.ceil(S.windT) + "   " : "") +
                  quarterName(S.q) + "   " + S.t.toFixed(1) + (best1 ? "   NEW BEST" : ""), VW / 2, 60, cw - 12);
@@ -3207,7 +3532,8 @@
       ctx.fillStyle = "#2B2E35"; ctx.fillRect(cx, 72, cw, 6);                                         // momentum: fills with good things, drains while it pays
       var fill = hot ? S.hotT / MO.secs : S.mo;
       ctx.fillStyle = hot && Math.sin(now * 16) > 0.5 ? "#fff" : GOLD; ctx.fillRect(cx, 72, cw * clamp(fill, 0, 1), 6);
-      ctx.font = "700 9.5px " + LABEL; ctx.fillStyle = hot ? GOLD : "#C6CBD3"; ctx.textAlign = "left"; ctx.fillText(hot ? "DOUBLE POINTS" : "MOMENTUM", cx + 1, 87);
+      if (hot && S.hot < MO.top) { ctx.fillStyle = "#fff"; ctx.fillRect(cx, 70, cw * clamp(S.heat / heatNeed(), 0, 1), 2); }                      // and, over it, how far to the next step up
+      ctx.font = "700 9.5px " + LABEL; ctx.fillStyle = hot ? GOLD : "#C6CBD3"; ctx.textAlign = "left"; ctx.fillText(hot ? (S.hot < MO.top ? "FILL FOR " + (S.hot + 1) + "X" : "TOP MOMENTUM") : "MOMENTUM", cx + 1, 87);
       ctx.textAlign = "right"; ctx.fillText("SPINS", cx + cw - 47, 87);
       var just = now - (S.spinAt || -9) < 0.8;
       for (var sg = 0; sg < 3; sg++) {                                                                // points turn into spins: each segment that fills is one more for the machine
@@ -3220,18 +3546,46 @@
     chips(S.phase === "over" && lives <= 0);
   }
 
+  // Over anyone the ball could come down on: a ring that closes as the moment to dive comes, and fills when it is now.
+  function crestOf(o) { return o.kind === "jump" ? FEET - o.jy - MAN : o.kind === "cam" ? CAM.low - o.jy - CAM.h / 2 : o.bot; }
+  function fallTime(d) {                                 // how long a dive begun now takes to drop d
+    var g = 3 * GRAV, v = Math.max(0, S.vy), full = (980 * 980 - v * v) / (2 * g);
+    return d < full ? (Math.sqrt(v * v + 2 * g * d) - v) / g : (980 - v) / g + (d - full) / 980;
+  }
+  function targets() {
+    for (var i = 0; i < S.obs.length; i++) {
+      var o = S.obs[i], top = crestOf(o), drop = top - R - S.y, gap = o.x + o.w / 2 - S.dist - BX;
+      if (o.kind === "gate" || o.down || o.passed || drop < 34 || gap < -10) continue;
+      var early = (gap - S.speed * fallTime(drop)) / S.speed, on = Math.abs(early) * S.speed < o.w / 2 + 4;
+      if (early > 0.75 || early < -0.2) continue;
+      var x = o.x + o.w / 2 - S.dist, y = top - 16, r = 12 + 34 * clamp(early / 0.75, 0, 1);
+      ctx.globalAlpha = on ? 1 : clamp(1.2 - early, 0.25, 0.85);
+      ctx.strokeStyle = on ? GOLD : "#fff"; ctx.lineWidth = on ? 4 : 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = on ? GOLD : "#fff"; ctx.beginPath(); ctx.moveTo(x - 6, y - 4); ctx.lineTo(x + 6, y - 4); ctx.lineTo(x, y + 5); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+      return;                                            // the nearest one only
+    }
+  }
+  function vignette() {                                  // darker corners
+    var vig = grads["vig" + VW];
+    if (!vig) { vig = gradKeep("vig" + VW, ctx.createRadialGradient(VW / 2, VH * 0.48, VH * 0.5, VW / 2, VH * 0.48, Math.max(VW, VH) * 0.78)); vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.55)"); }
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, VW, VH);
+  }
   function draw() {
     ctx.save();
     if (shake > 0.2 && !CALM) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    var zm = cam.z + (CALM ? 0 : cam.kick);
+    if (zm > 1.001) { ctx.translate(BX, S.y); ctx.scale(zm, zm); ctx.translate(-BX, -S.y); }
     sky();
     field();
+    spots();
     var i, x;
 
     if (S.phase === "play" && S.bestWas > 2 && !S.passedLong) {      // where the longest hang came down
       var bxLine = bestDist + BX - S.dist;                      // where it came down, whatever the speed of either punt
       if (bxLine < VW + 60) {
         ctx.strokeStyle = "rgba(255,205,0,.75)"; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
-        ctx.beginPath(); ctx.moveTo(bxLine, 96); ctx.lineTo(bxLine, GY + TURF_H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(bxLine, 96); ctx.lineTo(bxLine, FEET); ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = GOLD; rr(bxLine - 34, 98, 68, 20, 2); ctx.fill();
         ctx.fillStyle = INK; ctx.font = "700 14px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -3244,7 +3598,10 @@
       if (o.down) {                                               // knocked flat: it tips over away from the blockers
         var fe = clamp((now - o.downAt) / 0.3, 0, 1);
         ctx.save();
-        ctx.translate(x + o.w / 2, GY + TURF_H * 0.5); ctx.rotate(fe * fe * 1.5); ctx.translate(-(x + o.w / 2), -(GY + TURF_H * 0.5));
+        if (o.flung) {                                            // tackled out of the air: over he goes
+          var ft = now - o.downAt, fcy = o.kind === "cam" ? CAM.low - o.jy : FEET - o.jy - 30;
+          ctx.translate(x + o.w / 2 + 190 * ft, fcy - 170 * ft + 620 * ft * ft); ctx.rotate(ft * 7); ctx.translate(-(x + o.w / 2), -fcy);
+        } else { ctx.translate(x + o.w / 2, FEET); ctx.rotate(fe * fe * 1.5); ctx.translate(-(x + o.w / 2), -FEET); }
       }
       if (o.dream && S.dreaming > 0) ctx.globalAlpha = 0.38;       // in a dream the nemesis is pale and harmless
       // whoever stopped the punt has a little jump about it
@@ -3253,7 +3610,7 @@
       if (o.kind === "gate") { if (o.bot < BASE - 20) gate(o, x); }
       else if (o.kind === "wall") { if (o.bot < FEET - 10) tower(x, o.w, o.bot); }
       else if (o.kind === "bench") { if (o.bot < BASE - 20) bench(x, o); }
-      else if (o.kind === "cam") skyCam(x + o.w / 2, o);
+      else if (o.kind === "cam") skyCam(x + o.w / 2, o, o.down);
       else returner(x + o.w / 2, o);
       if (glee) ctx.restore();
       if (debugBoxes) { ctx.strokeStyle = "#FF00FF"; ctx.lineWidth = 1.5; boxes(o).forEach(function (b) { ctx.strokeRect(b[0] - S.dist, b[1], b[2], b[3]); }); }
@@ -3284,6 +3641,7 @@
       ctx.beginPath(); ctx.arc(qx, qy, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       drawSym(hm.kind || "H", qx, qy - 1);
     }
+    if (S.phase === "play" && S.dreaming <= 0 && S.superT <= 0) targets();
     for (i = 0; i < S.crows.length; i++) {
       var cr = S.crows[i];
       x = cr.x - S.dist;
@@ -3343,7 +3701,7 @@
       var fall = S.phase === "play" ? clamp(S.vy / 640, 0, 1) * 0.14 : 0;   // flat on the tap, long on the way down
       ctx.save();
       ctx.translate(BX, S.y); ctx.scale(1 + S.sq * 0.28 - fall * 0.5, 1 - S.sq * 0.24 + fall);
-      drawBall(0, 0, S.phase === "over" ? S.spin : S.spin + clamp(S.vy / 700, -0.6, 0.9));
+      drawBall(0, 0, S.phase === "over" ? S.spin : S.spin + clamp(S.vy / 700, -0.6, 0.9), S.phase === "over" ? 0 : now * 6);
       ctx.restore();
     }
     if (S.phase === "dead" && now - (S.bamAt || -9) < 0.3) {       // a burst of lines where it was stopped
@@ -3380,6 +3738,9 @@
       } else if (pt.kind === "dust" || pt.kind === "puff") {
         ctx.fillStyle = "rgba(235,240,230," + (fade * 0.45 * clear).toFixed(2) + ")";
         ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1.4 - fade * 0.4), 0, Math.PI * 2); ctx.fill();
+      } else if (pt.kind === "ember") {
+        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = fade; ctx.fillStyle = fade > 0.6 ? "#FFF1B0" : fade > 0.3 ? "#FFB21A" : "#D4480A";
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (0.4 + fade), 0, Math.PI * 2); ctx.fill(); ctx.restore();
       } else if (pt.kind === "grass") {
         ctx.save(); ctx.globalAlpha = clamp(fade * 2.4, 0, 1) * clear; ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot + pt.life * 9);
         ctx.fillStyle = "#2F8A48"; ctx.fillRect(-pt.size * 0.5, -0.9, pt.size, 1.8);
@@ -3391,30 +3752,33 @@
         ctx.restore();
       }
     }
+    falling();
+    ctx.restore();
+    vignette();
+    bloom();
     // the few things worth saying mid-flight, one under another in the middle
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "700 " + Math.min(30, VW * 0.065) + "px " + DISPLAY;
     for (i = 0; i < Math.min(3, floaters.length); i++) {   // three at the most; a fourth waits for room
       var fo = floaters[Math.max(0, floaters.length - 3) + i];
       ctx.globalAlpha = clamp(2.8 - fo.life * 2, 0, 1);
-      ctx.lineWidth = 6; ctx.strokeStyle = "rgba(6,8,12,.72)"; ctx.lineJoin = "round";
-      ctx.strokeText(fo.text, VW / 2, (tutorOn ? 160 : 128) + 38 * i, VW - 16);
+      fo.at = fo.at || now;
+      var fa = now - fo.at, fs = (fo.big ? 1.3 : 1) * (fa < 0.16 && !CALM ? 1.7 - 0.7 * fa / 0.16 : 1);         // each lands with a stamp
+      ctx.save(); ctx.translate(VW / 2, (tutorOn ? 160 : 128) + 40 * i); ctx.scale(fs, fs);
+      ctx.lineWidth = 6; ctx.strokeStyle = "rgba(6,8,12,.8)"; ctx.lineJoin = "round";
+      ctx.strokeText(fo.text, 0, 0, (VW - 16) / fs);
       ctx.fillStyle = fo.color;
-      ctx.fillText(fo.text, VW / 2, (tutorOn ? 160 : 128) + 38 * i, VW - 16);
+      ctx.fillText(fo.text, 0, 0, (VW - 16) / fs);
+      ctx.restore();
       ctx.globalAlpha = 1;
     }
-    ctx.restore();
 
-    // darker corners
     if (S.dreaming > 0 && S.phase === "play") {          // a soft glow while it lasts
       var dg = clamp(Math.min(10 - S.dreaming, S.dreaming) / 1.2, 0, 1) * 0.16;
       var dkey = "dream" + VW + "|" + dg.toFixed(3) + "|" + (dg * 0.8).toFixed(3), glow = grads[dkey];
       if (!glow) { glow = gradKeep(dkey, ctx.createRadialGradient(VW / 2, VH * 0.4, 20, VW / 2, VH * 0.4, Math.max(VW, VH) * 0.7)); glow.addColorStop(0, "rgba(255,244,214," + dg.toFixed(3) + ")"); glow.addColorStop(1, "rgba(255,205,0," + (dg * 0.8).toFixed(3) + ")"); }
       ctx.fillStyle = glow; ctx.fillRect(0, 0, VW, VH);
     }
-    var vig = grads["vig" + VW];
-    if (!vig) { vig = gradKeep("vig" + VW, ctx.createRadialGradient(VW / 2, VH * 0.48, VH * 0.5, VW / 2, VH * 0.48, Math.max(VW, VH) * 0.78)); vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, "rgba(0,0,0,.5)"); }
-    ctx.fillStyle = vig; ctx.fillRect(0, 0, VW, VH);
     if (flash > 0.01 && !CALM) { ctx.fillStyle = "rgba(255,255,255," + (flash * 0.6).toFixed(2) + ")"; ctx.fillRect(0, 0, VW, VH); }
 
     if (S.phase === "intro") {
@@ -3431,6 +3795,7 @@
       // three short lines: the score, where the game stands, and the one thing worth knowing
       var lines = [(S.newBest ? "New best: " : lives > 0 || extraLives ? "Score " : "Final score ") + S.pts.toLocaleString("en-US"),
                    lives > 0 ? lives + (lives === 1 ? " life left" : " lives left") : extraLives ? "Extra life won: this game goes on" : "Game over  \u00B7  Level " + levelOf(xp),
+                   S.rankUp ? "Promoted to " + S.rankUp + "!  +2 spins" :
                    S.levelUp ? "Level " + S.levelUp + "!  +2 spins" :
                    S.goalDone ? "Daily goal done: +2 spins" :
                    S.unlocked ? "New ball: " + S.unlocked :
@@ -3440,8 +3805,8 @@
                    lives > 0 && bestPts > S.pts ? (bestPts - S.pts).toLocaleString("en-US") + " to beat your best" + (lives === 1 ? "  \u00B7  last life scores double" : "") :
                    lives > 0 ? (lives === 1 ? "Last life scores double. Push the record." : "Ahead of your best. Keep going.") :
                    S.kind];
-      sign(lines, slotVisible() ? (VW < 560 ? 176 : 158) : 240, S.newBest ? "gold" : "dark", S.wait);
-      if (slotVisible()) slotPanel();
+      sign(lines, slotVisible() ? (VW < 560 ? 176 : 158) : 146, S.newBest ? "gold" : "dark", S.wait);
+      if (slotVisible()) slotPanel(); else drillCard(208, S.wait);
       loaded();
     }
   }
@@ -3454,10 +3819,11 @@
   }
   function frame(ts) {
     var dt = Math.min(0.034, (ts - last) / 1000 || 0);
-    last = ts;
+    var was = last; last = ts;
     requestAnimationFrame(frame);                         // asked for first, so one bad frame can never stop the game
     if (!paused) update(dt);
     if (!inView) return;
+    pace(ts - was);
     draw();
     if (paused) {
       ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 0, VW, VH);
@@ -3467,11 +3833,11 @@
 
   // For testing only: open the page with #cctest to let a script read the game and tap.
   if (/cctest/.test(location.hash) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-    window.__cc = { state: function () { return S; }, tap: tap, ballX: function () { return BX; },
+    window.__cc = { scene: function (n, amount) { sceneBase = n; for (var k in wx) wx[k] = 0; if (n === 2) wx.rain = 1; if (n === 3) wx.snow = 1; if (n === 4) wx.black = 1; tod = n ? 2 : 0; }, level: function (n) { if (n !== undefined) fxLevel = n; return fxLevel; }, state: function () { return S; }, tap: tap, ballX: function () { return BX; },
                     step: function (dt, quiet) { update(dt || 1 / 60); if (!quiet) draw(); }, boxes: function (on) { debugBoxes = !!on; },
                     hits: function (o, y) { return touches(o, S.dist + BX, y); },
                     geo: function () { return { FEET: FEET, FLOOR: FLOOR, BASE: BASE, GY: GY, VW: VW }; },
-                    goals: { x: goalX, open: openGoal, ahead: goalAhead }, dive: function (on) { diving = on; }, momentum: momentum,
+                    goals: { x: goalX, open: openGoal, ahead: goalAhead }, dive: function (on) { diving = on; }, momentum: momentum, drills: function () { return drill; }, crest: function (o) { return crestOf(o); }, fall: fallTime,
                     dream: function () { S.dreamAt = S.t + 0.3; }, hold: function (on) { held = on; },
                     rtp: measureRtp, start: measureStart, rtpAt: rtpAt, gauge: gaugeNow, superPunt: function () { pocket = "S"; }, care: function (d, hot) { if (d !== undefined && d !== null) dry = d; if (hot !== undefined) hotLeft = hot; return { dry: dry, hotLeft: hotLeft, mercyNext: mercyNext, idleGift: idleGift, math: careMath() }; }, popcorn: popcorn, use: usePower, pocket: function (c) { if (c !== undefined) pocket = c; return pocket; }, played: function (n) { if (n !== undefined) played = n; return played; }, blockers: function () { pocket = "B"; }, lives: function (n) { if (n !== undefined) lives = n; return lives; },
                     force: function (syms) { forced = syms; }, golds: function (n) { if (n !== undefined) golds = n; return golds; },
