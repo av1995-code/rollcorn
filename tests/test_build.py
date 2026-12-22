@@ -155,6 +155,16 @@ class BigGame(unittest.TestCase):
         self.assertEqual(build.season_chart([], sgame()), "")
 
 
+class Voice(unittest.TestCase):
+    def test_quips_fit_the_score_and_the_sport(self):
+        g = lambda r, a, b: {"result": r, "score": [a, b]}
+        self.assertEqual(build.quip("football", g("W", 25, 24)), "Won it by a kernel.")
+        self.assertEqual(build.quip("mens-basketball", g("W", 91, 47)), "Shucked ’em.")
+        self.assertEqual(build.quip("football", g("L", 14, 31)), "Tough row to hoe.")
+        self.assertEqual(build.quip("volleyball", g("L", 1, 3)), "")          # sets are not points
+        self.assertEqual(build.quip("football", {}), "")
+
+
 class Schedules(unittest.TestCase):
     def test_record_skips_exhibition(self):
         games = [{"result": "W", "score": [80, 50], "exh": True}, {"result": "W", "score": [70, 60], "exh": False},
