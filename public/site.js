@@ -223,7 +223,7 @@
       if (e && (e.p === "W" || e.p === "L") && typeof e.at === "number" && isFinite(e.at)) picks[id] = e;
       else changed = true;
     });
-    all(".score[data-pick][data-game]").forEach(function (tile) {   // a game that moved keeps its pick: the id is the same, the start is new
+    all(".score[data-pick][data-game], .hero-game[data-pick][data-game]").forEach(function (tile) {   // a game that moved keeps its pick: the id is the same, the start is new
       var e = picks[tile.getAttribute("data-game")], at = new Date(tile.getAttribute("data-start")).getTime();
       if (!e || !(at > clockNow) || e.at === at) return;
       if (e.r === "void") { delete e.r; e.at = at; changed = true; }          // postponed with no time, then given one: the pick is live again
@@ -231,7 +231,7 @@
     });
     Object.keys(picks).forEach(function (id) { if (picks[id].at < clockNow - 30 * DAY) { delete picks[id]; changed = true; } });
     var live = {}, finals = {};                                   // a game still on the strip, not final, is not given up on
-    all(".score[data-game]:not(.is-final)").forEach(function (tile) { live[tile.getAttribute("data-game")] = 1; });
+    all(".score[data-game]:not(.is-final), .hero-game[data-game]").forEach(function (tile) { live[tile.getAttribute("data-game")] = 1; });
     ((data && data.games) || []).forEach(function (g) { if (g) finals[String(g.id)] = 1; });
     var ripe = {};
     Object.keys(picks).forEach(function (id) { if (!(live[id] && !finals[id] && !picks[id].r)) ripe[id] = picks[id]; });
@@ -530,6 +530,7 @@
     clocks.forEach(function (el) {
       var at = new Date(el.getAttribute("data-count")).getTime(), left = Math.floor((at - t) / 1000), tile = el.closest(".score");
       if (isNaN(at)) return;
+      if (left <= -UNDERWAY && !tile) { el.textContent = "Played"; return; }      // the game in large type stays until the next build
       if (left <= -UNDERWAY) {                                    // long over: the tile goes, and the strip with the last of them
         var row = tile && tile.parentNode;
         if (tile) tile.hidden = true;
@@ -538,6 +539,7 @@
       }
       var d = Math.floor(left / 86400), h = Math.floor(left % 86400 / 3600), m = Math.floor(left % 3600 / 60), s = left % 60;
       var text = left <= 0 ? "Underway"
+        : d >= 2 && el.hasAttribute("data-long") ? d + " days"
         : d >= 1 ? d + "d " + h + "h " + two(m) + "m"
         : calm ? (h ? h + "h " + two(m) + "m" : Math.max(1, m) + "m")
         : h ? h + "h " + two(m) + "m " + two(s) + "s" : m + "m " + two(s) + "s";
@@ -563,8 +565,9 @@
   }
 
   // ---------- your call, on the strip: W and L before the start, the pick after it, "Called it" or "Missed" when final
-  if (saved && strip) {
-    var tiles = all(".score[data-game]", strip);
+  // The game in large type at the top of the page takes a call the same way.
+  if (saved) {
+    var tiles = all(".score[data-game], .hero-game[data-game]");
     var drawCall = function (tile) {
       var box = tile.querySelector(".call"), id = tile.getAttribute("data-game"), e = picks[id], at = new Date(tile.getAttribute("data-start")).getTime();
       var say = doc.createElement("span");
@@ -583,10 +586,10 @@
         }
         say.textContent = "Your call"; box.appendChild(say);
         box.setAttribute("role", "group"); box.setAttribute("aria-label", "Your call");
-        var them = tile.querySelector(".score-teams span:not(.is-iowa)"), vs = them && them.textContent.trim() ? " against " + them.textContent.trim() : "";
+        var them = tile.querySelector(".score-teams span:not(.is-iowa)"), opp = tile.getAttribute("data-opp") || (them && them.textContent.trim()), vs = opp ? " against " + opp : "";
         ["W", "L"].forEach(function (side) {
           var b = doc.createElement("button");
-          b.type = "button"; b.textContent = side;
+          b.type = "button"; b.textContent = tile.hasAttribute("data-opp") ? (side === "W" ? "Win" : "Loss") : side;
           b.setAttribute("aria-label", (side === "W" ? "Call an Iowa win" : "Call an Iowa loss") + vs);
           b.setAttribute("aria-pressed", e && e.p === side ? "true" : "false");
           b.addEventListener("click", function () {
@@ -606,7 +609,7 @@
         if (tile.querySelector(".call button") && pickNow() >= new Date(tile.getAttribute("data-start")).getTime()) drawCall(tile);
       });
     };
-    if (all(".call button", strip).length) setInterval(lock, 15000);
+    if (all(".call button").length) setInterval(lock, 15000);
     if (stripTag && (pickNote.streak >= 2 || pickNote.won + pickNote.lost)) {
       var tally = doc.createElement("small");
       tally.textContent = pickNote.streak >= 2 ? pickNote.streak + " straight" : "Calls " + pickNote.won + "-" + pickNote.lost;

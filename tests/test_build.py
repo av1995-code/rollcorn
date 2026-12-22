@@ -68,6 +68,17 @@ class HeadlinesFiledRight(unittest.TestCase):
     def test_wrestling_on_track_stays_wrestling(self):
         self.assertEqual(build.pick_sport("Iowa wrestling stays on track for Big Ten dual", [], None, ""), "wrestling")
 
+    def test_playoff_story_from_the_wrestling_search_is_football(self):
+        self.assertEqual(build.pick_sport("Iowa Stuns Tennessee in CFP: The Numbers", [], "wrestling", ""), "football")
+        self.assertEqual(build.pick_sport("Hawkeyes dominate Panthers at the Dome", [], "wrestling", ""), "wrestling")
+
+    def test_held_search_story_is_filed_again(self):
+        old = item("Iowa vs. Tennessee CFP Preview", "https://news.google.com/q", "SI", 5, False, 'search: "Iowa Hawkeyes" wrestling', sport="wrestling")
+        self.assertEqual([it["sport"] for it in build.remember([], build.memory_rows([old]), "ok")], ["football"])
+
+    def test_upper_iowa_is_another_school(self):
+        self.assertTrue(build.about_another_school("Upper Iowa men\u2019s wrestling announces cancellation of Hawkeye CC dual"))
+
     def test_identical_previews_two_games_stay_apart(self):
         title = "How to watch Iowa vs Iowa State"
         a = item(title, "https://a.com/1", "A", 0, True, "A")
@@ -110,6 +121,37 @@ def sgame(team="mbball", hours=24, **kw):
          "link": "", "id": 11, "exh": False, "h2h": True}
     g.update(kw)
     return g
+
+
+class BigGame(unittest.TestCase):
+    def test_unplayed_game_loses_a_score_it_cannot_have(self):
+        g = build.unplayed(sgame(team="football", hours=240, result="W", score=[25, 24], opponent="Notre Dame"))
+        self.assertNotIn("result", g)
+        self.assertTrue(build.on_strip(g))
+        done = sgame(hours=-24, status="completed", result="W", score=[70, 60])
+        self.assertEqual(build.unplayed(done), done)
+
+    def test_football_leads_even_when_another_game_is_sooner(self):
+        teams = {"football": [sgame(team="football", hours=240, opponent="Notre Dame", id=1, h2h=False)], "mbball": [sgame(hours=5, id=2)]}
+        self.assertEqual(build.big_game(teams)[2]["id"], 1)
+        page, g = build.hero(teams, [])
+        self.assertIn("Notre Dame", page)
+        self.assertIn('data-game="1" data-pick', page)
+        self.assertNotIn('data-game="1"', build.scoreboard(teams, [], skip=g))
+
+    def test_out_of_season_the_soonest_other_game_leads(self):
+        teams = {"football": [sgame(team="football", hours=24 * 60, id=1)], "mbball": [sgame(hours=50, id=2)], "wbball": [sgame(team="wbball", hours=20, id=3)]}
+        self.assertEqual(build.big_game(teams)[2]["id"], 3)
+        self.assertIsNone(build.big_game({}))
+        self.assertEqual(build.hero({}, []), ("", None))
+
+    def test_season_chart_counts_games_and_skips_exhibitions(self):
+        games = [sgame(hours=-99, status="completed", result="W", score=[80, 50], exh=True), sgame(hours=-72, status="completed", result="W", score=[80, 60]),
+                 sgame(hours=-48, status="completed", result="L", score=[60, 70])]
+        chart = build.season_chart(games, sgame(hours=30))
+        self.assertEqual((chart.count('<li class="w"'), chart.count('<li class="l"'), chart.count('<li class="n"')), (1, 1, 1))
+        self.assertIn("--m:0.500", chart)
+        self.assertEqual(build.season_chart([], sgame()), "")
 
 
 class Schedules(unittest.TestCase):

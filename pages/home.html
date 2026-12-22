@@ -1,17 +1,15 @@
 <main id="page">
-  {{nextup}}
-{{since}}
+  <section class="hero" aria-label="Iowa games">
+    {{since}}
+    {{hero}}
+    {{nextup}}
+  </section>
 
   <div class="latest" id="latest">
     <section class="latest-main" aria-labelledby="h-top">
       <h2 class="visually-hidden" id="h-top">Top stories</h2>
       {{lead}}
       <ul class="runners">{{runners}}</ul>
-      <a class="promo" href="hang-time.html">
-        <svg class="turf" aria-hidden="true" focusable="false"><use href="#turf-uprights"/></svg>
-        <span class="promo-text"><span class="promo-title">Hang Time</span><span class="promo-sub" id="promo-line">Punt it, keep it up, spin the corn slots. Free to play.</span></span>
-        <span class="promo-btn">Play</span>
-      </a>
     </section>
     <section class="justin" aria-labelledby="h-latest">
       <h2 class="justin-title" id="h-latest">Latest</h2>
@@ -21,7 +19,16 @@
     </section>
   </div>
 
-  <div class="field">
+  <section class="sports" aria-labelledby="h-sports">
+    <h2 class="sign" id="h-sports">All sports</h2>
+    <ul class="field">
 {{sections}}
-  </div>
+    </ul>
+  </section>
+
+  <a class="promo" href="hang-time.html">
+    <span class="promo-title">Hang Time</span>
+    <span class="promo-sub" id="promo-line">Punt it, keep it up, spin the corn slots. Free to play.</span>
+    <span class="promo-btn">Play</span>
+  </a>
 </main>

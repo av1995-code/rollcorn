@@ -7,7 +7,7 @@
   "days_to_keep": 14,
   "sports": [
     {"id": "womens-basketball", "name": "Women's basketball", "keywords": ["women's basketball", "womens basketball", "women's hoops", "wbb", "women + basketball"], "hints": ["jan jensen"]},
-    {"id": "football", "name": "Football", "keywords": ["football"], "hints": ["kinnick", "ferentz", "quarterback", "touchdown", "bowl game", "nfl draft", "offensive line", "running back", "linebacker"]},
+    {"id": "football", "name": "Football", "keywords": ["football"], "hints": ["kinnick", "ferentz", "quarterback", "touchdown", "bowl game", "cfp", "cotton bowl", "rose bowl", "orange bowl", "sugar bowl", "peach bowl", "fiesta bowl", "nfl draft", "offensive line", "running back", "linebacker"]},
     {"id": "mens-basketball", "name": "Men's basketball", "keywords": ["men's basketball", "mens basketball", "mbb"], "hints": ["mccollum"], "plain": ["basketball"], "loose": ["carver-hawkeye"], "not_if": ["women", "wbb"]},
     {"id": "wrestling", "name": "Wrestling", "keywords": ["wrestl"], "hints": ["brands"]},
     {"id": "volleyball", "name": "Volleyball", "keywords": ["volleyball"]},
@@ -30,5 +30,5 @@
   ],
   "skip_sources": [],
   "iowa_words": ["iowa", "hawkeye", "hawks", "kinnick", "carver", "ferentz", "cy-hawk"],
-  "other_schools": ["Iowa State", "Cyclones", "Cyclone", "Northern Iowa", "UNI Panthers", "Iowa High School", "Iowa high school", "Iowa Western", "Iowa Central", "Iowa Wesleyan", "Iowa Cubs", "Iowa Wild", "Iowa Wolves"]
+  "other_schools": ["Iowa State", "Cyclones", "Cyclone", "Northern Iowa", "UNI Panthers", "Iowa High School", "Iowa high school", "Iowa Western", "Iowa Central", "Iowa Wesleyan", "Upper Iowa", "Hawkeye CC", "Iowa Cubs", "Iowa Wild", "Iowa Wolves"]
 }

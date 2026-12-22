@@ -506,7 +506,8 @@ def remember(fresh, rows, state):
         if feed.get("strict"):
             if not strict_ok(feed, it["title"], it["link"]):
                 continue
-            it["sport"] = pick_sport(it["title"], [], feed.get("sport"), "")       # filed under today's rules
+        if "google_news" in feed:                    # a search's story is filed by its headline alone, so under today's rules
+            it["sport"] = pick_sport(it["title"], [], feed.get("sport"), "")
         it["direct"], it["ours"] = "google_news" not in feed, bool(feed.get("all_iowa"))
         it["seen"] = min(now, it["seen"])
         out.append(it)
@@ -740,14 +741,6 @@ def site_sports():
 
 
 SPORT_NAMES = {s["id"]: s["name"] for s in CFG["sports"] + [CFG["other_sport"]]}
-# Each sport's own field, as a line drawing (the symbols are in template.html).
-TURF = {"football": "football", "mens-basketball": "basketball", "womens-basketball": "basketball", "wrestling": "wrestling",
-        "volleyball": "volleyball", "baseball": "diamond", "softball": "diamond", OTHER: "track", "game": "uprights"}
-
-
-def turf(key):
-    name = TURF.get(key)
-    return '<svg class="turf" aria-hidden="true" focusable="false"><use href="#turf-%s"/></svg>' % name if name else ""
 
 
 def story(it, tag="li", cls="story", kicker=False):
@@ -759,18 +752,17 @@ def story(it, tag="li", cls="story", kicker=False):
              src=esc(it["source"]), when=stamp(it["date"], seen=it.get("seen")))
 
 
-def lead_story(it, also=(), covered=False, kicker=True):
-    """The story on the black card. When several outlets are on it, the others are named under it."""
+def lead_story(it, also=(), kicker=True):
+    """The top story, in large type. When several outlets are on it, the others are named under it."""
     others = ""
     if also:
         others = '<p class="also">Also on this story: %s</p>' % ", ".join(
             '<a href="%s" rel="noopener" title="%s">%s</a>' % (esc(o["link"]), esc(o["title"]), esc(o["source"])) for o in also[:4])
     return (
-        '<article class="story lead">{art}<p class="kicker"><span class="tag">{tag}</span>{sport}</p>'
+        '<article class="story lead">{kick}'
         '<a href="{href}" rel="noopener">{title}</a>'
         '<p class="from"><span class="source">{src}</span> {when}</p>{others}</article>'
-    ).format(art=turf(it["sport"]), tag="Top story" if covered else "Latest",
-             sport=" " + esc(SPORT_NAMES.get(it["sport"], "Iowa")) if kicker else "",
+    ).format(kick='<p class="kicker">%s</p>' % esc(SPORT_NAMES.get(it["sport"], "Iowa")) if kicker else "",
              href=esc(it["link"]), title=esc(it["title"]), src=esc(it["source"]), when=stamp(it["date"], seen=it.get("seen")), others=others)
 
 
@@ -1186,6 +1178,7 @@ def sched_game(e, team):
          "tba": e.get("tba"), "tba_text": e.get("tba_text") or "", "all_day": bool(e.get("is_all_day")),
          "where": e.get("venue_type") or "home", "location": e.get("location") or "",
          "opponent": " / ".join(x for x in (e.get("opponent_name"), e.get("second_opponent_name")) if x) or e.get("tournament") or "",
+         "event": ", ".join(x.strip() for x in str(e.get("promo_title") or "").split("|") if x.strip()) if e.get("tournament_id") else "",
          "rank": e.get("opponent_ranking"), "tv": tv_of(e.get("schedule_event_links")), "link": e.get("box_score_url") or ""}
     if r.get("result") in ("win", "loss", "tie"):
         g["result"] = r["result"][0].upper()
@@ -1285,7 +1278,7 @@ def load_schedules():
         except (KeyError, TypeError, ValueError):
             fresh = False
         # a team not read for a week shows its results, but not games it can no longer vouch for
-        teams[team] = [g for g in block["games"] if isinstance(g, dict) and (fresh or g.get("status") == "completed")]
+        teams[team] = [unplayed(g) for g in block["games"] if isinstance(g, dict) and (fresh or g.get("status") == "completed")]
     return teams
 
 
@@ -1295,6 +1288,15 @@ def when_of(g):
         return d if d.tzinfo else d.replace(tzinfo=UTC)
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def unplayed(g):
+    """A game that has not started has no result. The official data sometimes puts the last game's score on
+    the next one (the 2026 Tennessee score on the Notre Dame game), which would take that game off the page."""
+    d = when_of(g)
+    if d and d > NOW and g.get("status") != "completed":
+        return {k: v for k, v in g.items() if k not in ("result", "score", "note")}
+    return g
 
 
 def is_done(g):
@@ -1405,15 +1407,129 @@ def recent_finals(teams, days=14):
     return out
 
 
-def scoreboard(teams, lines):
-    """The strip at the top of the front page: results from the past day and a half, then each team's
+def line_for(lines, sport, g):
+    """The board's entry for a game, if it has one: the same sport, starting within three hours, and Iowa on the same side."""
+    d = when_of(g)
+    return next((x for x in lines if timed(g) and ODDS_IDS.get(x["sport"]) == sport and abs((x["when"] - d).total_seconds()) < 3 * 3600
+                 and (g.get("where") == "neutral" or x["rows"][1]["iowa"] == (g.get("where") == "home"))), None)
+
+
+def big_game(teams):
+    """The game the front page opens on: football's next, if it is inside three weeks, else the soonest
+    one-on-one game of any sport in the next three weeks. Returns its sport, its team and the game."""
+    ahead = []
+    for sport, team in SCHED_TEAMS:
+        g = next((g for g in teams.get(team) or [] if isinstance(g, dict) and on_strip(g) and one_on_one(g)
+                  and when_of(g) <= NOW + dt.timedelta(days=21)), None)
+        if g:
+            ahead.append((sport != "football", when_of(g), sport, team, g))
+    return min(ahead, key=lambda x: x[:2])[2:] if ahead else None
+
+
+def one_on_one(g):
+    """A game with one named opponent. A playoff game is filed under its tournament, so in football the opponent's name decides."""
+    who = g.get("opponent") or ""
+    return bool(g.get("h2h") or (g.get("team") == "football" and who and " / " not in who and who.upper() not in ("TBA", "TBD")))
+
+
+def season_chart(games, nxt=None):
+    """A season as bars, one for each game, as tall as the margin: gold up for a win, gray down for a loss,
+    and a dashed one for the next game. A long season drops the names under the bars; they stay in the text."""
+    done = [g for g in games if is_done(g) and "score" in g and not g.get("exh")]
+    if not done:
+        return ""
+    margins = [abs(g["score"][0] - g["score"][1]) for g in done]
+    most = max(margins) or 1
+    up = max([m for g, m in zip(done, margins) if g.get("result") == "W"] + [most * .35]) / most
+    down = max([m for g, m in zip(done, margins) if g.get("result") == "L"] + [0]) / most
+    bars = []
+    for g, m in zip(done, margins):
+        kind = {"W": "w", "L": "l"}.get(g.get("result"), "t")
+        num, bar = "<b>%g-%g</b>" % tuple(g["score"]), '<i style="--m:%.3f"></i>' % (m / most)
+        bars.append('<li class="%s" title="%s"><div class="up">%s</div><div class="dn">%s</div><span>%s%s</span></li>' % (
+            kind, esc("%s %s, %s" % (sched_score(g), sched_vs(g), when_of(g).astimezone(CENTRAL).strftime("%b %-d"))),
+            "" if kind == "l" else num + bar, bar + num if kind == "l" else "",
+            "at " if g.get("where") == "away" else "", esc(g.get("opponent") or "")))
+    if nxt:
+        d = when_of(nxt).astimezone(CENTRAL)
+        bars.append('<li class="n" title="%s"><div class="up"><b>%s %d</b><i style="--m:.35"></i></div><div class="dn"></div><span>%s%s</span></li>' % (
+            esc("Next: " + sched_vs(nxt)), d.strftime("%b"), d.day, "at " if nxt.get("where") == "away" else "", esc(nxt.get("opponent") or "")))
+    return ('<ol class="bars%s" style="--n:%d;--up:%.3f;--dn:%.3f">%s</ol>' % (" is-long" if len(bars) > 16 else "", len(bars), up, down, "".join(bars)))
+
+
+def next_of(games):
+    return next((g for g in games if isinstance(g, dict) and on_strip(g)), None)
+
+
+def season(teams, sport, team, label=""):
+    """The record and the season's chart, for a black band."""
+    games = [g for g in teams.get(team) or [] if isinstance(g, dict)]
+    chart = season_chart(games, next_of(games))
+    if not chart:
+        return ""
+    return ('<div class="season"><h2 class="season-head">%s <span>%sEvery game this season, by margin</span></h2>%s</div>'
+            % (esc(record([g for g in games if is_done(g)])), esc(label), chart))
+
+
+def hero(teams, lines):
+    """The top of the front page: the next big game in large type, the reader's call on it, and that team's
+    season. Returns the HTML and the game, so the strip does not say it twice."""
+    found = big_game(teams)
+    if not found:
+        return "", None
+    sport, team, g = found
+    d, line, facts = when_of(g), line_for(lines, sport, g), []
+    days = (d.astimezone(CENTRAL).date() - NOW.astimezone(CENTRAL).date()).days
+    soon = "Today" if days <= 0 else "Tomorrow" if days == 1 else "%d days" % days
+    if timed(g):
+        facts.append('<p><b data-count="%s" data-long>%s</b><span data-kick="%s">%s</span></p>' % (iso(d), soon, iso(d), esc(sched_when(g))))
+    else:
+        facts.append("<p><b>%s</b><span>%s</span></p>" % (soon, esc(sched_when(g))))
+    iowa = next((r for r in line["rows"] if r["iowa"]), None) if line else None
+    if iowa and iowa["spread"] is not None:
+        facts.append('<p><b>Iowa %s</b><span>%s</span></p>' % (
+            "pick’em" if iowa["spread"] == 0 else signed(iowa["spread"], True), "Total " + esc(iowa["total"].split()[-1]) if iowa["total"] else "Spread"))
+    if g.get("tv") or g.get("location"):
+        tv, place = esc(", ".join(g.get("tv") or [])), esc(g.get("location") or "")
+        facts.append("<p><b>%s</b><span>%s</span></p>" % (tv or place, place if tv else ""))
+    rank = "No. %s " % g["rank"] if g.get("rank") else ""
+    name = "Women’s wrestling" if team == "womens-wrestling" else SPORT_NAMES.get(sport, "Iowa")
+    pick = ' data-pick data-start="%s"' % iso(d) if timed(g) else ""
+    return ('<div class="hero-game"%s%s data-opp="%s"><p class="hero-kicker"><a href="%s">%s</a></p>'
+            '<h2 class="hero-title">Iowa <span>%s</span> %s</h2><div class="hero-info">%s<div class="call"></div></div></div>%s' % (
+                game_attr(g), pick, esc(rank + g["opponent"]), page_name(sport), esc(g.get("event") or name),
+                "at" if g.get("where") == "away" else "vs", esc(g["opponent"]), "".join(facts), season(teams, sport, team))), g
+
+
+def sport_row(teams, s, top):
+    """One line of the table of sports: the record, the last game, the next one, and the newest headline."""
+    team = next((t for sp, t in SCHED_TEAMS if sp == s["id"] and teams.get(t)), None)
+    games = [g for g in teams.get(team) or [] if isinstance(g, dict)]
+    done, nxt = [g for g in games if is_done(g) and not g.get("exh")], next_of(games)
+    marks = "".join('<i class="%s"></i>' % g["result"].lower() for g in done if g.get("result") in ("W", "L"))
+    rec, last = record(done), done[-1] if done else None
+    when = ""
+    if last:
+        when = "%s %s" % (esc(sched_score(last)), esc(sched_vs(dict(last, location=""))))
+    if nxt:
+        when += '<span>Next: %s, %s</span>' % (esc(sched_vs(dict(nxt, location=""))), esc(sched_when(nxt, brief=True).split(",")[0]))
+    elif last:
+        when += "<span>Season complete</span>"
+    return ('<li class="sport-row" id="%s"><h3><a href="%s">%s</a></h3><div class="rec">%s</div><p class="last">%s</p>%s</li>' % (
+        s["id"], page_name(s["id"]), esc(s["name"]),
+        '<b>%s</b><span class="marks" aria-hidden="true">%s</span>' % (esc(rec), marks) if rec else "", when,
+        story(top, "div", "story")))
+
+
+def scoreboard(teams, lines, skip=None):
+    """The strip at the top of the front page (without `skip`, the game shown above it): results from the past day and a half, then each team's
     next game in the coming ten days; four tiles at most, as many as fit across a laptop. A game the lines board has carries its line."""
     finals, ahead = [], []
     for sport, team in SCHED_TEAMS:
         games = [g for g in teams.get(team) or [] if isinstance(g, dict)]
         finals += [(when_of(g), sport, g) for g in games if is_done(g) and when_of(g) and NOW - FINAL_FOR <= when_of(g) <= NOW]
         nxt = next((g for g in games if on_strip(g) and when_of(g) <= NOW + dt.timedelta(days=10)), None)
-        if nxt:
+        if nxt and nxt is not skip:
             ahead.append((when_of(nxt), sport, nxt))
     finals.sort(key=lambda x: x[0], reverse=True)
     ahead.sort(key=lambda x: x[0])
@@ -1428,9 +1544,7 @@ def scoreboard(teams, lines):
                              game_attr(g), page_name(sport), label, matchup(g), " is-w" if g.get("result") == "W" else "",
                              esc(res), esc(sched_when(g, brief=True).split(",")[0])))
             continue
-        # the board's game, if it has this one: the same sport, starting within three hours, and Iowa on the same side
-        line = next((x for x in lines if timed(g) and ODDS_IDS.get(x["sport"]) == sport and abs((x["when"] - d).total_seconds()) < 3 * 3600
-                     and (g.get("where") == "neutral" or x["rows"][1]["iowa"] == (g.get("where") == "home"))), None)
+        line = line_for(lines, sport, g)
         said = short_read(line) if line else ""
         foot = said if said and said != "No line yet" else ("On " + g["tv"][0] if g.get("tv") else "")
         if timed(g):
@@ -1542,7 +1656,7 @@ def render(items, sports):
     pages = {}
 
     # ---- home: the next games, the top story, the newest headlines, and a few from each sport
-    top = front(items, runners=3)
+    top = front(items, runners=2)
     used = top["used"]
     pool = [it for it in items if on_topic(it)] or items
     latest = [it for it in pool if id(it) not in used][:60]      # six showing; the rest are there for "More" and the sport filter
@@ -1553,7 +1667,8 @@ def render(items, sports):
         '<button class="chip" type="button" data-sport="%s" aria-pressed="false">%s</button>' % (esc(sp["id"]), esc(sp["name"]))
         for sp in sports if sp["id"] in in_list)
     _, nextup = odds_parts(games, checked)
-    nextup = scoreboard(teams, games) or nextup       # the official schedule when it could be read; else the games with lines
+    stage, big = hero(teams, games)
+    nextup = scoreboard(teams, games, skip=big) or ("" if big else nextup)       # the official schedule when it could be read; else the games with lines
 
     shown_ids = {id(it) for it in latest[:shown]}       # the six already in the Latest column are not said again below
     sections = []
@@ -1562,24 +1677,14 @@ def render(items, sports):
         mine = [it for it in every if id(it) not in used and id(it) not in shown_ids and on_topic(it)] or [
             it for it in every if id(it) not in used and id(it) not in shown_ids]
         this_week = sum(1 for it in every if it["date"] >= week)
-        if not mine or not this_week:
-            continue                    # a sport with nothing new to say stays off the front page; its own page still has it
-        wide = not sections
-        show = mine[: 7 if wide else 3]
-        sections.append(
-            '<section class="plot{wide}" id="{id}" aria-labelledby="h-{id}">'
-            '<header class="plot-head"><h2 class="sign" id="h-{id}"><a href="{href}">{name}</a></h2>'
-            '<p class="plot-meta">{meta}</p></header>'
-            '<div class="plot-body">{top}<ul class="stories">{rows}</ul>'
-            '<a class="more-link" href="{href}">All {lower} headlines</a></div></section>'.format(
-                wide=" plot-wide" if wide else "", id=s["id"], href=page_name(s["id"]), name=esc(s["name"]),
-                lower=esc(s["name"][0].lower() + s["name"][1:]) if s["id"] != OTHER else "other",
-                meta=week_text(this_week),
-                top=story(show[0], "article", "story story-top"), rows="".join(story(it) for it in show[1:])))
+        nxt = next((g for g in (next_of(teams.get(t) or []) for sp, t in SCHED_TEAMS if sp == s["id"]) if g), None)
+        if not mine or not (this_week or (nxt and when_of(nxt) <= NOW + dt.timedelta(days=30))):
+            continue                    # a sport with no news this week and no game in a month stays off the front page
+        sections.append(sport_row(teams, s, mine[0]))
 
     main_html = fill((ROOT / "pages" / "home.html").read_text(encoding="utf-8"), {
-        "nextup": nextup, "since": since, "chips": chips,
-        "lead": lead_story(top["lead"], top["also"], top["covered"]),
+        "hero": stage, "nextup": nextup, "since": since, "chips": chips,
+        "lead": lead_story(top["lead"], top["also"]),
         "runners": "".join(story(it, kicker=True) for it in top["runners"]),
         "latest": "".join(brief(it, n >= shown) for n, it in enumerate(latest)),
         "sections": "\n".join(sections)})
@@ -1595,6 +1700,8 @@ def render(items, sports):
         this_week = sum(1 for it in every if it["date"] >= week)
         board, _ = odds_parts(games, checked, sport=s["id"])
         board = schedule_card(teams, s["id"]) + board
+        owned = [t for sp, t in SCHED_TEAMS if sp == s["id"]]
+        band = season(teams, s["id"], owned[0], SCHED_LABEL[owned[0]] + ". " if len(owned) > 1 else "") if owned else ""
         if every:
             top = front(every, runners=0)
             rows = [it for it in every if it is not top["lead"]]
@@ -1602,7 +1709,7 @@ def render(items, sports):
             listing = "".join(story(it) if n < first else story(it).replace('<li class="story"', '<li class="story" hidden data-more', 1)
                               for n, it in enumerate(rows))
             button = ('<button class="more-btn" type="button" data-reveal>Show %d more</button>' % (len(rows) - first)) if len(rows) > first else ""
-            body = since + lead_story(top["lead"], top["also"], top["covered"], kicker=False) + board
+            body = since + lead_story(top["lead"], top["also"], kicker=False) + board
             if rows:
                 body += ('<section class="plot" id="headlines" aria-labelledby="h-headlines">'
                          '<header class="plot-head"><h2 class="sign" id="h-headlines">Latest</h2><p class="plot-meta">%d in the past %d days</p></header>'
@@ -1619,7 +1726,7 @@ def render(items, sports):
             description=("The latest Iowa %s headlines from around the web, updated through the day." % lower if s["id"] != OTHER else
                          "Iowa headlines from the sports without a page of their own: swimming, track, golf, gymnastics and the rest."),
             path=page_name(s["id"]), skip_href="#page", skip_text="Skip to headlines",
-            main=page_main(s["name"], meta, body, art=s["id"]), **common)
+            main=page_main(s["name"], meta, body, band=band), **common)
 
     # ---- the lines: every game with a number on it
     board, _ = odds_parts(games, checked, lost=lost)
@@ -1646,11 +1753,11 @@ def site_data(items, sports, teams):
         for s in sports]}
 
 
-def page_main(title, meta, body, art="", cls=""):
-    """An inside page: a black title band carrying the sport's field, then the page."""
-    return ('<main class="page%s" id="page"><header class="page-head">%s<a class="crumb" href="./">Home</a>'
-            '<h1 class="page-title">%s</h1>%s</header>%s</main>' % (
-                " " + cls if cls else "", turf(art), esc(title), '<p class="page-meta">%s</p>' % esc(meta) if meta else "", body))
+def page_main(title, meta, body, band="", cls=""):
+    """An inside page: a black band with the title (and a sport's season), then the page."""
+    return ('<main class="page%s" id="page"><header class="page-head"><a class="crumb" href="./">Home</a>'
+            '<h1 class="page-title">%s</h1>%s%s</header>%s</main>' % (
+                " " + cls if cls else "", esc(title), '<p class="page-meta">%s</p>' % esc(meta) if meta else "", band, body))
 
 
 def sport_links(sports, current=""):
