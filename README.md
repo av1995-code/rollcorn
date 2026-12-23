@@ -13,7 +13,9 @@ a punt game. A fan site, not affiliated with the University of Iowa.
 | `pages/home.html`, `pages/hang-time.html` | The inside of the front page and of the game's page. |
 | `public/style.css` | The look: colors, type, spacing. |
 | `public/site.js` | What the pages do once loaded: "new since you were here", search, the clock running down to the next game. |
-| `public/hang-time.js` | Hang Time, the punt game. |
+| `public/hang-time.js` | Hang Time, the punt game: scoring, power-ups, drills, sound, the slots and the saves. |
+| `public/flight.js` | Its flight rules: steering, hits and what is on the field. No drawing, so the tests fly it with no screen. |
+| `public/flight-view.js` | The 3D picture of the flight (WebGL2, no library). A device without it gets a simple drawing instead. |
 | `merch.py`, `merch.json` | The merch page and its drawn mockups. Nothing is for sale. |
 | `public/fonts/`, `tools/get_fonts.py` | The type, served from the site: Antonio, Roboto and Roboto Condensed (Latin, woff2), all under the SIL Open Font License. `get_fonts.py` fetches them again from Google Fonts. |
 | `tools/make_images.py` | Draws the logo and everything made from it: `pages/logo.svg`, `pages/logo-merch.svg`, the icons and the link preview. Needs Pillow; only run it when the logo changes. |

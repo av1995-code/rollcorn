@@ -1829,7 +1829,7 @@ def render_game(sports, items):
     """Hang Time, the punt game: a fixed page plus public/hang-time.js, and a way back to the news."""
     newest = [it for it in items if on_topic(it)][:4] or items[:4]
     body = fill((ROOT / "pages" / "hang-time.html").read_text(encoding="utf-8"),
-                {"js": fingerprint("hang-time.js"), "headlines": "".join(story(it, kicker=True) for it in newest)})
+                {"js": fingerprint("hang-time.js"), "flight": fingerprint("flight.js"), "view": fingerprint("flight-view.js"), "headlines": "".join(story(it, kicker=True) for it in newest)})
     return shell(
         sports, current="game", title="Hang Time: the %s punt game" % SITE["name"],
         description="Keep the punt in the air. A hang time game from %s." % SITE["name"],

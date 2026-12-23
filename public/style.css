@@ -459,18 +459,18 @@ main > .sports ~ .promo { margin-top: 0; }
 
 
 .cc { display: grid; gap: 2.5rem; }
-.cc-stage { margin-top: -2px; padding: 1.5rem 0 2rem; background: #000; color: #fff; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }
-.cc-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .5rem 2rem; margin: 0 0 .8rem; }
-.cc-name { margin: 0; font: 700 clamp(2.4rem, 5vw, 4rem)/1.05 var(--display); text-transform: uppercase; }
+.cc-stage { margin-top: -2px; padding: .9rem 0 1.5rem; background: #000; color: #fff; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }
+.cc-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .5rem 2rem; margin: 0 0 .6rem; }
+.cc-name { margin: 0; font: 700 clamp(2rem, 3.4vw, 2.8rem)/1.05 var(--display); text-transform: uppercase; }
 .cc-board { display: flex; flex-wrap: wrap; gap: .4rem clamp(1.25rem, 4vw, 3rem); margin: 0; }
 .cc-board dt { color: var(--ash); font-size: .88rem; }
 .cc-board dd { margin: 0; color: var(--gold); font-weight: 500; font-size: clamp(1.4rem, 2.6vw, 1.9rem); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .cc-field {
   display: block;
   width: 100%;
-  /* the field is half as tall as it is wide; on a short window it narrows, down to 40rem by 20, so the
+  /* the field is a little over half as tall as it is wide (hang-time.js, SHAPE); on a short window it narrows, down to 40rem by 20, so the
      Punt button stays in view (hang-time.js, resize, lets the height follow) */
-  max-width: max(40rem, calc((100vh - 19.5rem) * 2));
+  max-width: max(40rem, calc((100vh - 15.5rem) / .54));
   margin: 0 auto;
   border-radius: 3px;
   background: #0B1230;
@@ -479,6 +479,12 @@ main > .sports ~ .promo { margin-top: 0; }
   user-select: none;
   -webkit-touch-callout: none;
 }
+.cc-stage.is-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; margin: 0; padding: 0; clip-path: none; box-shadow: none; }
+.cc-stage.is-full .cc-top { display: none; }
+.cc-stage.is-full .cc-field { flex: none; max-width: none; border-radius: 0; }
+.cc-stage.is-full .cc-controls { margin: 0; padding: .7rem max(1rem, env(safe-area-inset-right)) max(.7rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+.cc-stage.is-full .cc-status { min-height: 0; }
+.has-full { overflow: hidden; }
 .cc-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.25rem; margin: 1rem 0 0; }
 .cc-go {
   flex: none;

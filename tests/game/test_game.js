@@ -24,7 +24,7 @@ function land(cc) {
 }
 function keepUp(cc, frames, quiet) {
   var S = cc.state();
-  for (var f = 0; f < frames; f++) { S.safe = 9; S.y = 200; S.vy = 0; cc.step(1 / 60, quiet !== false); }
+  for (var f = 0; f < frames; f++) { S.safe = 9; cc.fly().point(0, 11); cc.step(1 / 60, quiet !== false); }
 }
 // a fake clock: new Date() and Date.now() say `ms`; dates built from parts are real
 function clock(ms) {
@@ -45,153 +45,25 @@ function gradients(H) { return (H.calls.createLinearGradient || 0) + (H.calls.cr
 test("beat: obstacles spawn at the field's rhythm, and no top-level name is declared twice", function () {
   var H = harness({}), cc = H.cc;
   toPlay(cc);
-  var S = cc.state(), seen = [], xs = [];
+  var S = cc.state(), f = cc.fly(), seen = [], zs = [];
   S.dreamAt = 0;
-  for (var f = 0; f < 60 * 30; f++) {
-    S.safe = 1e9; S.y = 200; S.vy = 0;
-    cc.step(1 / 60, true);
-    S.obs.forEach(function (o) { if (seen.indexOf(o) < 0) { seen.push(o); xs.push(o.x); } });
-  }
+  for (var n = 0; n < 60 * 30; n++) { S.safe = 1e9; f.hang = 1; f.point(0, 5); cc.step(1 / 60, true); f.obs.forEach(function (o) { if (seen.indexOf(o) < 0) { seen.push(o); zs.push(o.z); } }); }
   assert.strictEqual(S.phase, "play");
-  xs.sort(function (a, b) { return a - b; });
-  var sum = 0;
-  for (var i = 1; i < xs.length; i++) sum += xs[i] - xs[i - 1];
-  var avg = sum / (xs.length - 1);
-  assert(avg >= 350, "obstacles " + avg.toFixed(0) + " units apart on average over 30 s (" + xs.length + " of them); want 350 or more");
+  zs.sort(function (a, b) { return a - b; });
+  assert(seen.length > 25, "only " + seen.length + " things in 30 s");
+  assert(zs[0] >= 55, "something stands " + zs[0].toFixed(0) + " yards from the kick");
   var r = cp.spawnSync(process.execPath, [path.join(__dirname, "names.js")], { encoding: "utf8" });
   assert.strictEqual(r.status, 0, "names.js: " + (r.stdout + r.stderr).trim());
 });
 
 // ---------- the coffin corner and momentum
 function fresh() { return harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today }); }
-// put the ball `left` units short of goal line n, just over the grass and falling, and let it land
-function drop(cc, n, left) {
-  var S = cc.state(), g = cc.geo();
-  S.dreamAt = 0; S.obs.length = 0; S.refs.length = 0; S.crows.length = 0; S.kernels.length = 0; S.hotT = 0; S.mo = 0; S.safe = 0; S.shield = false; S.floatLeft = 0;
-  S.nextX = 1e9;
-  S.dist = cc.goals.x(n) - cc.ballX() - left; S.y = g.FLOOR - 1; S.vy = 600;
-  cc.step(1 / 60, true);
-}
-test("coffin corner: landing in the gold pins the punt, pays more nearer the line, and the ball flies on", function () {
-  var pay = [4, 60, 118].map(function (left) {
-    var cc = fresh().cc; toPlay(cc);
-    var was = cc.state().pts;
-    drop(cc, 0, left);
-    var S = cc.state();
-    assert.strictEqual(S.phase, "play", "the punt ended " + left + " units short of the line");
-    assert(S.vy < 0 && S.pins === 1, "no pin " + left + " units short");
-    return S.pts - was;
-  });
-  assert(pay[0] > pay[1] && pay[1] > pay[2] && pay[2] > 40, "paid " + pay.map(Math.round));
-});
-test("coffin corner: past the line is a touchback, short of the gold is down, and one line pins once", function () {
-  var cc = fresh().cc; toPlay(cc); drop(cc, 0, -40);
-  assert.strictEqual(cc.state().cause, "Touchback");
-  cc = fresh().cc; toPlay(cc); drop(cc, 0, 200);
-  assert.strictEqual(cc.state().phase, "play", "no moment left for a drop kick"); steps(cc, 0.2);
-  assert.strictEqual(cc.state().cause, "Downed");
-  cc = fresh().cc; toPlay(cc); drop(cc, 0, 100); drop(cc, 0, 40);
-  assert.strictEqual(cc.state().pins, 1);
-});
-test("coffin corner: nothing stands in front of an open goal line", function () {
-  for (var game = 0; game < 6; game++) {
-    var cc = fresh().cc; toPlay(cc);
-    var S = cc.state(), seen = [];
-    S.dreamAt = 0;
-    for (var f = 0; f < 60 * 40; f++) { S.safe = 1e9; S.y = 200; S.vy = 0; S.dreamAt = 0; cc.step(1 / 60, true); S.obs.concat(S.refs).forEach(function (o) { if (seen.indexOf(o) < 0) seen.push(o); }); }
-    seen.forEach(function (o) {
-      for (var n = 0; n < 12; n += 2) { var g = cc.goals.x(n); assert(o.x + (o.w || 0) < g - 160 || o.x > g + 200, (o.kind || "referee") + " " + Math.round(o.x - g) + " from open goal line " + n); }
-    });
-  }
-});
-test("momentum: a full meter doubles points for its time, then points are worth one again", function () {
-  var cc = fresh().cc; toPlay(cc);
-  var S = cc.state();
-  function second() { S.nextX = 1e9; S.obs.length = S.refs.length = S.crows.length = S.kernels.length = 0; S.laid = 99; S.dreamAt = 0; var was = S.br.air || 0; keepUp(cc, 60); return S.br.air - was; }
-  var plain = second();
-  cc.momentum(0.6); assert(!(S.hotT > 0), "doubled on a part-full meter");
-  cc.momentum(0.6); assert(S.hotT > 7, "a full meter did nothing");
-  assert(Math.abs(second() / plain - 2) < 0.05, "not double");
-  for (var i = 0; i < 9; i++) second();
-  assert(Math.abs(second() / plain - 1) < 0.05, "still double after its time");
-});
-// a camera tower right under the ball, and the ball `above` its top, `ahead` units short of it
-function overTower(cc, above, ahead) {
-  var S = cc.state(), g = cc.geo();
-  S.dreamAt = 0; S.obs.length = S.refs.length = S.crows.length = S.kernels.length = S.helmets.length = 0; S.hotT = S.mo = S.safe = 0; S.shield = false; S.nextX = 1e9; S.laid = 99;
-  var o = { kind: "wall", x: S.dist + cc.ballX() + ahead - 24, w: 48, bot: g.FEET - 150 };
-  S.obs.push(o); S.y = o.bot - 10 - above; S.vy = 0;
-  return o;
-}
-test("tackle: a dive onto a target from above flattens it, pays, and bounces the ball; falling on it without a dive does not", function () {
-  var cc = fresh().cc; toPlay(cc);
-  var S = cc.state(), o = overTower(cc, 60, 30), was = S.pts;
-  cc.dive(true); steps(cc, 0.3);
-  assert(o.down && S.trucks === 1 && S.phase === "play" && S.vy < 0 && S.pts - was >= 15, "no tackle");
-  cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 8, 20); steps(cc, 0.25);
-  assert(S.phase !== "play" && S.cause === "Hit the camera tower", "falling onto the tower without a dive was not a hit");
-  cc = fresh().cc; toPlay(cc); S = cc.state(); overTower(cc, 60, 600); cc.dive(true); steps(cc, 0.8);
-  assert.notStrictEqual(S.phase, "play", "a dive that misses cost nothing");
-});
-test("tackle: hits inside the window chain and pay more each; a tap pulls out of a dive", function () {
-  var cc = fresh().cc; toPlay(cc);
-  var S = cc.state(), pay = [];
-  for (var i = 0; i < 3; i++) { overTower(cc, 60, 30); var was = S.br.trucks || 0; cc.dive(true); steps(cc, 0.3); pay.push(S.br.trucks - was); }
-  assert(pay[1] > pay[0] && pay[2] > pay[1] && S.chain === 3, "paid " + pay);
-  S.obs.length = 0; S.y = 150; S.vy = 0; cc.dive(true); cc.step(1 / 60, true); cc.tap(); cc.step(1 / 60, true);
-  assert(S.vy < -300, "the tap did not lift it out of the dive");
-});
-test("momentum: filling it again while it lasts steps up to 3X, and it all goes when the time runs out", function () {
-  var cc = fresh().cc; toPlay(cc); var S = cc.state();
-  overTower(cc, 100, 99999);
-  cc.momentum(1.1); assert.strictEqual(S.hot, 2); cc.momentum(1.1); assert.strictEqual(S.hot, 3);
-  for (var i = 0; i < 20; i++) cc.momentum(2);
-  assert.strictEqual(S.hot, 5);
-  assert(S.fire && S.fires === 1, "no fire at 5X"); keepUp(cc, 60 * 15); assert.strictEqual(S.hot, 0); assert(!S.fire && !S.fired);
-});
 // ---------- the physics: bounces, drop kicks, flying tackles, updrafts, fixed steps
-function overGrass(cc, above, vy) {
-  var S = cc.state(); overTower(cc, 100, 99999); S.y = cc.geo().FLOOR - above; S.vy = vy; S.rush = 0; S.dropRun = 0; S.gusts.length = 0; S.dist = cc.goals.x(0) - cc.ballX() - 600;
-  return S;
-}
-test("bounce: a harder landing comes off higher and faster", function () {
-  var up = [30, 200].map(function (above) { var cc = fresh().cc; toPlay(cc); var S = cc.state(), o = overTower(cc, above, 20 + above / 6); S.rush = 0; cc.dive(true); for (var i = 0; i < 90 && !o.down; i++) cc.step(1 / 120, true); assert(o.down, "no tackle from " + above); return [-S.vy, S.rush]; });
-  assert(up[1][0] > up[0][0] + 60 && up[1][1] > up[0][1] + 20, "came off at " + JSON.stringify(up));
-});
-test("drop kick: a tap just before or just after the landing kicks it back up; too late and the punt is down", function () {
-  var cc = fresh().cc; toPlay(cc); var S = overGrass(cc, 12, 600), was = S.pts; cc.tap();
-  assert(S.drops === 1 && S.vy < -500 && S.pts > was, "early tap: " + S.vy);
-  cc = fresh().cc; toPlay(cc); S = overGrass(cc, 1, 600); steps(cc, 0.05); assert.strictEqual(S.phase, "play"); cc.tap(); assert(S.drops === 1 && S.vy < -500, "late tap"); steps(cc, 0.3); assert.strictEqual(S.phase, "play");
-  cc = fresh().cc; toPlay(cc); S = overGrass(cc, 1, 600); steps(cc, 0.2); assert.strictEqual(S.phase, "dead"); assert.strictEqual(S.cause, "Downed");
-  cc = fresh().cc; toPlay(cc); S = overGrass(cc, 150, 600); cc.tap(); assert(S.drops === 0 && S.vy > -500, "a tap well above the grass is only a tap");
-});
-test("drop kick: each one in a row leaves less time", function () {
-  function lasts(run) { var cc = fresh().cc; toPlay(cc); var S = overGrass(cc, 1, 600); S.dropRun = run; for (var n = 0; n < 60 && S.phase === "play"; n++) cc.step(1 / 240, true); return n; }
-  assert(lasts(0) > lasts(2) && lasts(2) > lasts(6), [lasts(0), lasts(2), lasts(6)].join());
-});
-test("flying tackle: a hit square on top sends him into the next one, who goes down and pays; an edge hit does not", function () {
-  function hit(aim) {
-    var cc = fresh().cc; toPlay(cc); var S = cc.state(), a = overTower(cc, 60, aim), b = { kind: "wall", x: a.x + 260, w: 48, bot: a.bot }; S.obs.push(b);
-    cc.dive(true); for (var i = 0; i < 200; i++) { S.safe = Math.max(S.safe, a.down ? 9 : 0); cc.step(1 / 120, true); }
-    assert(a.down, "no tackle at " + aim); return [b.down === true, S.dominoes];
-  }
-  assert.deepStrictEqual(hit(38), [true, 1]); assert.deepStrictEqual(hit(60), [false, 0]);
-});
-test("updraft: it lifts a falling ball, and a dive goes through it", function () {
-  function fly(dive) { var cc = fresh().cc; toPlay(cc); var S = overGrass(cc, 240, 200); S.gusts.push({ x: S.dist + cc.ballX() - 10, w: 120 }); cc.dive(dive); steps(cc, 0.25); return S.vy; }
-  assert(fly(false) < 0 && fly(true) > 500, fly(false) + " and " + fly(true));
-});
-test("fixed steps: the ball flies the same at 60, 90 and 144 frames a second", function () {
-  var ys = [60, 90, 144].map(function (fps) {
-    var H = fresh(), cc = H.cc; toPlay(cc); var S = overGrass(cc, 330, -300), t = 1000; H.frame(t); S.y = cc.geo().FLOOR - 330; S.vy = -300; S.safe = 0;
-    for (var i = 1; i <= fps / 2; i++) H.frame(t + i * 1000 / fps); return S.y; });
-  assert(Math.max.apply(null, ys) - Math.min.apply(null, ys) < 7, "after half a second: " + ys.map(Math.round));
-});
 test("drills: three at a time; one done pays and is replaced, three make a rank with two spins, and it is all saved", function () {
   var H = fresh(), cc = H.cc; toPlay(cc);
-  assert.deepStrictEqual(Array.from(cc.drills().on, function (d) { return d.id; }), ["truck", "corn", "perfect"]);
+  assert.deepStrictEqual(Array.from(cc.drills().on, function (d) { return d.id; }), ["truck", "corn", "boot"]);
   var S = cc.state(), spins = cc.spins(0);
-  S.trucks = 3; S.perfect = 1; S.got = 0; S.kernels.length = 0; keepUp(cc, 2);
+  S.trucks = 3; S.bootMax = 2; S.got = 0; keepUp(cc, 2);
   assert(cc.drills().stars === 2 && S.got >= 30, "two drills done, " + cc.drills().stars + " counted");
   S.got = 60; keepUp(cc, 2);
   assert(cc.drills().rank === 1 && cc.drills().stars === 0 && cc.spins(0) >= spins + 2, "no promotion");
@@ -388,7 +260,7 @@ test("no words on the field: while the ball is up, all the writing is on the sco
   cc.step(1 / 60, false); H.log.length = 0;
   for (var i = 0; i < 300 && S.phase === "play"; i++) {
     if (i % 60 === 0) { cc.kit(codes.charAt(i / 60)); cc.use(); cc.momentum(0.7); }
-    S.safe = 9; if (S.y > 250) cc.tap();
+    S.safe = 9; if (i % 40 === 0) cc.tap();
     cc.step(1 / 60, false);
   }
   var low = H.log.filter(function (c) { return (c[0] === "fillText" || c[0] === "strokeText") && c[1][2] > 78 && c[1][2] < 400 && /[A-Z]{3}/.test(c[1][0]); });
@@ -606,51 +478,132 @@ test("old save: storage from 2026-11-17 (no kit, cob 95, old cause codes) loads,
   assert.strictEqual(JSON.parse(H.store["rollcorn-hang-hist"]).length, 6);
 });
 
+
+// ---------- the flight
+// in the air with nothing ahead, level, and nothing due to appear
+function open(cc) {
+  toPlay(cc); var S = cc.state(), f = cc.fly();
+  S.dreamAt = 0; f.lift = 0; f.next = 1e9; f.puntAt = 1e9; f.fields.forEach(function (q) { q.laid = true; });
+  f.obs.length = f.corn.length = f.orbs.length = f.air.length = 0; f.x = f.vx = f.vy = f.tx = 0; f.y = f.ty = 2; S.safe = 0; S.shield = false; S.hotT = S.mo = 0; cc.kit("");
+  return S;
+}
+function ahead(cc, dz, x, kind) { var f = cc.fly(), o = f.man(x || 0, f.z + dz, "stand"); if (kind) { o.kind = kind; o.h = 14; o.y = 2; } return o; }
+test("steering: the ball goes where it is pointed, and stays on the field", function () {
+  var cc = fresh().cc, S = open(cc), f = cc.fly();
+  f.y = 3; f.point(8, 5); steps(cc, 0.6); assert(Math.abs(f.x - 8) < 0.6 && f.y > 3.6, "at " + f.x + ", " + f.y);
+  cc.keys(-1, 0); for (var i = 0; i < 120; i++) { S.safe = 9; f.hang = 1; cc.step(1 / 60, true); } cc.keys(0, 0); assert(f.x < -11 && f.x >= -f.wideX - 0.01, "keys took it to " + f.x);
+});
+test("controls: a mouse points the ball, a finger drags it, a still finger hits, and E uses the power-up", function () {
+  var H = fresh(), cc = H.cc, S = open(cc), f = cc.fly(), no = function () {};
+  H.fire("window", "pointermove", { pointerType: "mouse", clientX: 720, clientY: 120 }); assert(f.tx > 6 && f.ty > 8, "mouse: " + f.tx + ", " + f.ty);
+  f.point(0, 5); H.fire("cc-field", "pointerdown", { button: 0, pointerType: "touch", pointerId: 4, clientX: 300, clientY: 300, preventDefault: no });
+  H.fire("window", "pointermove", { pointerType: "touch", pointerId: 4, clientX: 400, clientY: 300 }); H.fire("window", "pointerup", { pointerId: 4 });
+  assert(f.tx > 4 && f.ty === 5 && S.hits === 0, "drag: " + f.tx + ", " + f.ty + ", hits " + S.hits);
+  H.fire("cc-field", "pointerdown", { button: 0, pointerType: "touch", pointerId: 5, clientX: 300, clientY: 300, preventDefault: no }); H.fire("window", "pointerup", { pointerId: 5 });
+  assert.strictEqual(S.hits, 1);
+  cc.kit("T"); H.fire("document", "keydown", { key: "e", target: {}, preventDefault: no }); assert(S.slowmo > 0, "E did nothing");
+});
+test("fixed steps: the ball flies the same at 60, 90 and 144 frames a second", function () {
+  var zs = [60, 90, 144].map(function (fps) { var H = fresh(), cc = H.cc; open(cc); var f = cc.fly(), z = f.z, t = 1000; H.frame(t); z = f.z; f.point(8, 9); for (var i = 1; i <= fps / 2; i++) H.frame(t + i * 1000 / fps); return [f.z - z, f.x]; });
+  zs.forEach(function (q) { assert(Math.abs(q[0] - zs[0][0]) < 0.7 && Math.abs(q[1] - zs[0][1]) < 0.3, JSON.stringify(zs)); });
+});
+test("tackle: a hit flattens the man ahead and pays; flying into him without one ends the punt", function () {
+  var cc = fresh().cc, S = open(cc), o = ahead(cc, 14, 1.5), was = S.pts; cc.tap(); steps(cc, 0.6);
+  assert(o.down && S.trucks === 1 && S.phase === "play" && S.pts - was > 10, "not run over");
+  cc = fresh().cc; S = open(cc); ahead(cc, 14); steps(cc, 0.8);
+  assert.strictEqual(S.cause, "Picked off by the returner");
+});
+test("tackle: hits in a row pay more each; a miss waits", function () {
+  var cc = fresh().cc, S = open(cc), f = cc.fly(), pay = [];
+  for (var i = 0; i < 3; i++) { ahead(cc, 14); f.y = f.ty = 2; var was = S.br.trucks || 0; cc.tap(); for (var k = 0; k < 40 && S.trucks <= i; k++) cc.step(1 / 60, true); pay.push(S.br.trucks - was); }
+  assert(pay[0] < pay[1] && pay[1] < pay[2], "paid " + pay);
+  steps(cc, 0.3); S.safe = 9; cc.tap(); var n = S.hits; steps(cc, 0.3); cc.tap(); assert.strictEqual(S.hits, n, "ready again at once after a miss");
+  steps(cc, 1); cc.tap(); assert.strictEqual(S.hits, n + 1);
+});
+test("flying tackle: hit square, he flies into the next man and takes him down too", function () {
+  var cc = fresh().cc, S = open(cc); ahead(cc, 12); ahead(cc, 22); cc.tap(); for (var i = 0; i < 90 && S.phase === "play"; i++) { cc.fly().point(-9, 9); cc.step(1 / 60, true); }
+  assert.strictEqual(S.dominoes, 1);
+});
+test("a tower stands: a hit does not go through it", function () {
+  var cc = fresh().cc, S = open(cc); ahead(cc, 14, 0, "tower"); cc.tap(); steps(cc, 0.8); assert.strictEqual(S.cause, "Hit the camera tower");
+});
+function drop(cc, y) { var f = cc.fly(); f.next = 1e9; f.obs.length = f.corn.length = f.lines.length = 0; f.y = f.ty = y; f.vy = 0; f.soft = true; return f; }
+test("weight: left alone the ball falls, bounces, rolls dead, and the punt is down", function () {
+  var cc = fresh().cc, S = open(cc), f = drop(cc, 6), low = 99, was = f.y, rose = false; S.safe = 0;
+  for (var i = 0; i < 60 * 14 && S.phase === "play"; i++) { f.obs.length = 0; cc.step(1 / 60, true); if (f.y > was + 0.01) rose = true; was = f.y; low = Math.min(low, f.y); }
+  assert(rose, "it never bounced"); assert.strictEqual(S.cause, "Downed on the grass");
+});
+test("weight: it is always climbing or falling, never hanging, and falls as soon as nobody steers it", function () {
+  var cc = fresh().cc, S = open(cc), f = drop(cc, 4), still = 0, worst = 0, i;
+  for (i = 0; i < 60 * 4; i++) { S.safe = 9; f.obs.length = f.corn.length = 0; f.hang = 1; f.point(0, 5); cc.step(1 / 60, true); still = Math.abs(f.vy) < 0.8 ? still + 1 : 0; worst = Math.max(worst, still); }
+  assert(worst < 12, "it hung in the air for " + worst + " steps");
+  f = drop(cc, 7); f.hang = 1; f.rolling = 0; steps(cc, 0.7); assert(f.y < 4, "it floated at " + f.y);
+});
+test("weight: leaning up runs the hang down, then the ball drops anyway; corn gives hang back", function () {
+  var cc = fresh().cc, S = open(cc), f = drop(cc, 4), top = 0, i; f.hang = 1;
+  for (i = 0; i < 60 * 6; i++) { S.safe = 9; f.obs.length = f.corn.length = 0; f.point(0, 11); cc.step(1 / 60, true); top = Math.max(top, f.y); if (f.hang < 0.02 && f.y < top - 1.5) break; }
+  assert(i < 60 * 6, "it floated: y " + f.y + ", hang " + f.hang);
+  f.y = 5; f.vy = 0; f.hang = 0.2; f.x = f.tx = 0; f.corn.push({ x: 0, y: 5, z: f.z + 3 }); f.ty = 5; steps(cc, 0.12); assert(f.hang > 0.2, "corn gave nothing: " + f.hang);
+});
+test("kick: a tap as it lands sends it back up and pays; the window shrinks with each one in a row", function () {
+  var cc = fresh().cc, S = open(cc), f = drop(cc, 3), first = f.bootRoom();
+  for (var i = 0; i < 200 && !(f.vy < 0 && f.toGrass() < 0.06); i++) { S.safe = 9; cc.step(1 / 60, true); }
+  var was = S.pts; cc.tap(); steps(cc, 0.2);
+  assert(S.boots === 1 && f.vy > 4 && S.pts > was, "boots " + S.boots + ", vy " + f.vy); assert(f.bootRoom() < first, "the window did not shrink");
+});
+test("returner: getting the ball past him pays once, and he can be run over", function () {
+  function meet(hit) { var cc = fresh().cc, S = open(cc), f = drop(cc, 2.5), o = f.star(f.z + (hit ? 14 : 30)); o.x = 5; f.hang = 1; S.safe = 0;
+    if (hit) { f.x = f.tx = 5; cc.tap(); } for (var i = 0; i < 70; i++) { f.point(hit ? 5 : -8, 3); cc.step(1 / 60, true); } return [S, o]; }
+  var a = meet(false), b = meet(true); assert(a[0].jukes === 1 && a[0].phase === "play", "jukes " + a[0].jukes + ", " + a[0].cause); assert(b[1].down && b[0].trucks >= 1, "not run over");
+});
+test("pin: skimming the gold pays more nearer the line, once a line, and the ball climbs away", function () {
+  var pay = [1.2, 5, 9].map(function (left) {
+    var cc = fresh().cc, S = open(cc), f = cc.fly(), goal = f.fields.filter(function (q) { return !q.plain && q.z + 110 > f.z + 20; })[0].z + 110;
+    f.z = goal - left - 0.6; f.x = f.tx = 20; f.y = f.ty = 0.5; steps(cc, 0.05); var got = S.br.pins; assert.strictEqual(S.pins, 1); steps(cc, 0.3);
+    assert(S.pins === 1 && f.y > 2 && S.phase === "play", "y " + f.y); return got; });
+  assert(pay[0] > pay[1] && pay[1] > pay[2] && pay[2] > 40, "paid " + pay);
+});
+test("quarters: the end of one opens a tunnel, and the next stadium has the next weather", function () {
+  var cc = fresh().cc; toPlay(cc); var S = cc.state(), f = cc.fly(); S.dreamAt = 0;
+  for (var i = 0; i < 60 * 40 && !S.tunnels; i++) { S.safe = 9; cc.step(1 / 60, true); }
+  assert(S.tunnels === 1 && S.q >= 1 && S.sceneQ === S.q, "no tunnel in 40 s");
+});
+test("momentum: a full meter doubles points for its time, then points are worth one again", function () {
+  var cc = fresh().cc, S = open(cc);
+  function second() { var f = cc.fly(); f.t = 1; f.next = 1e9; f.obs.length = f.corn.length = 0; var was = S.br.air || 0; keepUp(cc, 60); return S.br.air - was; }
+  var plain = second(); cc.momentum(0.6); assert(!(S.hotT > 0), "doubled on a part-full meter"); cc.momentum(0.6); assert(S.hotT > 7, "a full meter did nothing");
+  assert(Math.abs(second() / plain - 2) < 0.1, "not double"); for (var i = 0; i < 9; i++) second(); assert(Math.abs(second() / plain - 1) < 0.1, "still double after its time");
+});
+test("momentum: filling it again while it lasts steps up to 3X, and 5X catches fire once", function () {
+  var cc = fresh().cc, S = open(cc); cc.momentum(1); assert.strictEqual(S.hot, 2); cc.momentum(1.3); assert.strictEqual(S.hot, 3); cc.momentum(1.8); cc.momentum(2.3); assert(S.hot === 5 && S.fire && S.fires === 1);
+  var o = ahead(cc, 14, 0, "tower"); steps(cc, 0.6); assert(o.down && S.phase === "play", "not on fire");
+});
+
 // ---------- the power-ups
-function flying(cc) { toPlay(cc); var S = cc.state(); S.obs.length = S.refs.length = S.crows.length = S.kernels.length = S.helmets.length = 0; S.nextX = 1e9; S.laid = 99; S.dreamAt = 0; S.safe = 0; S.shield = false; S.hotT = S.mo = 0; S.y = 220; S.vy = 0; return S; }
-function man(S, cc, ahead) { var g = cc.geo(), o = { kind: "wall", x: S.dist + cc.ballX() + ahead - 24, w: 48, bot: g.FEET - 150 }; S.obs.push(o); return o; }
 test("slow motion: the field covers less than half the ground, then runs at full speed again", function () {
-  var a = fresh().cc, b = fresh().cc, A = flying(a), B = flying(b), da = A.dist, db = B.dist;
-  b.kit("T"); b.use(); keepUp(a, 120); keepUp(b, 120);
-  var k = (B.dist - db) / (A.dist - da); assert(k > 0.38 && k < 0.55, "ran at " + k.toFixed(2));
-  keepUp(b, 60 * 5); assert(B.phase === "play" && Math.abs(B.pace - 1) < 0.05, "still slow: " + B.pace);
+  var a = fresh().cc, b = fresh().cc, A = open(a), B = open(b), da = A.dist, db = B.dist; b.kit("T"); b.use(); keepUp(a, 120); keepUp(b, 120);
+  var k = (b.fly().z - db / 12) / (a.fly().z - da / 12); assert(k > 0.36 && k < 0.6, "ran at " + k.toFixed(2)); keepUp(b, 300); assert(Math.abs(B.pace - 1) < 0.05, "still slow");
 });
-test("afterburner: hold climbs, letting go sinks, it never touches the grass, and it goes through a tower", function () {
-  var cc = fresh().cc, S = flying(cc); cc.kit("S"); cc.use(); S.y = 300;
-  cc.hold(true); steps(cc, 0.4); var up = S.y; assert(up < 290, "held, and did not climb");
-  cc.hold(false); var o = man(S, cc, 500); steps(cc, 2.5);
-  assert.strictEqual(S.phase, "play"); assert(S.y > up, "let go, and did not sink"); assert(o.down && S.smashed === 1, "the tower stood");
+test("afterburner: faster, and through a tower", function () {
+  var cc = fresh().cc, S = open(cc), v = cc.fly().speed; cc.kit("S"); cc.use(); var o = ahead(cc, 40, 0, "tower"); steps(cc, 1); assert(o.down && S.smashed === 1 && S.phase === "play" && cc.fly().speed > v + 25);
 });
-test("shockwave: everyone in reach goes down, uprights stand, and the ball is thrown up", function () {
-  var cc = fresh().cc, S = flying(cc), a = man(S, cc, 150), b = man(S, cc, 450), g = { kind: "gate", x: S.dist + cc.ballX() + 300, w: 34, bot: 300, tip: 195 };
-  S.obs.push(g); cc.kit("B"); cc.use(); var y = S.y; steps(cc, 0.5);
-  assert(a.down && b.down && !g.down, "wrong ones fell"); assert(S.y < y, "the ball was not lifted");
+test("shockwave: everyone ahead in reach goes down", function () {
+  var cc = fresh().cc, S = open(cc), f = cc.fly(), a = ahead(cc, 30), b = ahead(cc, 60, 5, "tower"); f.point(0, 7); cc.kit("B"); cc.use(); steps(cc, 0.7); assert(a.down && b.down);
 });
-test("lock-on: a dive from anywhere in reach lands square on the target", function () {
-  [80, 240, 430].forEach(function (ahead) {
-    var cc = fresh().cc, S = flying(cc), o = man(S, cc, ahead); S.y = 120; cc.kit("U"); cc.use(); cc.dive(true);
-    for (var i = 0; i < 90 && !o.down; i++) cc.step(1 / 60, true);
-    assert(o.down && S.trucks === 1 && S.phase === "play", "missed from " + ahead);
-  });
+test("lock-on: a hit finds a man anywhere in sight", function () {
+  [[12, 9], [40, -10], [55, 4]].forEach(function (c) { var cc = fresh().cc, S = open(cc), o = ahead(cc, c[0], c[1]); cc.kit("U"); cc.use(); cc.tap(); for (var i = 0; i < 120 && !o.down; i++) cc.step(1 / 60, true); assert(o.down && S.trucks === 1 && S.phase === "play", "missed at " + c); });
 });
-test("vortex: corn a long way off the path is drawn in and caught", function () {
-  var cc = fresh().cc, S = flying(cc); cc.kit("P"); cc.use(); keepUp(cc, 150); assert(S.got >= 8, "caught " + S.got);
-});
+test("vortex: corn a long way off the path is drawn in and caught", function () { var cc = fresh().cc, S = open(cc); cc.kit("P"); cc.use(); cc.fly().point(0, 5); steps(cc, 2.5); assert(S.got >= 8, "caught " + S.got); });
 test("rewind: a hit that would end the punt runs it back, keeps the score, and is spent", function () {
-  var cc = fresh().cc, S = flying(cc); keepUp(cc, 90); cc.kit("H"); S.safe = 0; S.y = 220; S.vy = 0; var pts = S.pts, d = S.dist;
-  S.obs.push({ kind: "wall", x: S.dist + cc.ballX() + 12, w: 48, bot: 60 }); steps(cc, 0.3);
-  assert(S.back, "it was not taken back"); assert.strictEqual(cc.kit(), "");
-  steps(cc, 0.6); assert(S.phase === "play" && !S.back && S.dist < d - 80, "not run back"); assert(S.pts >= pts, "lost points"); assert(S.safe > 0);
+  var cc = fresh().cc, S = open(cc), f = cc.fly(); steps(cc, 1.5); cc.kit("H"); var pts = S.pts, z = f.z; ahead(cc, 6, 0, "tower"); steps(cc, 0.3);
+  assert(S.back, "it was not taken back"); assert.strictEqual(cc.kit(), ""); steps(cc, 0.75); assert(S.phase === "play" && !S.back && f.z < z && S.pts >= pts && S.safe > 0, "not run back"); steps(cc, 1.4); assert.strictEqual(S.phase, "play", "the same tower got it again");
 });
 test("two alike in a row go as one charged one; a rewind in the hand steps behind one that can be pressed", function () {
-  var cc = fresh().cc, S = flying(cc); cc.kit("TT"); cc.use(); assert.strictEqual(cc.kit(), ""); assert(S.slowmo > 7.5, "not charged");
-  cc = fresh().cc; S = flying(cc); cc.kit("TH"); cc.use(); assert.strictEqual(cc.kit(), "H"); cc.use(); assert.strictEqual(cc.kit(), "H", "a rewind was pressed");
+  var cc = fresh().cc, S = open(cc); cc.kit("TT"); cc.use(); assert.strictEqual(cc.kit(), ""); assert(S.slowmo > 7.5, "not charged");
+  cc = fresh().cc; S = open(cc); cc.kit("TH"); cc.use(); assert.strictEqual(cc.kit(), "H"); cc.use(); assert.strictEqual(cc.kit(), "H", "a rewind was pressed");
 });
 test("a pair of power-ups: taking one lets the other go", function () {
-  var cc = fresh().cc, S = flying(cc), x = S.dist + cc.ballX() + 40;
-  S.helmets.push({ x: x, y: 220, ph: 0, kind: "T", pair: 5 }, { x: x, y: 380, ph: 0, kind: "B", pair: 5 });
-  S.safe = 9; for (var i = 0; i < 30; i++) { S.y = i < 14 ? 220 : 380; S.vy = 0; cc.step(1 / 60, true); }
-  assert.strictEqual(cc.kit(), "T");
+  var cc = fresh().cc, S = open(cc), f = cc.fly(); f.orbs.push({ x: 0, y: 2, z: f.z + 10, kind: "T", pair: 5 }, { x: 0, y: 2, z: f.z + 14, kind: "B", pair: 5 }); steps(cc, 0.8); assert.strictEqual(cc.kit(), "T");
 });
 
 // ---------- the machine's drive and season card

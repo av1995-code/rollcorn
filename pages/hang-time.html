@@ -1,5 +1,5 @@
 <section class="cc" id="game" aria-label="The game">
-  <div class="cc-stage">
+  <div class="cc-stage" id="cc-stage">
     <div class="cc-top">
       <h1 class="cc-name">Hang Time</h1>
       <dl class="cc-board">
@@ -11,36 +11,38 @@
       </dl>
     </div>
 
-    <canvas class="cc-field" id="cc-field" width="960" height="480"
-            role="img" aria-label="A football stadium at night, with returners, camera towers, officials and goalposts to fly a punt over. The game is played by tapping the field or the button below."></canvas>
+    <canvas class="cc-field" id="cc-field" width="960" height="518"
+            role="img" aria-label="A football stadium at night, seen from behind the ball as it flies downfield past players, camera towers and officials. Drag, move the mouse or use the arrow keys to steer, and tap as the ball lands to kick it back up."></canvas>
 
     <noscript><p class="cc-status">Hang Time needs JavaScript, which is turned off in this browser.</p></noscript>
-    <div class="cc-controls">
+    <div class="cc-controls" id="cc-controls">
       <button class="cc-go" id="cc-go" type="button">Punt</button>
-      <p class="cc-status" id="cc-status" aria-live="polite">Tap when the arrow is on the gold to punt. Then tap to rise, and hold to float.</p>
+      <p class="cc-status" id="cc-status" aria-live="polite">Tap when the arrow is on the gold to punt. Then steer it, and tap as it lands to kick it back up.</p>
       <div class="cc-tools">
         <button class="cc-mini cc-slotbtn" id="cc-spin" type="button" hidden>Spin</button>
         <button class="cc-mini" id="cc-keep" type="button" hidden>Keep</button>
         <button class="cc-mini cc-slotbtn" id="cc-double" type="button" hidden>Double or nothing</button>
         <button class="cc-mini" id="cc-share" type="button" hidden>Share score</button>
         <button class="cc-mini" id="cc-sound" type="button">Sound on</button>
+        <button class="cc-mini" id="cc-full" type="button">Full screen</button>
       </div>
     </div>
   </div>
 
   <dl class="cc-rules">
-    <div><dt>Score</dt><dd>10 points for every second in the air, and up to double that when the ball is flying fast, plus bonuses for corn, kicks through the uprights and close calls. You get three lives a game, and your score carries across them.</dd></div>
-    <div><dt>Pin it</dt><dd>Dive into the gold before a goal line to pin the punt. The closer to the line, the more it pays, up to 100 points, and the ball bounces back up. Land past the line and it is a touchback.</dd></div>
-    <div><dt>Dive on them</dt><dd>Dive onto a player, a cameraman or the sky cam from above to flatten him and bounce back up. A ring closes over the target: dive as it turns gold. Hit several in a row and each pays more. Hit him square on top and he flies into the next one and takes him down too.</dd></div>
-    <div><dt>Drop kick</dt><dd>Coming down on the grass? Tap just as the ball lands to kick it back up. The better the timing, the more it pays. Each one in a row gives you less time.</dd></div>
-    <div><dt>Bounce and wind</dt><dd>The harder you land on something, the higher and faster you come off. From the second quarter, updrafts lift the ball. Rain makes it heavier and snow lets it hang.</dd></div>
+    <div><dt>Fly it</dt><dd>Move the mouse, drag a finger or use the arrow keys to steer. The ball has weight: aim high and it climbs, but that uses up its hang, the white arc beside it, and then it drops. Corn and hits give hang back. You get three lives a game, and your score carries across them.</dd></div>
+    <div><dt>Kick it</dt><dd>The rings on the grass show where the ball will land. Tap as they meet and you kick it back up. Miss, and it bounces and loses speed. Let it roll and the punt is down.</dd></div>
+    <div><dt>Score</dt><dd>10 points for every second in the air, and up to double that when the ball is flying fast, plus bonuses for tackles, kicks, close calls and catching a whole trail of corn.</dd></div>
+    <div><dt>Hit them</dt><dd>Tap or click to burst forward through the player in front of you. A gold ring marks who you will hit. Land one and you can go again at once, and each hit in a row pays more. Miss, and you wait a moment for the next. Hit him dead center and he flies into the next one.</dd></div>
+    <div><dt>Pin it</dt><dd>Drop the ball on the gold in either corner, just short of the goal line. The closer to the line, the more it pays, up to 100 points, and the ball shoots back up with full hang. A returner waits in front of the corners. Get past him for a bonus, or run him over.</dd></div>
+    <div><dt>New stadiums</dt><dd>Every 15 seconds a quarter ends, and the next tunnel takes you out into a new night: sunset, clear, rain or snow. In overtime the lights go out.</dd></div>
     <div><dt>Momentum</dt><dd>Tackles, corn, close calls, kicks and pins fill the bar under your score. Fill it and points count double for eight seconds. Fill it again before it runs out for 3X, then 4X. At 5X you catch fire and go straight through everything for five seconds.</dd></div>
     <div><dt>Drills</dt><dd>You always have three to work on. Each one pays corn, and every three move you up a rank and pay two spins.</dd></div>
     <div><dt>Slots</dt><dd>A punt earns a spin at 150, 400 and 800 points. A golden ear, halftime or beating your best score earns a golden spin, which always wins. Every ear you catch also feeds the jackpot. Three wins in a row give a spin back.</dd></div>
     <div><dt>Drive and season card</dt><dd>Every spin moves the ball down the field at the foot of the machine, with a reward at each gold dot. Score a touchdown and pick one of three balls for 3, 5 or 7 more spins. Three of a kind stamps that symbol on your season card. Fill the card for 150 corn and three golden spins.</dd></div>
-    <div><dt>Power-ups</dt><dd>They come two at a time on the field, one high and one low, and you can take only one. The slots give them too. You can carry three. Press the space bar, or tap the ring at the top right, to use the first. Two alike in a row go off together and last longer or reach farther.</dd></div>
-    <div><dt>What each one does</dt><dd>Slow motion slows the field. Afterburner flies through everything: hold to climb, let go to sink. Shockwave flattens everyone near the ball. Lock-on steers your dives to the nearest target. Vortex pulls in corn. Rewind works on its own and takes back the hit that would have ended your punt.</dd></div>
-    <div><dt>Keys</dt><dd>Space or Enter punts. In the air, Enter or the up arrow taps and space uses your power-up. Down arrow, or a drag downward, dives. P pauses.</dd></div>
+    <div><dt>Power-ups</dt><dd>They come two at a time, side by side, and you can take only one. The slots give them too. You can carry three. Press E, or tap the ring at the top right, to use the first. Two alike in a row go off together and last longer or reach farther.</dd></div>
+    <div><dt>What each one does</dt><dd>Slow motion slows the field. Afterburner flies through everything. Shockwave flattens everyone ahead. Lock-on finds a player anywhere in sight when you hit. Vortex pulls in corn. Rewind works on its own and takes back the hit that would have ended your punt.</dd></div>
+    <div><dt>Keys</dt><dd>Space or Enter punts. In the air, the arrow keys or W, A, S and D steer, space or Enter hits or kicks, and E uses your power-up. P pauses.</dd></div>
   </dl>
   <p class="cc-free">Hang Time is free. Corn and spins cannot be bought, and they have no cash value.</p>
 
@@ -52,7 +54,7 @@
         <div>
           <p class="cc-note" id="cc-mandala-note">Your first punt today starts it.</p>
           <p class="cc-you">You are: <strong id="cc-type">In 10 punts</strong><br>Nemesis: <strong id="cc-nemesis">None yet</strong></p>
-          <p class="cc-key">One petal for every punt. The longer it hung, the longer the petal. The color is what brought it down: <span style="--k:#8E959C">camera tower</span> <span style="--k:#8A1F1F">returner</span> <span style="--k:#FFD400">flag</span> <span style="--k:#8B4A1E">their punt</span> <span style="--k:#2B2F36">sky cam</span> <span style="--k:#3D6FB5">bench</span> <span style="--k:#D9A300">uprights</span> <span style="--k:#1F6B34">ground</span></p>
+          <p class="cc-key">One petal for every punt. The longer it hung, the longer the petal. The color is what brought it down: <span style="--k:#8E959C">camera tower</span> <span style="--k:#8A1F1F">returner</span> <span style="--k:#FFD400">flag</span> <span style="--k:#8B4A1E">their punt</span> <span style="--k:#2B2F36">sky cam or lights</span> <span style="--k:#1F6B34">downed</span></p>
           <button class="cc-mini" id="cc-save" type="button" hidden>Save the picture</button>
         </div>
       </div>
@@ -79,4 +81,6 @@
     </section>
   </div>
 </section>
+<script src="flight.js?v={{flight}}"></script>
+<script src="flight-view.js?v={{view}}"></script>
 <script src="hang-time.js?v={{js}}"></script>

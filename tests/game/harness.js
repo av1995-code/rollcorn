@@ -39,7 +39,7 @@ module.exports = function (init, opts) {
     set: function (t, k, v) { t[k] = v; return true; }
   });
   function el(id) {
-    var e = { id: id, hidden: false, title: "", style: {}, children: [], disabled: false, width: 360, height: 360, clientWidth: 960,
+    var e = { id: id, classList: { toggle: noop, add: noop, remove: noop }, hidden: false, title: "", style: {}, children: [], disabled: false, width: 360, height: 360, clientWidth: 960,
               getContext: function () { return ctx; }, addEventListener: on(id), setAttribute: noop, focus: noop, blur: noop,
               appendChild: function (c) { this.children.push(c); }, getBoundingClientRect: function () { return { left: 0, top: 0, bottom: 480, right: 960 }; },
               toDataURL: function () { return ""; }, closest: function () { return null; }, tagName: "DIV" };
@@ -56,7 +56,7 @@ module.exports = function (init, opts) {
       e.addEventListener = function (type, fn) { (own[type] = own[type] || []).push(fn); };
       return e;
     },
-    addEventListener: on("document"), hidden: false, activeElement: null
+    documentElement: { classList: { toggle: noop } }, addEventListener: on("document"), hidden: false, activeElement: null
   };
   var rafs = [];
   var localStorage = {
@@ -91,6 +91,7 @@ module.exports = function (init, opts) {
   }
 
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../public/flight.js"), "utf8"), sandbox, { filename: "flight.js" });
   var code = fs.readFileSync(opts.game || GAME, "utf8");
   vm.runInContext(code, sandbox, { filename: "hang-time.js" });
   return { cc: win.__cc, store: store, fire: fire, els: els, document: document, sandbox: sandbox, interval: function () { sandbox._interval(); },
