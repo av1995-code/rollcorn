@@ -175,7 +175,7 @@
     S = { phase: "intro", t: 0, dist: 0, speed: 0, got: 0, wait: 0, freeze: 0, shield: false, safe: 0, pts: 0, superT: 0, bestPtsWas: bestPts, kick: "",
           passedBest: false, newBest: false, unlocked: "", cause: "", kind: "", ySum: 0, typeLine: "", beat: false, rw: 1, dreamAt: 0, dreaming: 0,
           combo: 0, sq: 0, mo: 0, hotT: 0, hot: 0, newSpins: 0, q: 0, sceneQ: 0, beatT: 0, beatN: 0, fire: false, fires: 0, back: null, wind: 0, vortex: 0, burn: 0, locks: 0, pace: 1, used: 0,
-          boosts: 0, kicks: 0, carts: 0, tramps: 0, balls: 0, trucks: 0, closes: 0, chainMax: 0, perfect: 0, earn: 0, again: 0 };
+          boosts: 0, kicks: 0, carts: 0, tramps: 0, blimps: 0, fired: 0, rides: 0, drums: 0, shows: 0, trucks: 0, closes: 0, chainMax: 0, perfect: 0, earn: 0, again: 0 };
     fly.reset();
   }
 
@@ -1522,7 +1522,7 @@
     { id: "kern", n: 80, text: "Earn 80 corn", short: "Corn" },
     { id: "carts", n: 3, text: "Blow up 3 popcorn carts", short: "Popcorn carts" },
     { id: "kicks", n: 4, text: "Get kicked on by 4 punters", short: "Punters" },
-    { id: "trucks", n: 2, text: "Knock down 2 returners", short: "Returners down" }
+    { id: "trucks", n: 3, text: "Knock down 3 players", short: "Players down" }
   ];
   var goalKey, goal, goalDone, goalN;
   function goalToday() {                                   // the goal goes by the player's own date, as its saved count does
@@ -1551,16 +1551,20 @@
     far: { n: [250, 500, 900, 1400], one: true, text: "Go # yards in one punt", got: function () { return Math.floor(S.pts); } },
     total: { n: [600, 1500, 3000, 6000], text: "Punt for # yards in all", got: function () { return Math.floor(S.pts); } },
     boost: { n: [4, 10, 18, 30], text: "Hit # boosts", got: function () { return S.boosts; } },
-    truck: { n: [1, 3, 5, 8], text: "Knock down # returner@", got: function () { return S.trucks; } },
+    truck: { n: [1, 3, 5, 8], text: "Knock down # player@", got: function () { return S.trucks; } },
     close: { n: [1, 2, 3, 5], text: "Clear # returner@ by inches", got: function () { return S.closes; } },
     run: { n: [2, 3, 4, 5], one: true, text: "Hit # boosts without touching grass", got: function () { return S.chainMax; } },
     cart: { n: [1, 3, 5, 8], text: "Blow up # popcorn cart@", got: function () { return S.carts; } },
     kicks: { n: [1, 3, 6, 10], text: "Get kicked on # time@", got: function () { return S.kicks; } },
     tramp: { n: [2, 4, 8, 12], text: "Bounce off # trampolines", got: function () { return S.tramps; } },
-    ball: { n: [2, 5, 9, 14], text: "Hit # bunches of balloons", got: function () { return S.balls; } },
+    ball: { n: [1, 3, 5, 8], text: "Bounce off # blimp@", got: function () { return S.blimps; } },
+    fired: { n: [2, 4, 7, 11], text: "Get fired # times by a passing machine", got: function () { return S.fired; } },
+    drums: { n: [1, 3, 5, 8], text: "Skip across # drumline@", got: function () { return S.drums; } },
+    rides: { n: [1, 3, 5, 8], text: "Get carried # time@", got: function () { return S.rides; } },
+    shows: { n: [1, 2, 4, 6], text: "Set off fireworks # time@", got: function () { return S.shows; } },
     fires: { n: [1, 1, 2, 3], text: "Catch fire # time@", got: function () { return S.fires; } }
   };
-  var DRILL_ORDER = ["far", "tramp", "cart", "perfect", "total", "truck", "kicks", "boost", "ball", "run", "close", "fires"];
+  var DRILL_ORDER = ["far", "tramp", "cart", "perfect", "total", "truck", "kicks", "boost", "ball", "run", "close", "fires", "fired", "drums", "rides", "shows"];
   var RANKS = ["Walk-on", "Redshirt", "Special teams", "Second string", "Starter", "Captain", "All-Conference", "All-American", "Legend"];
   var drill = { rank: 0, stars: 0, next: 3, on: [] };
   function rankName(r) { return r < RANKS.length ? RANKS[r] : "Legend " + (r - RANKS.length + 2); }
@@ -1617,7 +1621,7 @@
   }
   // Five upgrades, three levels each, and every level makes the next punt go farther. Each costs corn and pays a spin; finishing
   // the lot pays ten and opens a bigger stadium, with fifteen more on top. (The saves hold only the levels, in this order.)
-  var BUILD = [["Weight room", 150, "stronger leg"], ["Trampolines", 250, "bigger boosts"], ["Popcorn stand", 400, "more carts"], ["Special teams", 600, "more punters"], ["Turf crew", 900, "longer bounces"]];
+  var BUILD = [["Weight room", 150, "stronger leg"], ["Trampolines", 250, "bigger boosts"], ["Popcorn stand", 400, "more explosions"], ["Special teams", 600, "more teammates"], ["Turf crew", 900, "longer bounces"]];
   var bd = loadText("rollcorn-hang-build").split("|"), stadium = parseInt(bd[0], 10) || 1, built = (bd[1] || "0,0,0,0,0").split(",").map(function (v) { return clamp(parseInt(v, 10) || 0, 0, 3); });
   while (built.length < BUILD.length) built.push(0);
   var buildEl = document.getElementById("cc-build"), buildNote = document.getElementById("cc-build-note");
@@ -2046,12 +2050,33 @@
     } else if (what === "boost") {                             // something sent it on
       S.boosts += 1; S.sq = 1; S.chainMax = Math.max(S.chainMax, d.chain); cheerAt = now;
       momentum(MO.boost); buzz(25);
-      if (o.kind === "tramp") { S.tramps += 1; shake = Math.max(shake, 5); punch(0.3); tone(130, 0.38, "sine", 0.30, 560); thud(0.35); spray("dust", 5, 0.5); }
-      else if (o.kind === "punter") { S.kicks += 1; S.freeze = 0.07; shake = Math.max(shake, 10); punch(0.6, -0.025); sfx.kick(); boom(0.35); roar(0.4); spray("turf", 22, 0.2); spray("dust", 6, 0.3); }
-      else if (o.kind === "balloons") { S.balls += 1; S.freeze = 0.03; punch(0.3); [900, 1150, 1000].forEach(function (f, i) { tone(f, 0.05, "square", 0.05, 200, i * 0.05); }); thud(0.3); if (view) { view.spray("conf", 0, o.y, o.z, CALM ? 16 : 54, fly.vz * 0.4); view.flare(0, o.y, o.z, 0.9); } }
-      else { S.carts += 1; S.freeze = 0.09; slo(0.26, 0.34); shake = Math.max(shake, 20); flash = Math.max(flash, 0.35); punch(1, Math.random() < 0.5 ? 0.05 : -0.05); boom(1); thud(0.9); roar(0.9); if (view) { view.boom(0, 1.4, o.z, 1.3, fly.vz, !CALM); view.spray("conf", 0, 1.8, o.z, CALM ? 40 : 170, fly.vz * 0.32); } }
+      switch (o.kind) {
+        case "tramp": S.tramps += 1; shake = Math.max(shake, 5); punch(0.3); tone(130, 0.38, "sine", 0.30, 560); thud(0.35); spray("dust", 5, 0.5); break;
+        case "punter": S.kicks += 1; S.freeze = 0.07; shake = Math.max(shake, 10); punch(0.6, -0.025); sfx.kick(); boom(0.35); roar(0.4); spray("turf", 22, 0.2); spray("dust", 6, 0.3); break;
+        case "machine": S.fired += 1; thud(0.35); tone(170, 0.26, "sawtooth", 0.07, 1500); tone(85, 0.26, "sawtooth", 0.06, 750); if (view) view.puff(0, 1.9, o.z, 5, 0, 0.35); break;      // the wheels have it
+        case "drums": S.drums += 1; break;
+        case "runner": S.rides += 1; thud(0.3); roar(0.7); break;
+        case "mortars": S.shows += 1; S.freeze = 0.06; slo(0.4, 0.16); shake = Math.max(shake, 14); punch(0.8, 0.03); boom(0.8); thud(0.7); tone(300, 0.7, "sine", 0.07, 2100, 0.05); roar(0.6); if (view) { view.puff(0, 2.1, o.z, 16, fly.vz, 1.0); view.spray("spark", 0, 2.1, o.z, CALM ? 12 : 70, fly.vz * 0.4); view.flare(0, 2.4, o.z, 2.0); } break;
+        case "blimp": S.blimps += 1; S.freeze = 0.04; punch(0.5, 0.03); shake = Math.max(shake, 6); tone(62, 0.55, "sine", 0.34, 150); tone(124, 0.4, "triangle", 0.10, 260, 0.02); thud(0.4); roar(0.6); break;
+        default: S.carts += 1; S.freeze = 0.09; slo(0.26, 0.34); shake = Math.max(shake, 20); flash = Math.max(flash, 0.35); punch(1, Math.random() < 0.5 ? 0.05 : -0.05); boom(1); thud(0.9); roar(0.9); if (view) { view.boom(0, 1.4, o.z, 1.3, fly.vz, !CALM); view.spray("conf", 0, 1.8, o.z, CALM ? 40 : 170, fly.vz * 0.32); }
+      }
       tone(NOTES[Math.min(d.chain, 9)], 0.18, "triangle", 0.09, 0, 0.03);
-    } else if (what === "lock") { S.sq = 0.5; tone(240, 0.3, "sawtooth", 0.06, 900); }
+    } else if (what === "drum") {                          // boom, boom, boom, and each one higher than the last
+      tone(70 + 14 * d.n, 0.34, "sine", 0.42, 44 + 6 * d.n); thud(0.5 + 0.1 * d.n); S.sq = 0.8; shake = Math.max(shake, 3 + 2 * d.n); punch(0.16 + 0.08 * d.n); buzz(18); if (view) { view.hoop(0, 1.5, fly.z, 3.4, 0.35); view.flare(0, 2.4, fly.z, 0.9); view.spray("spark", 0, 1.6, fly.z, CALM ? 3 : 9, 8); }
+    } else if (what === "off") {                           // and let go of it
+      S.sq = 1; cheerAt = now;
+      if (o.kind === "machine") { shake = Math.max(shake, 14); punch(1, -0.03); boom(0.55); thud(0.8); tone(1500, 0.30, "sawtooth", 0.05, 180); roar(0.5); buzz([20, 10, 30]); if (view) { view.puff(0, 1.9, o.z + 0.8, 12, fly.vz, 0.6); view.spray("spark", 0, 1.9, o.z + 0.5, CALM ? 12 : 54, fly.vz * 0.8); view.flare(0, 2, o.z, 1.8); } }
+      else if (o.kind === "drums") { shake = Math.max(shake, 8 + d.n); punch(0.7, 0.02); boom(0.5); roar(0.7); if (view) view.hoop(0, 0.4, fly.z, 7, 0.5); }
+      else { S.freeze = 0.06; shake = Math.max(shake, 10); punch(0.6, -0.025); sfx.kick(); boom(0.4); roar(0.8); spray("turf", 22, 0.2); spray("dust", 6, 0.3); }
+    } else if (what === "shell") {                         // one more shell goes off, right under it
+      var cols = [[2.4, 1.35, 0.22], [1.7, 1.55, 1.2], [2.5, 0.9, 0.12]]; S.sq = 0.7; shake = Math.max(shake, 7); punch(0.45); boom(0.55); thud(0.4); tone(1800, 0.5, "triangle", 0.025, 500, 0.06); cheerAt = now; if (view) view.burst(-1.5, fly.y - 1.6, fly.z + 2.5, CALM ? 0.5 : 0.75 + 0.12 * d.n, cols[(d.n - 1) % 3], fly.vz);
+    } else if (what === "dive") { thud(0.25); roar(0.45); spray("turf", 8, 0.3); }
+    else if (what === "plug") {                            // into the mud
+      S.sq = 1; S.freeze = 0.05; S.mo *= 0.6; punch(0.35, 0.02); shake = Math.max(shake, 7); thud(0.8); tone(92, 0.26, "sine", 0.28, 34); tone(240, 0.12, "sawtooth", 0.03, 60); buzz(35); if (view) { view.spray("mud", 0, 0.1, fly.z, CALM ? 14 : 70, fly.vz); view.hoop(0, 0.05, fly.z, 3.2, 0.5); }
+    } else if (what === "skim") { S.sq = 0.6; punch(0.3); thud(0.35); tone(420, 0.2, "sine", 0.09, 980); roar(0.3); if (view) { view.spray("mud", 0, 0.1, fly.z, CALM ? 8 : 30, fly.vz * 1.3); view.hoop(0, 0.05, fly.z, 2.4, 0.4); } }
+    else if (what === "blocked") { S.sq = 1; S.freeze = 0.09; slo(0.4, 0.16); S.mo *= 0.4; punch(0.6, 0.03); boom(0.35); thud(1); tone(150, 0.2, "square", 0.07, 60); shake = Math.max(shake, 12); spray("dust", 6); buzz([40, 20, 40]); }
+    else if (what === "clank") { S.sq = 1; S.freeze = 0.07; S.mo *= 0.6; punch(0.5, -0.03); thud(0.5); tone(1320, 0.45, "triangle", 0.10, 1180); tone(2210, 0.30, "triangle", 0.06, 1990); tone(610, 0.25, "square", 0.03, 420); shake = Math.max(shake, 9); buzz(40); spray("spark", 34); if (view) view.flare(0, fly.y, fly.z, 1.2); }
+    else if (what === "lock") { S.sq = 0.5; tone(240, 0.3, "sawtooth", 0.06, 900); }
     else if (what === "bounce") {
       momentum(-MO.grass); S.sq = clamp(d.hard / 34, 0.2, 0.8); thud(clamp(d.hard / 50, 0.15, 0.55)); spray("turf", clamp(d.hard * 0.7, 5, 30), 0.1); spray("dust", clamp(d.hard / 6, 1, 7), 0.15); if (view) view.mark(fly.z, clamp(d.hard / 26, 0.35, 1.1), 0.5); punch(d.hard / 130); shake = Math.max(shake, clamp(d.hard / 7, 1, 6)); tone(120, 0.12, "sine", 0.14, 70);
     } else if (what === "thud") { S.sq = 1; S.freeze = 0.08; S.mo *= 0.4; punch(0.5, 0.02); boom(0.4); thud(0.9); tone(95, 0.25, "square", 0.08, 45); shake = Math.max(shake, 10); spray("dust", 12, 0.8); buzz(40); }
@@ -2060,9 +2085,9 @@
       caught(1);
     }
     else if (what === "truck") {                          // going too fast for him to hold: he goes down
-      S.trucks += 1; momentum(MO.truck); S.sq = 1; S.freeze = 0.09; slo(0.3, 0.26); punch(0.85, Math.random() < 0.5 ? 0.04 : -0.04); shake = Math.max(shake, 15); flash = Math.max(flash, 0.2); boom(0.6); thud(0.95); roar(0.8); tone(92, 0.3, "square", 0.08, 40); spray("turf", 20, 0.3); spray("dust", 12, 1); buzz([30, 20, 50]);
+      var men = window.RCFlight.THINGS[d.kind].men || 1; S.trucks += men; momentum(MO.truck * men); S.sq = 1; S.freeze = 0.09; slo(0.3, 0.26); punch(0.85, Math.random() < 0.5 ? 0.04 : -0.04); shake = Math.max(shake, 15); flash = Math.max(flash, 0.2); boom(0.6); thud(0.95); roar(0.8); tone(92, 0.3, "square", 0.08, 40); spray("turf", 20, 0.3); spray("dust", 12, 1); buzz([30, 20, 50]);
     } else if (what === "smash") {
-      if (d.kind === "returner") S.trucks += 1;
+      S.trucks += window.RCFlight.THINGS[d.kind].men || 0;
       S.sq = 1; S.freeze = 0.05; slo(0.4, 0.12); punch(0.6, 0.02); spray("spark", 30); spray("dust", 8); shake = Math.max(shake, 11); boom(0.5); thud(0.6); roar(0.4); tone(300, 0.16, "triangle", 0.1, 600);
     } else if (what === "blast") { thud(0.4); shake = Math.max(shake, 6); if (view) view.spray("spark", 0, 1.5, d.o.z, 14, 20); }
     else if (what === "thump") { if (d.z - fly.z < 60) thud(0.12); if (view && d.z > fly.z) view.spray("turf", d.x, 0.2, d.z, 6, 6); }
@@ -2770,9 +2795,9 @@
     for (i = Math.max(0, Math.floor((fly.z - x0 / k) / 10)); X(i * 10) < VW + 20; i++) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(X(i * 10), gy, 2, VH - gy); if (i && i % 5 === 0) { ctx.fillStyle = "#fff"; ctx.fillText(String(i * 10), X(i * 10) + 1, gy - 12); } }
     if (bestPts > 0) { ctx.fillStyle = GOLD; ctx.fillRect(X(bestPts) - 2, gy - 60, 4, 60 + VH - gy); }
     for (i = 0; i < fly.obs.length; i++) {
-      o = fly.obs[i]; if (o.done) continue; x = X(o.z); y = o.kind === "balloons" ? gy - o.y * k : gy;
+      o = fly.obs[i]; if (o.done) continue; x = X(o.z); y = gy - o.y * k;
       ctx.fillStyle = good[o.kind].boost ? GOLD : "#C6262E";
-      if (o.kind === "balloons") { ctx.beginPath(); ctx.arc(x, y, 1.4 * k, 0, 7); ctx.fill(); } else { var w = good[o.kind].half * k, h = good[o.kind].high * k * 0.8; ctx.fillRect(x - w * 0.7, gy - h, w * 1.4, h); }
+      if (good[o.kind].air) { ctx.beginPath(); ctx.ellipse(x, y, good[o.kind].half * k, good[o.kind].high * k * 0.8, 0, 0, 7); ctx.fill(); } else if (good[o.kind].flat) { ctx.fillStyle = "#3A2614"; ctx.fillRect(x - good[o.kind].half * k, gy, good[o.kind].half * 2 * k, 9); } else { var w = good[o.kind].half * k, h = good[o.kind].high * k * 0.8; ctx.fillRect(x - w * 0.7, gy - h, w * 1.4, h); }
     }
     fly.corn.forEach(function (q) { ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(X(q.z), gy - q.y * k, 3.5, 0, 7); ctx.fill(); });
     ctx.save(); ctx.translate(x0, gy - fly.y * k); drawBall(0, 0, -Math.atan2(fly.vy, Math.max(8, fly.vz)) + (fly.over || 0), fly.roll); ctx.restore();
@@ -2783,15 +2808,20 @@
   function gaugeDraw() {
     scout();
     var b = ballAt(), a = angleNow() * Math.PI / 180, L = VW > 700 ? 128 : 96, gv = gaugeNow(), half = sweetHalf(), lo = SWEET - half, hi = Math.min(1, SWEET + half), on = gv >= lo && gv <= hi, r0 = 24;
-    ctx.save(); ctx.translate(b.x, b.y);
-    ctx.strokeStyle = "rgba(255,255,255,.30)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, r0 + L + 11, -ANGLE.most * Math.PI / 180, -ANGLE.least * Math.PI / 180); ctx.stroke();
-    ctx.save(); ctx.rotate(-a);
-    function bar(from, to, half0, half1, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(r0 + L * from, -half0); ctx.lineTo(r0 + L * to, -half1); ctx.lineTo(r0 + L * to, half1); ctx.lineTo(r0 + L * from, half0); ctx.closePath(); ctx.fill(); }
-    function wide(k) { return 4 + 7 * k; }
-    bar(-0.015, 1.015, wide(0) + 2, wide(1) + 2.5, "rgba(4,6,10,.78)"); bar(lo, hi, wide(lo), wide(hi), "rgba(255,205,0,.42)");
-    bar(0, gv, wide(0), wide(gv), on ? GOLD : "#fff"); bar(Math.max(0, gv - 0.03), gv, wide(gv) + 5, wide(gv) + 5, on ? GOLD : "#fff");
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(r0 + L + 20, 0); ctx.lineTo(r0 + L + 7, -7.5); ctx.lineTo(r0 + L + 7, 7.5); ctx.closePath(); ctx.fill(); ctx.restore();
-    ctx.font = "700 17px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.9)"; ctx.shadowBlur = 5; ctx.fillText(Math.round(angleNow()) + "\u00B0", Math.cos(a) * (r0 + L + 38), -Math.sin(a) * (r0 + L + 38)); ctx.shadowBlur = 0;
+    var i, n = 26, k, up, hot, lit, rr0 = r0 + L + 12, D = Math.PI / 180;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.lineCap = "butt";
+    // the arc it swings on, with a tick every five degrees, brighter up to where it points
+    ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, rr0, -ANGLE.most * D, -ANGLE.least * D); ctx.stroke(); ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, rr0, -a, -ANGLE.least * D); ctx.stroke();
+    for (i = 15; i <= 75; i += 5) { k = i % 15 ? 5 : 9; ctx.strokeStyle = "rgba(255,255,255," + (i <= angleNow() ? ".8" : ".28") + ")"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(Math.cos(i * D) * rr0, -Math.sin(i * D) * rr0); ctx.lineTo(Math.cos(i * D) * (rr0 + k), -Math.sin(i * D) * (rr0 + k)); ctx.stroke(); }
+    // the power: a run of thin bars that light up along the line of the kick; the gold ones are the perfect punt
+    ctx.save(); ctx.rotate(-a); ctx.fillStyle = "rgba(4,6,10,.66)"; ctx.beginPath(); ctx.moveTo(r0 - 6, -8); ctx.lineTo(r0 + L + 7, -18); ctx.lineTo(r0 + L + 3, 18); ctx.lineTo(r0 - 9, 8); ctx.closePath(); ctx.fill(); ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 4;
+    for (i = 0; i < n; i++) {
+      k = (i + 0.5) / n; up = 3.5 + 8.5 * k * k + 1.5 * k; hot = k >= lo && k <= hi; lit = k <= gv; ctx.fillStyle = hot ? (lit ? (on ? "#FFE37A" : GOLD) : "rgba(255,205,0,.50)") : lit ? "rgba(255,255,255,.95)" : "rgba(255,255,255,.20)";
+      ctx.beginPath(); ctx.moveTo(r0 + L * i / n + 1.6, -up); ctx.lineTo(r0 + L * (i + 0.66) / n + 1.6, -up); ctx.lineTo(r0 + L * (i + 0.66) / n - 1.6, up); ctx.lineTo(r0 + L * i / n - 1.6, up); ctx.closePath(); ctx.fill();
+    }
+    ctx.shadowBlur = 0; if (on) { var gl0 = ctx.createRadialGradient(r0 + L * gv, 0, 0, r0 + L * gv, 0, 34); gl0.addColorStop(0, "rgba(255,205,0,.55)"); gl0.addColorStop(1, "rgba(255,205,0,0)"); ctx.fillStyle = gl0; ctx.fillRect(r0 + L * gv - 34, -34, 68, 68); }
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(rr0 + 11, 0); ctx.lineTo(rr0 - 1, -6); ctx.lineTo(rr0 + 2.5, 0); ctx.lineTo(rr0 - 1, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.font = "700 17px " + DISPLAY; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.9)"; ctx.shadowBlur = 5; ctx.fillText(Math.round(angleNow()) + "\u00B0", Math.cos(a) * (r0 + L + 41), -Math.sin(a) * (r0 + L + 41)); ctx.shadowBlur = 0;
     ctx.restore();
   }
   // What is waiting down this field, along the foot of the picture: gold sends the ball on, red does not. The marker is where a
@@ -2804,8 +2834,8 @@
     ctx.fillStyle = "rgba(255,255,255,.26)"; ctx.fillRect(x, y + 4, w, 2); ctx.font = "600 11px " + LABEL; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     for (i = 0; i <= SCOUT; i += 10) { ctx.fillStyle = "rgba(255,255,255," + (i % 50 ? ".26" : ".7") + ")"; ctx.fillRect(X(i) - 0.5, y + (i % 50 ? 2 : -1), 1, i % 50 ? 6 : 12); }
     fly.obs.forEach(function (o) {
-      if (o.z > SCOUT || o.kind === "balloons") return; var bad = o.kind === "returner" || o.kind === "sled", r = Math.max(4.5, w / SCOUT * fly.reachOf(o)); ctx.fillStyle = bad ? "#FF4A36" : GOLD; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.lineWidth = 1.5;
-      if (bad) { ctx.beginPath(); ctx.moveTo(X(o.z) - 5.5, y - 1); ctx.lineTo(X(o.z), y + 11); ctx.lineTo(X(o.z) + 5.5, y - 1); ctx.closePath(); } else rr(X(o.z) - r, y - 1, 2 * r, 11, 3); ctx.fill(); ctx.stroke();
+      var T = window.RCFlight.THINGS[o.kind]; if (o.z > SCOUT || T.air) return; var bad = !T.boost, r = Math.max(4.5, w / SCOUT * fly.reachOf(o)); ctx.fillStyle = bad ? "#FF4A36" : GOLD; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.lineWidth = 1.5;
+      if (T.flat) rr(X(o.z) - r, y + 1, 2 * r, 7, 3); else if (bad) { ctx.beginPath(); ctx.moveTo(X(o.z) - 5.5, y - 1); ctx.lineTo(X(o.z), y + 11); ctx.lineTo(X(o.z) + 5.5, y - 1); ctx.closePath(); } else rr(X(o.z) - r, y - 1, 2 * r, 11, 3); ctx.fill(); ctx.stroke();
     });
     var at = Math.min(SCOUT, fly.firstDown(angleNow(), 1.08, doubleNext ? 1.22 : 1)); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(X(at), y - 2); ctx.lineTo(X(at) - 6, y - 12); ctx.lineTo(X(at) + 6, y - 12); ctx.closePath(); ctx.fill(); ctx.fillRect(X(at) - 0.75, y - 3, 1.5, 14);
     ctx.restore();
