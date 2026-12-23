@@ -587,3 +587,6 @@ main > .sports ~ .promo { margin-top: 0; }
   .jump, .hero, .since, .promo, .totop, .refresh, .chips, .more-btn, .cc { display: none !important; }
   * { background: none !important; color: #000 !important; box-shadow: none !important; }
 }
+
+/* fast tapping must not select the words under the game */
+.cc-stage { -webkit-user-select: none; user-select: none; }

@@ -3,8 +3,8 @@
     <div class="cc-top">
       <h1 class="cc-name">Hang Time</h1>
       <dl class="cc-board">
-        <div hidden><dt>Score</dt><dd id="cc-score">0</dd></div>
-        <div><dt>Best</dt><dd id="cc-best">0</dd></div>
+        <div hidden><dt>Yards</dt><dd id="cc-score">0</dd></div>
+        <div><dt>Best (yards)</dt><dd id="cc-best">0</dd></div>
         <div><dt>Corn</dt><dd id="cc-kernels">0</dd></div>
         <div hidden><dt>Jackpot</dt><dd id="cc-pot">75</dd></div>
         <div><dt id="cc-goal-label">Today's goal</dt><dd id="cc-goal">&nbsp;</dd></div>
@@ -12,17 +12,17 @@
     </div>
 
     <canvas class="cc-field" id="cc-field" width="960" height="518"
-            role="img" aria-label="A football stadium at night, seen from behind the ball as it flies downfield past players, camera towers and officials. Drag, move the mouse or use the arrow keys to steer, and tap as the ball lands to kick it back up."></canvas>
+            role="img" aria-label="A football stadium at night. A punter kicks the ball and it flies down the field, bouncing off trampolines, popcorn carts and other punters. Aim, tap once to kick, and see how far it goes."></canvas>
 
     <noscript><p class="cc-status">Hang Time needs JavaScript, which is turned off in this browser.</p></noscript>
     <div class="cc-controls" id="cc-controls">
       <button class="cc-go" id="cc-go" type="button">Punt</button>
-      <p class="cc-status" id="cc-status" aria-live="polite">Tap when the arrow is on the gold to punt. Then steer it, and tap as it lands to kick it back up.</p>
+      <p class="cc-status" id="cc-status" aria-live="polite">Aim, then tap to kick. How far can you punt it?</p>
       <div class="cc-tools">
         <button class="cc-mini cc-slotbtn" id="cc-spin" type="button" hidden>Spin</button>
         <button class="cc-mini" id="cc-keep" type="button" hidden>Keep</button>
         <button class="cc-mini cc-slotbtn" id="cc-double" type="button" hidden>Double or nothing</button>
-        <button class="cc-mini" id="cc-share" type="button" hidden>Share score</button>
+        <button class="cc-mini" id="cc-share" type="button" hidden>Share distance</button>
         <button class="cc-mini" id="cc-sound" type="button">Sound on</button>
         <button class="cc-mini" id="cc-full" type="button">Full screen</button>
       </div>
@@ -30,19 +30,20 @@
   </div>
 
   <dl class="cc-rules">
-    <div><dt>Fly it</dt><dd>Move the mouse, drag a finger or use the arrow keys to steer. The ball has weight: aim high and it climbs, but that uses up its hang, the white arc beside it, and then it drops. Corn and hits give hang back. You get three lives a game, and your score carries across them.</dd></div>
-    <div><dt>Kick it</dt><dd>The rings on the grass show where the ball will land. Tap as they meet and you kick it back up. Miss, and it bounces and loses speed. Let it roll and the punt is down.</dd></div>
-    <div><dt>Score</dt><dd>10 points for every second in the air, and up to double that when the ball is flying fast, plus bonuses for tackles, kicks, close calls and catching a whole trail of corn.</dd></div>
-    <div><dt>Hit them</dt><dd>Tap or click to burst forward through the player in front of you. A gold ring marks who you will hit. Land one and you can go again at once, and each hit in a row pays more. Miss, and you wait a moment for the next. Hit him dead center and he flies into the next one.</dd></div>
-    <div><dt>Pin it</dt><dd>Drop the ball on the gold in either corner, just short of the goal line. The closer to the line, the more it pays, up to 100 points, and the ball shoots back up with full hang. A returner waits in front of the corners. Get past him for a bonus, or run him over.</dd></div>
-    <div><dt>New stadiums</dt><dd>Every 15 seconds a quarter ends, and the next tunnel takes you out into a new night: sunset, clear, rain or snow. In overtime the lights go out.</dd></div>
-    <div><dt>Momentum</dt><dd>Tackles, corn, close calls, kicks and pins fill the bar under your score. Fill it and points count double for eight seconds. Fill it again before it runs out for 3X, then 4X. At 5X you catch fire and go straight through everything for five seconds.</dd></div>
+    <div><dt>The goal</dt><dd>Punt the ball as far as you can. Your score is the distance in yards. When the ball stops, tap once and you are ready to kick again. A gold line on the field marks your longest punt ever.</dd></div>
+    <div><dt>Kick it</dt><dd>Point the arrow with your mouse, or drag a finger up or down, then tap to kick. The power runs up and down the arrow, so tap while it is in the gold for a perfect punt. After that it is up to the bounces.</dd></div>
+    <div><dt>Pick your landing</dt><dd>The field changes every punt. The strip along the bottom shows what is out there: gold sends the ball on, red does not. The white marker is where a perfect kick comes down first. A low kick is faster and reaches more things. A high one bounces harder.</dd></div>
+    <div><dt>Gold rings send it on</dt><dd>Trampolines bounce it high. Punters kick it on. Popcorn carts blow up and launch it. Balloons in the air give it a lift. The harder the ball lands, the higher it goes.</dd></div>
+    <div><dt>Red rings do not</dt><dd>A returner catches a slow ball, and the punt is over. A fast one knocks him down and keeps going, and his ring turns gold when it will. A blocking sled takes most of its speed. On plain grass the ball bounces, slows and rolls dead.</dd></div>
+    <div><dt>On fire</dt><dd>Every boost fills the bar beside your distance. Fill it and the ball is on fire for five seconds, and goes straight through returners and sleds.</dd></div>
+    <div><dt>Corn and upgrades</dt><dd>You earn one corn for every 15 yards. Spend it on a stronger leg, bigger boosts, more carts, more punters downfield and longer bounces. Each upgrade lasts for good and pays a spin.</dd></div>
     <div><dt>Drills</dt><dd>You always have three to work on. Each one pays corn, and every three move you up a rank and pay two spins.</dd></div>
-    <div><dt>Slots</dt><dd>A punt earns a spin at 150, 400 and 800 points. A golden ear, halftime or beating your best score earns a golden spin, which always wins. Every ear you catch also feeds the jackpot. Three wins in a row give a spin back.</dd></div>
+    <div><dt>Slots</dt><dd>A punt earns a spin at 150, 350 and 700 yards. Passing 500 yards, passing 1,000 yards or beating your best each earns a golden spin, which always wins. Your punts also feed the jackpot. Three wins in a row give a spin back.</dd></div>
     <div><dt>Drive and season card</dt><dd>Every spin moves the ball down the field at the foot of the machine, with a reward at each gold dot. Score a touchdown and pick one of three balls for 3, 5 or 7 more spins. Three of a kind stamps that symbol on your season card. Fill the card for 150 corn and three golden spins.</dd></div>
-    <div><dt>Power-ups</dt><dd>They come two at a time, side by side, and you can take only one. The slots give them too. You can carry three. Press E, or tap the ring at the top right, to use the first. Two alike in a row go off together and last longer or reach farther.</dd></div>
-    <div><dt>What each one does</dt><dd>Slow motion slows the field. Afterburner flies through everything. Shockwave flattens everyone ahead. Lock-on finds a player anywhere in sight when you hit. Vortex pulls in corn. Rewind works on its own and takes back the hit that would have ended your punt.</dd></div>
-    <div><dt>Keys</dt><dd>Space or Enter punts. In the air, the arrow keys or W, A, S and D steer, space or Enter hits or kicks, and E uses your power-up. P pauses.</dd></div>
+    <div><dt>Second kick</dt><dd>Win one on the slots and it waits for you, up to two at a time. When your punt stops, a punter runs in and kicks it on from there.</dd></div>
+    <div><dt>Power-ups</dt><dd>The slots give these too, and you can carry three. Tap while the ball is in the air to use the first one. Two alike in a row go off together and do more.</dd></div>
+    <div><dt>What each one does</dt><dd>Tailwind pushes the ball along. Afterburner rockets it forward through everything. Shockwave flattens the returners and sleds ahead. Lock-on dives onto the next boost. Vortex pulls in corn. Rewind works on its own and takes back a catch.</dd></div>
+    <div><dt>Keys</dt><dd>The up and down arrows aim. Space or Enter kicks. In the air, Space or E uses your power-up. U buys the upgrade on offer. P pauses.</dd></div>
   </dl>
   <p class="cc-free">Hang Time is free. Corn and spins cannot be bought, and they have no cash value.</p>
 
@@ -54,14 +55,14 @@
         <div>
           <p class="cc-note" id="cc-mandala-note">Your first punt today starts it.</p>
           <p class="cc-you">You are: <strong id="cc-type">In 10 punts</strong><br>Nemesis: <strong id="cc-nemesis">None yet</strong></p>
-          <p class="cc-key">One petal for every punt. The longer it hung, the longer the petal. The color is what brought it down: <span style="--k:#8E959C">camera tower</span> <span style="--k:#8A1F1F">returner</span> <span style="--k:#FFD400">flag</span> <span style="--k:#8B4A1E">their punt</span> <span style="--k:#2B2F36">sky cam or lights</span> <span style="--k:#1F6B34">downed</span></p>
+          <p class="cc-key">One petal for every punt. The longer it was up, the longer the petal. The color is how it ended: <span style="--k:#8A1F1F">returner</span> <span style="--k:#1F6B34">rolled dead</span></p>
           <button class="cc-mini" id="cc-save" type="button" hidden>Save the picture</button>
         </div>
       </div>
     </section>
 
     <section class="plot cc-card" aria-labelledby="h-build">
-      <header class="plot-head"><h2 class="sign" id="h-build">Build your stadium</h2></header>
+      <header class="plot-head"><h2 class="sign" id="h-build">Upgrades</h2></header>
       <div class="plot-body">
         <p class="cc-note" id="cc-build-note"></p>
         <div class="cc-balls" id="cc-build"></div>
@@ -82,5 +83,6 @@
   </div>
 </section>
 <script src="flight.js?v={{flight}}"></script>
+<script src="athlete.js?v={{athlete}}"></script>
 <script src="flight-view.js?v={{view}}"></script>
 <script src="hang-time.js?v={{js}}"></script>

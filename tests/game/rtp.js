@@ -18,7 +18,7 @@
 //
 // The machine's return, per spin staked (SLOTS.stake corn a spin), counts:
 //   corn kept and jackpots paid, and what is left in the jackpot at the end (owed: it all pays out in time);
-//   power-ups, extra lives and 2X points at the worth the return sums give them (BOOSTS, SLOTS.doubleValue);
+//   power-ups, second kicks and the big leg at the worth the return sums give them (BOOSTS, SLOTS.doubleValue);
 //   spins given back (3 in a row) at what a spin returns, SLOTS.rtp x SLOTS.stake;
 //   and with it the help after a dry run, the welcome, and hot pulls, as the machine deals them.
 // Not counted in it, and printed on their own for the record: the full ear (corn kept from the machine fills it, an
@@ -46,7 +46,7 @@ function run(stake, swap) {                                 // swap: the "1-3" p
   if (typeof cc.settleNow !== "function") throw new Error("the game has no settleNow hook");
   var SLOTS = X.SLOTS, BOOSTS = X.BOOSTS, spinWorth = SLOTS.rtp * SLOTS.stake;
   var period = 2 * Math.PI / (X.KICK.rate || 4.6);           // one swing of the bonus kick's gauge, in seconds
-  var POWER = { "REWIND": "helmet", "AFTERBURNER": "superPunt", "SHOCKWAVE": "blockers", "VORTEX": "magnet", "LOCK-ON": "wide", "SLOW MOTION": "wind" };
+  var POWER = { "REWIND": "helmet", "AFTERBURNER": "superPunt", "SHOCKWAVE": "blockers", "VORTEX": "magnet", "LOCK-ON": "wide", "TAILWIND": "wind" };
   var pot0 = cc.pot(), spent = 0, back = 0, ear = 0, harvest = 0, hotPulls = 0, last = 0;
   for (var i = 0; i < PULLS; i++) {
     if (HOT && !swap) {
@@ -58,7 +58,7 @@ function run(stake, swap) {                                 // swap: the "1-3" p
     }
     if (swap) stake = ui.streak === 2 ? 3 : 1;
     ui.bet = stake; cc.golds(0); cc.spins(stake - cc.spins());          // exactly one pull's spins, and no golden ones
-    var lives = cc.lives() + cc.extra();
+    var kicks = cc.extra();
     cc.pull(); cc.settleNow();
     var sp = ui.sp, got = 0;
     last = ui.betNow; spent += last * SLOTS.stake;
@@ -66,8 +66,8 @@ function run(stake, swap) {                                 // swap: the "1-3" p
     if (sp.big) got += sp.pay;
     if (ui.state === "double" || ui.state === "pair") { got += ui.pend; cc.keepIt(); }
     for (var k in BOOSTS) if (k !== "bonus" && k !== "life" && sp[k]) got += BOOSTS[k];   // a power-up that went to the sideline
-    if (sp.life && cc.lives() + cc.extra() > lives) got += BOOSTS.life;      // a life, if there was room for it
-    if (sp.syms === "FFF" && !/^2X ALREADY/.test(sp.text)) got += SLOTS.doubleValue || 0;   // 2X points for the next punt
+    if (sp.life && cc.extra() > kicks) got += BOOSTS.life;      // a second kick, if there was room for it
+    if (sp.syms === "FFF" && !/^BIG LEG ALREADY/.test(sp.text)) got += SLOTS.doubleValue || 0;   // a big leg for the next punt
     (ui.rewardQ || []).forEach(function (r) {
       var n;
       if ((n = /^3 IN A ROW:\s+\+(\d+) SPIN/.exec(r.text))) got += Number(n[1]) * spinWorth;
