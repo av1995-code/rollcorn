@@ -476,17 +476,18 @@ main > .sports ~ .promo { margin-top: 0; }
   border-radius: 3px;
   --shade: linear-gradient(rgba(3, 5, 10, .78), rgba(3, 5, 10, 0) 23.3%);      /* hang-time.js, shade(): 112 of 480 */
   --plain: linear-gradient(#1D2C48, #3B3A4C 42%, #15161B 60%, #26432B 62%, #1B3320);      /* sky, stands and grass, until the picture is here */
-  background: var(--shade), url(hang-time-still.jpg) 32% 50% / cover, var(--plain);
+  background: var(--shade), url(hang-time-still.jpg) 50% 50% / cover, var(--plain);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* until the script gives the field its height (hang-time.js, resize), it has that same height already, so nothing under it jumps; an upright phone gets a picture of its own shape */
+/* until the script gives the field its height (hang-time.js, resize), it has that same height already, so nothing under it jumps; the picture behind it is of the shape hang-time.js will choose (SHOTS) */
 .cc-field:not([style]) { aspect-ratio: 1 / .54; max-height: calc(100vh - 226px); min-height: min(400px, max(320px, 100vh - 226px), max(280px, 100vh - 70px)); }
 @media (max-width: 619px), (min-width: 621px) and (max-width: 673px) and (min-height: 501px) { .cc-field:not([style]) { aspect-ratio: 1 / 1.15; max-height: 560px; min-height: 0; } }
 @media (max-width: 619px) and (orientation: landscape), (min-width: 621px) and (max-width: 673px) and (min-height: 501px) and (orientation: landscape) { .cc-field:not([style]) { max-height: min(560px, max(280px, 100vh - 70px)); } }
-@media (max-width: 559px) and (orientation: portrait) { .cc-field { background: var(--shade), url(hang-time-still-tall.jpg) 30% 50% / cover, var(--plain); } }
+@media (min-width: 510px) and (max-width: 619px) and (orientation: portrait), (min-width: 621px) and (max-width: 673px) and (orientation: portrait) { .cc-field { background: var(--shade), url(hang-time-still-square.jpg) 50% 50% / cover, var(--plain); } }
+@media (max-width: 509px) and (orientation: portrait) { .cc-field { background: var(--shade), url(hang-time-still-tall.jpg) 50% 50% / cover, var(--plain); } }
 .cc-stage.is-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; margin: 0; padding: 0; clip-path: none; box-shadow: none; }
 .cc-stage.is-full .cc-top { display: none; }
 .cc-stage.is-full .cc-field { flex: none; max-width: none; border-radius: 0; }
@@ -503,7 +504,7 @@ main > .sports ~ .promo { margin-top: 0; }
   background: var(--gold);
   color: #000;
   font: 500 1.2rem/1.2 var(--text);
-  touch-action: manipulation;
+  touch-action: none;      /* it is held down, and a finger that drifts while it holds is not a scroll */
 }
 .cc-go[aria-disabled="true"] { border-color: var(--seam); background: var(--coal); color: var(--ash); }
 @media (hover: hover) {

@@ -43,7 +43,7 @@ test("Escape out of a full screen of our own leaves the punt paused, and the nex
   } finally { Date.now = was; }
 });
 test("a finger that a call took away does not hold the power arrow still, nor the Punt and Slots buttons", function () {
-  var H = game(), cc = H.cc, g; run(cc, 0.5); H.fire("cc-field", "pointerdown", { pointerType: "touch", pointerId: 1, isPrimary: true, button: 0, clientX: 300, clientY: 300, preventDefault: function () {} }); run(cc, 0.3); g = cc.gauge(); run(cc, 0.3); assert.strictEqual(cc.gauge(), g, "a finger down holds it");
+  var H = game(), cc = H.cc, g; run(cc, 0.5); H.fire("cc-field", "pointerdown", { pointerType: "touch", pointerId: 1, isPrimary: true, button: 0, clientX: 300, clientY: 300, preventDefault: function () {} }); run(cc, 0.1); g = cc.gauge(); run(cc, 0.2); assert.strictEqual(cc.gauge(), g, "a finger down holds it");
   H.fire("window", "blur"); g = cc.gauge(); run(cc, 0.2); assert.notStrictEqual(cc.gauge(), g, "it stands still");
 });
 test("the machine does not come up on its own over the next result", function () {

@@ -1018,7 +1018,8 @@
     // and the rings that say when: one unbroken line with a dark edge, never thinner than the eye can follow (vM.x: 3 and half its width, vM.z: the edge), or a soft dark bed for them (9)
     "else if(k==15&&vM.x>2.5&&uMat.z>.5&&vPlace.y>.5&&length(vec2(vPlace.x,vPlace.z-uMat.x))>uMat.y)discard;else if(k==15&&vM.x>8.5){a=smoothstep(1.,.80,r)*vM.y;o=vec4(c*a,a);return;}" +
     "else if(k==15&&vM.x>6.5){vec2 u=normalize(uCam.xz-vPlace.xz),ut=vec2(sin(vM.z),cos(vM.z));float k2=u.x*ut.y-u.y*ut.x,ac=abs(u.x*q.y-u.y*q.x)/abs(k2),d=abs((q.x*ut.y-q.y*ut.x)/k2-(.42-.80*ac/.55)),fw=fwidth(d)+1e-4,w=max(.13,fw*.8),e=smoothstep(.56,.53,ac),b=smoothstep(w+fw*.5,w-fw*.5,d)*e*vM.y,h=smoothstep(w+.09+fw,w,d)*smoothstep(.63,.57,ac)*vM.y;o=vec4(c*b,max(b,h*.60));return;}" +
-    "else if(k==15&&vM.x>2.5){float fw=fwidth(r)+1e-4,w=max(vM.x-3.,fw*.75),d=abs(r-.70),b=smoothstep(w+fw*.6,w-fw*.6,d)*vM.y,h=smoothstep(w+vM.z+fw*1.4,w+fw*.2,d)*vM.y*step(.001,vM.z);o=vec4(c*b,max(b,h*.60));return;}" +
+    "else if(k==15&&vM.x>2.5){float s0=floor(vM.x),fw=fwidth(r)+1e-4,w=max(vM.x-s0,fw*.75),d=abs(r-.70),g=1.,g2=1.;if(s0>4.5){float w2=max(w*.45,fw*.6);d=min(d,abs(r-.42)+w-w2);}else if(s0>3.5){float x=abs(abs(q.x)-abs(q.y))*.7071;g=smoothstep(.12-fw*.6,.12+fw*.6,x);g2=smoothstep(.12-vM.z-fw*.6,.12-vM.z+fw*.6,x);}" +      // 4: cut in four, for trouble; 5: with a second, finer line inside it, for what sends the ball on
+    "float b=smoothstep(w+fw*.6,w-fw*.6,d)*g*vM.y,h=smoothstep(w+vM.z+fw*1.4,w+fw*.2,d)*g2*vM.y*step(.001,vM.z);o=vec4(c*b,max(b,h*.60));return;}" +
     "else if(k==15){float fw=fwidth(r)+1e-4,w=max(.030,fw*.8),d=abs(r-.86),on=vM.x>.5?1.:smoothstep(.31,.29,abs(fract(atan(q.y,q.x)*.63662)-.5)),b=smoothstep(w+fw*.5,w-fw*.5,d)*on,dr=max(vM.x>1.5?.20:.055,fw),dt=smoothstep(dr+fw*.5,dr-fw*.5,r),h=max(smoothstep(w+.04+fw,w+fw*.4,d)*on,smoothstep(dr+.04+fw,dr+fw*.4,r));b=max(b,dt)*vM.y;o=vec4(c*b,max(b,h*.40*vM.y));return;}" +
     "else if(k==19){float f=max(0.,1.-r),an=atan(q.y,q.x);a=f*f*(.052/(r*r+.011)+.10*pow(abs(cos(an*3.+vM.x)),26.)/(r+.16));}else if(k==18){a=1.-q.x*q.x;}else if(k==12){a=smoothstep(1.,.2,r);}else if(k==13){a=(1.-q.x*q.x)*(1.-q.x*q.x)*smoothstep(1.,-.9,q.y);}else if(k==14){a=pow(1.-abs(q.x),1.6)*smoothstep(-1.,1.,q.y)*smoothstep(1.,.86,q.y);}" +
     "if(k==15&&vM.x>.5){float w=fwidth(r);a=smoothstep(.0095+w,.003,abs(r-.94))+.16*pow(max(0.,1.-abs(r-.94)*8.),2.);}if(k==13)a*=smoothstep(-1.,-.55,q.y);" +
@@ -1700,11 +1701,12 @@
     function posed(v) { return { hip: v.slice(1, 4), neck: v.slice(4, 7), foot: [v.slice(7, 10), v.slice(10, 13)], hand: [v.slice(13, 16), v.slice(16, 19)], elbow: [0.6, -0.5, -0.5], look: [0, v[19]] }; }
     // One leg through a whole stride, for a man going v of his own yards a second: C, how far one stride takes him; b, for how much of it the foot is down. While it is down the ball
     // of the foot goes back exactly as fast as he goes forward, so on the grass it does not move; then the heel comes up behind, the knee drives through, and the shin reaches out.
+    // Up to his best he takes quicker steps and longer ones; beyond it only longer ones: nobody takes more than 2.3 strides, which is 4.6 steps, a second.
     // A row is how far through he is, how far ahead of the hips the ankle is, how high, and how the foot is pitched. back: the same for a man who goes backward.
     var STRIDES = {};
     function strideOf(v, back) {
-      var key = Math.round(clamp(v, 0.2, 17) * 5) + (back ? "b" : ""), T = STRIDES[key], i, q; if (T) return T; v = Math.max(0.2, Math.round(v * 5) / 5); T = STRIDES[key] = { v: v };
-      var walk = 1 - step2(1.25, 2.0, v), e = T.e = clamp((v - 1.8) / 5.0, 0, 1), n = v < 1.8 ? lerp(0.62, 1.12, v / 1.8) : v < 6.8 ? lerp(1.12, 1.95, e) : Math.min(2.75, 1.95 + (v - 6.8) * 0.11); if (back) n = lerp(0.7, 2.05, clamp(v / 3.8, 0, 1));
+      v = Math.round(clamp(v, 0.2, 17) * 20) / 20; var key = v + (back ? "b" : ""), T = STRIDES[key], i, q; if (T) return T; T = STRIDES[key] = { v: v };
+      var walk = 1 - step2(1.25, 2.0, v), e = T.e = clamp((v - 1.8) / 5.0, 0, 1), n = v < 1.8 ? lerp(0.62, 1.12, v / 1.8) : v < 6.8 ? lerp(1.12, 1.95, e) : 2.3 - 0.35 * Math.exp((6.8 - v) * 0.31); if (back) n = lerp(0.7, 2.05, clamp(v / 3.8, 0, 1));
       T.walk = walk; T.C = v / n; T.b = back ? Math.min(0.46, 0.70 / T.C) : Math.min(lerp(lerp(0.42, 0.24, e), 0.60, walk), 0.84 / T.C); var len = T.C * T.b, a = T.a = back ? -0.44 : lerp(lerp(0.20, 0.325, e), len * 0.5 + 0.03, walk), K = T.K = [];
       function down(q) { var z = back ? a + len * q : a - len * q, p = back ? lerp(0.55, 0, step2(0, 0.45, q)) - 0.14 * step2(0.7, 1, q) : lerp(lerp(-0.05, -0.22, walk) * (1 - step2(0, 0.25, q)), lerp(0.95, 0.80, walk), step2(lerp(0.32, 0.55, walk), 1.04, q)), f = plant(0, z, p); return [T.b * q, f[2], f[1], p]; }
       T.down = down; for (i = 0; i < 3; i++) K.push(down(i / 2));
@@ -1792,7 +1794,7 @@
       var o = { hip: hip, neck: [hip[0] + v[5], hip[1] + 0.578 * Math.cos(L), hip[2] - 0.578 * Math.sin(L)], hinge: 0.55, foot: [v.slice(6, 9), foot], hand: [v.slice(14, 17), v.slice(17, 20)], look: [0, v[20]], hipTurn: py, turn: tab([[-0.34, 0], [-0.197, 0.12], [-0.115, 0.32], [0, -0.16], [0.10, -0.42], [0.30, -0.26], [0.60, 0], [1.3, 0]], t) };
       var pl = tab([[-0.34, 0.42], [-0.265, 0.62], [-0.197, -0.28], [-0.156, -0.06], [-0.13, 0], [0, 0.06], [0.03, 0.16], [0.09, 0.62], [0.20, 0.98], [0.27, 0.92], [0.37, 0.42], [0.46, 0.05], [0.50, 0.10], [0.57, 0.75], [0.66, 0.95], [0.78, 0.35], [0.88, -0.22], [0.98, 0]], t), pr = tab([[-0.34, 0], [-0.265, 0.16], [-0.197, 1.25], [-0.150, 1.75], [-0.115, 1.70], [-0.05, 1.0], [0, 0], [0.36, -0.4], [0.47, -0.30], [0.56, -0.05], [0.62, 0.02], [0.80, 0.02], [0.94, 0.28], [1.08, 0.45], [1.30, 0]], t);
       o.pitch = [pl, pr]; o.point = [0, step2(-0.136, -0.060, t) * (1 - step2(0.30, 0.47, t))];
-      if (t <= -0.30) o.foot[0] = plant(-0.12, -1.255, 0.42); else if (t > -0.140 && t < 0.52) o.foot[0] = plant(-0.10, 0.263, pl); else if (t > 0.98) o.foot[0] = plant(-0.15, 1.393, 0); if (t > 0.59 && t < 0.86) o.foot[1] = plant(0.12, 1.083, 0.02); return o;
+      if (t <= -0.140) { var st = step2(-0.335, -0.140, t), p0 = plant(-0.12, -1.255, 0.42), p1 = plant(-0.10, 0.263, 0); o.foot[0] = [lerp(p0[0], p1[0], st), lerp(p0[1], p1[1], st) + 0.17 * Math.sin(Math.PI * Math.pow(st, 0.8)), lerp(p0[2], p1[2], st)]; } else if (t < 0.52) o.foot[0] = plant(-0.10, 0.263, pl); else if (t > 0.98) o.foot[0] = plant(-0.15, 1.393, 0); if (t > 0.59 && t < 0.86) o.foot[1] = plant(0.12, 1.083, 0.02); o.when = t; return o;
     }
     function kicking(p, t) {                               // p: from the tap, 0, to the foot, 1. t: at the tee, where he waits with it, he breathes, shifts his weight and turns the ball in his hands
       var o = punted((p - 1) * 0.34), hold = 1 - step2(0.36, 0.50, p); if (t !== undefined) { o.hip[1] += 0.046; o.neck[1] += 0.050; o.hand[0][1] += 0.035; o.hand[1][1] += 0.035;      // waiting he stands up straighter; he sinks when he goes
@@ -1814,11 +1816,53 @@
     // one pose gives way to the next: what is left of the old one dies away, so nothing ever jumps. w: how quickly
     function settle(m, what, p, w) {
       var v = flatPose(p), i, k, a = [];
-      if (m.act !== what) { if (m.v) { var on = m.act === "swing" && what === "after"; m.off = m.v.map(function (q, j) { return on && (j < 18 || j > 29 && j < 34 || j > 37) ? 0 : q - v[j]; }); m.age = 0; } m.act = what; }      // on: the kick is one movement. Only his hands ease over; his leg is at the ball when the ball goes
+      if (m.act !== what) { if (m.v) { var on = m.act === "swing" && what === "after"; m.off = m.v.map(function (q, j) { var flat = j < 18 && j % 3 !== 1; return on && (j < 18 || j > 29 && j < 34 || j > 37) || flat && j > 11 ? 0 : q - v[j] - (flat ? m.v[j % 3] - v[j % 3] : 0); }); m.age = 0; m.fresh = !on; } m.act = what; }      // on: the kick is one movement. Only his hands ease over; his leg is at the ball when the ball goes
       if (m.off) { m.age += play.dt; k = (1 + w * m.age) * Math.exp(-w * m.age); if (k < 0.008) m.off = null; else for (i = 0; i < v.length; i++) v[i] += m.off[i] * k; }
       m.v = v; for (i = 0; i < 30; i += 3) a.push([v[i], v[i + 1], v[i + 2]]);
       p.hip = a[0]; p.neck = a[1]; p.hand = [a[2].slice(), a[3].slice()]; p.foot = [a[4].slice(), a[5].slice()]; p.palm = [a[6], a[7]]; p.pole = [a[8], a[9]]; p.pitch = [v[30], v[31]]; p.point = [v[32], v[33]]; p.grip = [v[34], v[35]]; p.wrist = [v[36], v[37]]; p.turn = v[38]; p.hipTurn = v[39]; p.hinge = v[40]; return p;
     }
+    // A foot that is down stays where it came down, whatever goes on above it: he may speed up, slow, turn, or go over into another pose, and the shoe holds its place on the grass. While it is up it is brought back to
+    // where his stride has it. FEET: 1 he is on the move; 2 he stands. When it gets too far from where it ought to be he takes a small step with it (one foot at a time if he stands). 3: a kick, only the foot he stands on. For leaps and falls the pose alone says
+    var FEET = { run: 1, back: 1, away: 1, step: 1, come: 1, carry: 1, has: 1, wait: 2, under: 2, set: 2 };
+    function rooted(m, how, p, x, y, z, S) {
+      var c = Math.cos(m.yaw), n = Math.sin(m.yaw), dt = play.dt, F = m.ft || (m.ft = [{ x: 0, z: 0, s: 0 }, { x: 0, z: 0, s: 0 }]), i, f, q, a, k, l, X, Z;
+      for (i = 0; i < 2; i++) {
+        f = F[i]; q = p.foot[i]; a = plant(0, 0, p.pitch[i]); k = q[2] - a[2]; X = x + (q[0] * c + k * n) * S; Z = z + (k * c - q[0] * n) * S;      // where the pose has the ball of his foot, on the field
+        if (f.at && (m.fresh || Math.abs(f.at[0] - X) + Math.abs(f.at[1] - Z) > 3)) { l = m.fresh && Math.hypot(f.at[0] - X, f.at[1] - Z) < 2; f.x = l ? f.at[0] - X : 0; f.z = l ? f.at[1] - Z : 0; f.on = false; f.s = 0; }      // a new pose: the shoe is where it was a moment ago
+        if (f.s && (f.s += dt / 0.20) >= 1) { f.s = f.x = f.z = 0; f.on = false; }
+        if (f.s) { k = 1 - step2(0, 1, f.s); f.x = f.x0 * k; f.z = f.z0 * k; k = Math.sin(Math.PI * f.s); q[1] += 0.075 * k; p.pitch[i] += 0.35 * k; }
+        else if (how && !(how > 2 && i && !(p.when < -0.20)) && y < 0.02 && q[1] - a[1] < 0.02) {
+          if (!f.on) { f.on = true; f.w = [X + f.x, Z + f.z]; } f.x = f.w[0] - X; f.z = f.w[1] - Z; l = Math.hypot(f.x, f.z) / S;
+          if (l > [0, 0.24, 0.11, 0.50][how] && !(how === 2 && F[1 - i].s && F[1 - i].s < 0.6)) { f.s = 1e-3; f.x0 = f.x; f.z0 = f.z; }
+        } else { f.up = f.on ? 0 : Math.min(1, (f.up || 0) + dt * 20); f.on = false; k = Math.exp(-dt * 16 * f.up); f.x *= k; f.z *= k; }
+        f.at = [X + f.x, Z + f.z]; q[0] += (f.x * c - f.z * n) / S; q[2] += (f.x * n + f.z * c) / S;
+      }
+      m.fresh = false;
+    }
+    // The rules move a man in steps of their own, and a picture falls between two of them; and they change their mind at once, which nobody with legs can. So he goes after the place they give him: exactly with it while it
+    // goes evenly, a moment behind when it turns or jumps. z, v: where and how fast the rules have him; w: how closely he keeps to it; most: he goes no faster. m.gz, m.gv: where he is and how fast; m.went: how far since the last picture
+    function glide(m, z, v, w, most) {
+      var dt = play.dt, was = m.gz, a, r, c, e; if (was === undefined || Math.abs(z - was) > 5) { m.gz = z; m.gv = v; m.went = 0; return z; } m.went = 0; if (!(dt > 0)) return was;
+      a = was - z + v * dt; r = m.gv - v; c = r + w * a; e = Math.exp(-w * dt); m.gz = z + (a + c * dt) * e; m.gv = v + (r - w * c * dt) * e; if (most && Math.abs(m.gz - was) > most * dt) { m.gv = most * (m.gz < was ? -1 : 1); m.gz = was + m.gv * dt; } m.went = m.gz - was; return m.gz;
+    }
+    // The same for one whose way is his own: he goes to a place so as to be there in so many seconds
+    function gets(m, to, secs, most) {
+      var dt = play.dt, d; if (m.gz === undefined || Math.abs(to - m.gz) > 6) { m.gz = to; m.gv = 0; } m.went = 0; if (!(dt > 0)) return m.gz; d = to - m.gz;
+      m.gv = lerp(m.gv, Math.abs(d) < 0.02 ? 0 : clamp(d / Math.max(secs, 0.10), -0.5 * most, most), 1 - Math.exp(-dt * 14)); d = m.gv * dt; m.gz += d; m.went = d; return m.gz;
+    }
+    // And for one who is to be there on the run, t seconds from now: he waits, sets off only just in time, and then goes harder or easier as need be. Gives back whether he is on his way (m.go)
+    function comes(m, to, t) {
+      var dt = play.dt, d = to - m.gz, a; t = Math.max(t, 0.04); a = 2 * (d - m.gv * t) / (t * t); m.went = 0; if (!m.go && (a < 12 || d <= 0)) return false; m.go = true;
+      m.gv = clamp(m.gv + clamp(a, -20, 26) * dt, d > 0 ? 1.5 : 0, 10); m.went = m.gv * dt; m.gz += m.went; return true;
+    }
+    // Into the kick. A punt begins a long step (STEP) behind where it is kicked from: he goes into it from where he is and at the pace he has, and is there as he meets the ball. to: where he kicks from; u: seconds from the moment he meets it
+    var STEP = 1.346;
+    function into(m, to, u) {
+      if (m.z0 === undefined) { m.z0 = m.gz + STEP; m.u0 = u; m.w0 = Math.max(0, m.gv - 3.9); }
+      var T = Math.max(0.10, -0.05 - m.u0), a = clamp((u - m.u0) / T, 0, 1), b = 1 - a; m.gv = 0; return m.z0 * (1 + 2 * a) * b * b + m.w0 * T * a * b * b + to * a * a * (3 - 2 * a);
+    }
+    // A thing is so once it has been so for a moment: a man does not change what he is doing twice in a blink
+    function settled(m, now, secs) { if (m.now === undefined || now === m.now) { m.now = now; m.then = 0; } else if ((m.then += play.dt) > secs) { m.now = now; m.then = 0; } return m.now; }
     // The dark line where a shoe meets the grass: tight under the heel and under the ball of the foot, soft round them, and gone as the foot comes up
     function treads(AT, W, S, ft, aim, up) {
       if (AT[2] > 42) return; [[-0.040, 0.185], [0.135, 0.205]].forEach(function (q) {
@@ -1829,43 +1873,60 @@
     // Put him there: what he is up to, his pose, the place, the way he faces, his kit and number. o: tall, bulk, w (above), spin (how fast he turns round), eyes (0 he looks where he goes, 1 at the ball), keep (his head stays as the pose has it)
     function play1(m, what, p, x, y, z, yaw, kit, num, o) {
       o = o || {}; var g = gearOf(num), dt = play.dt, k, S, dx, dy, dz, c, n, a, b, e = o.eyes === undefined ? 1 : o.eyes;
-      if (m.yaw === undefined) m.yaw = yaw; else { k = yaw - m.yaw; m.yaw += clamp(k * (1 - Math.exp(-dt * (o.spin || 9))), -dt * 13, dt * 13); }
+      if (m.yaw === undefined) m.yaw = yaw; else { k = yaw - m.yaw; m.yaw += clamp(k * (1 - Math.exp(-dt * (o.spin || 9))), -dt * 9, dt * 9); }
+      if (o.go !== undefined) { k = clamp(o.go - m.yaw, -1.6, 1.6); c = Math.cos(k); n = Math.sin(k); p.foot = p.foot.map(function (q) { return [q[0] * c + q[2] * n, q[1], q[2] * c - q[0] * n]; }); p.hipTurn = (p.hipTurn || 0) - 0.5 * k; }      // go: the way his legs take him
       p = settle(m, what, p, o.w || 20); p.tall = o.tall || g.tall; p.bulk = o.bulk === undefined ? 0.15 + 0.6 * g.bulk : o.bulk; p.yaw = m.yaw; S = big * p.tall;
+      // Whatever comes next his hips go on from where they were, and as fast, and he turns about them, not about the place his pose is counted from. a, b: where on the field they are to be; H, V: where they are, how fast
+      c = Math.cos(yaw); n = Math.sin(yaw); a = x + (p.hip[0] * c + p.hip[2] * n) * S; b = z + (p.hip[2] * c - p.hip[0] * n) * S; if (m.fresh || Math.abs(yaw - m.to) > 0.3) { m.hx = m.H[0] + m.V[0] * dt - a; m.hz = m.H[1] + m.V[1] * dt - b; m.ha = Math.hypot(m.hx, m.hz) > 2.5 ? 9 : 0; } m.to = yaw;
+      if (m.ha < 1) { m.ha += dt; k = (1 + 15 * m.ha) * Math.exp(-15 * m.ha); a += m.hx * k; b += m.hz * k; } if (dt > 0 || !m.V) m.V = dt > 0 && m.H ? [(a - m.H[0]) / dt, (b - m.H[1]) / dt] : [0, 0]; m.H = [a, b]; c = Math.cos(m.yaw); n = Math.sin(m.yaw); x = a - (p.hip[0] * c + p.hip[2] * n) * S; z = b - (p.hip[2] * c - p.hip[0] * n) * S;
       if (o.keep) { a = p.look[0]; b = p.look[1]; } else {
         dx = play.x - x - p.neck[0] * S; dy = play.y - y - (p.neck[1] + 0.18) * S; dz = play.z - z - p.neck[2] * S; c = Math.cos(m.yaw); n = Math.sin(m.yaw); k = dx * c - dz * n; dz = dx * n + dz * c; a = Math.atan2(-k, dz); b = Math.atan2(dy, Math.hypot(k, dz));
         if (Math.abs(a) > 2.0) { if (!o.watch) e *= Math.sin(play.t * 1.3 + num * 1.7) > 0.25 ? 1 : 0; else if (m.eye && a * m.eye[0] < 0 && Math.abs(m.eye[0]) > 0.12) a = -a; }              // it is behind him: he looks back over his shoulder now and then
         a = clamp(a, -1.15, 1.15) * e; b = clamp(b, -0.5, 0.95) * e + (p.look ? p.look[1] : 0) * (1 - e);
       }
       if (!m.eye) m.eye = [a, b]; k = 1 - Math.exp(-dt * 8); m.eye = [lerp(m.eye[0], a, k), lerp(m.eye[1], b, k)]; p.look = m.eye; if (!o.keep) { p.turn += m.eye[0] * 0.16 * Math.abs(e); }
+      k = o.feet === undefined ? FEET[what] : o.feet; rooted(m, k, p, x, y, z, S); if (k !== 1) m.sv = m.n = 0;
       m.x = x; m.y = y; m.z = z; m.S = S; m.bulk = p.bulk; m.p = p; if (kit === STAR) LAST[num] = m; person(x, y, z, 1, kit, p, num);
     }
-    function strideBy(m, d, v, S, back) { var T = strideOf(v / S, back); m.u += Math.abs(d) / (S * T.C); return m.u; }
+    // His legs. d: how far he has gone over the grass since the last picture. That is what takes him through his stride, and how fast it was settles how long the stride is (m.sv, his own yards a second), so that the two never
+    // come apart. m.n: how many he takes in a second; it comes and goes within a step or so, never at once, and whatever happens it is never more than 2.35. While the world stands still so do his legs
+    function strideBy(m, d, S, back) {
+      var dt = play.dt, v; if (!(dt > 0)) return m.u; v = Math.abs(d) / dt / S; if (m.sv === undefined) { m.sv = v; m.n = v / strideOf(v, back).C; } m.sv = lerp(m.sv, v, 1 - Math.exp(-dt * 30));
+      m.n += clamp(Math.min(v / strideOf(m.sv, back).C, 2.35) - m.n, -dt * 11, dt * 11); m.u += m.n * dt; return m.u;
+    }
+    // They go the way he goes, whichever way the rest of him still faces (go, for play1): forward, or, for as long as he has his back to it, backward. So a man can turn right round on the run and no foot slides
+    function going(m, S) { var up = m.gv >= 0, on = Math.cos(m.yaw || 0) * (up ? 1 : -1) >= 0; m.go = up === on ? 0 : Math.PI; m.leg = on ? "run" : "back"; strideBy(m, m.went, S, !on); return on ? running(m.u, m.sv) : backing(m.u, m.sv); }
     // The coverage men and those who block them, far across the field. Until the ball comes they stand squared up, or about; then the two of them run downfield side by side
     function covers(g) {
-      var m = manOf(g), n = Math.floor(g.look * 32), S = big * gearOf(n).tall, home = g.team === "home", r = hash(g.look * 57.3), sq = r < 0.62, v = g.v, back, p, yaw, what, ox = 0, z1 = 0, k, d;
-      if (m.ph === undefined) { m.u = g.ph / 6.2832; m.k = v > 1 ? 1 : 0; } d = m.ph === undefined ? 0 : (g.ph - m.ph) / 0.95; m.ph = g.ph; back = !home && v > 0.3 && v < 5.2 && Math.min(9, play.vz * 0.4) < 5.4; m.k += ((v > 0.8 && !back ? 1 : 0) - m.k) * (1 - Math.exp(-play.dt * 2.5));
-      if (!home) { ox = lerp(1.10, 0.75, m.k); k = lerp(sq ? 2.45 : 1.6, 1.45, m.k); z1 = k; if (m.z1 !== undefined) d += k - m.z1; m.z1 = k; }
-      if (v < 0.35) { what = "wait"; p = ready(play.t, g.look * 9, sq ? 0.22 : 0, sq && !home ? 0.45 : 0); yaw = home ? sq ? 0.25 : 1.2 + 1.6 * r : sq ? Math.PI - 0.25 : 2.2 + r; }
-      else if (back) { what = "back"; p = backing(strideBy(m, d, v, S, true), v / S); yaw = Math.PI - 0.15; }
-      else { what = "run"; p = running(strideBy(m, d, v, S), v / S); yaw = 0; }
-      play1(m, what, p, g.x + ox, 0, g.z + z1, yaw, home ? HOME : AWAY, n, { eyes: v > 0.35 ? 0.85 : 1, w: 14, spin: 6 }); return m;
+      var m = manOf(g), n = Math.floor(g.look * 32), S = big * gearOf(n).tall, home = g.team === "home", r = hash(g.look * 57.3), sq = r < 0.62, v, back, p, yaw, what, ox = 0, z1 = 0, z;
+      if (m.k === undefined) { m.u = g.ph / 6.2832; m.k = g.v > 1 ? 1 : 0; } m.k += ((g.v > 0.8 && !m.now ? 1 : 0) - m.k) * (1 - Math.exp(-play.dt * 0.25 * g.v));      // they close up as they run, and never so quickly that it spoils a stride
+      if (!home) { ox = lerp(1.10, 0.75, m.k); z1 = lerp(sq ? 2.45 : 1.6, 1.45, m.k); }
+      z = glide(m, g.z + z1, g.v, 10); v = Math.abs(m.gv); back = settled(m, !home && v > 0.3 && v < (m.now ? 5.6 : 4.8) && play.vz * 0.4 < (m.now ? 6 : 5), 0.4);
+      if (v < 0.35) { what = "wait"; p = ready(play.t, g.look * 9, sq ? 0.22 : 0, sq && !home ? 0.45 : 0); yaw = home ? sq ? 0.25 : 1.2 + 1.6 * r : sq ? Math.PI - 0.25 : 2.2 + r; if (g.v > 0.1 || g.z - play.z < 70 + play.vz * 0.35 && g.z < g.end && play.vz > 14) yaw *= 0.3; }      // the ball is nearly there: they turn to go
+      else { p = going(m, S); what = m.leg; yaw = back ? Math.PI - 0.15 : 0; }
+      play1(m, what, p, g.x + ox, 0, z, yaw, home ? HOME : AWAY, n, { eyes: v > 0.35 ? 0.85 : 1, w: 14, spin: 8, go: v < 0.35 ? undefined : m.go }); return m;
     }
     // Where the ball will be by the time it is at z: how long until then, and how high
-    function due(z, f) { var e = (z - f.z) / Math.max(9, f.vz); return [e, f.rolling ? 0.4 : f.diving ? f.y + f.vy * e : f.y + f.vy * e - 11 * e * e]; }
+    // It falls as the rules have it fall (flight.js: G, and DV while it is being driven down). pulls: how hard, 0 for a ball that goes straight to something it is locked on to; high: how high it will be in t seconds; downTo: how long until it is down at h
+    function pulls(f) { return f.diving ? f.diving.by ? K.G + K.DV.pull : 0 : K.G; }
+    function high(f, t) { var a = pulls(f), q = f.diving && a ? clamp((K.DV.most + f.vy) / a, 0, t) : t; return f.rolling ? 0.4 : f.y + f.vy * q - a * q * q / 2 - (t - q) * K.DV.most; }
+    function downTo(f, h) { var a = pulls(f), d = f.y - h, q, e; if (f.rolling || d <= 0 && f.vy <= 0) return 0; if (!a) return d / Math.max(1, -f.vy); q = f.vy * f.vy + 2 * a * d; if (q < 0) return -1; q = (f.vy + Math.sqrt(q)) / a; if (f.diving) { e = Math.max(0, (K.DV.most + f.vy) / a); if (q > e) q = e + (high(f, e) - h) / K.DV.most; } return q; }
+    function due(z, f) { var e = (z - f.z) / Math.max(9, f.vz); return [e, high(f, Math.max(0, e))]; }
     // The returner: he drifts under it, hands up at the last moment, or goes up for one that is over his head
     function catcher(o, f, caught, age) {
-      var m = manOf(o), n = Math.floor(o.look * 32), S = big * gearOf(n).tall, v = Math.abs(o.v || 0), q = due(o.z - 0.5, f), e = q[0], y = q[1], far = o.z - f.z, p, what, yaw = Math.PI, d, k, w = 18, y0 = 0; d = m.ph === undefined ? 0 : (o.ph - m.ph) / 0.95; m.ph = o.ph; if (m.act === "") m.u = o.ph / 6.2832;
+      var m = manOf(o), n = Math.floor(o.look * 32), S = big * gearOf(n).tall, z = glide(m, o.z, caught || o.done ? 0 : o.v || 0, 9), v = Math.abs(m.gv), q = due(o.z - 0.5, f), e = q[0], y = q[1], far = o.z - f.z, p, what, yaw = Math.PI, d, k, w = 18, y0 = 0; if (m.act === "") m.u = o.ph / 6.2832;
       if (caught) { what = "has"; p = cradling(age, m.yaw === undefined ? 0 : clamp(Math.PI - m.yaw, 0, 0.6)); yaw -= 0.42 * step2(0.90, 1.35, age); m.one = p.one; w = 26; m.e = undefined; }
       else {
         if (m.e === undefined && (o.leap !== undefined || (e < 0.62 && e > -0.1 && y > 2.9 && y < 6.6 && far < 24))) m.e = o.leap !== undefined ? o.leap : -e; else if (m.e !== undefined) { m.e += play.dt; if (m.e > 0.85) m.e = o.leap === undefined ? undefined : 9; }
         if (m.e < 0.8) { what = "up"; k = clamp(m.e / AIR1, -1, 1); y0 = 0.62 * (1 - k * k); p = leaping(m.e, 0); w = 24; }
         else {
-          k = far > 0 && far < 40 ? step2(0.46, 0.12, e) : 0; m.away = m.away ? o.v > 3.4 : o.v > 5.0;
-          if (v > 0.45) { if (o.v < 0) p = running(strideBy(m, d, v, S), v / S); else if (m.away) { p = running(strideBy(m, d, v, S), v / S); yaw = 0.55; } else p = backing(strideBy(m, d, v, S, true), v / S); what = o.v < 0 ? "run" : m.away ? "away" : "back"; if (k > 0 && !m.away) { d = under(k, o.ph); [0, 1].forEach(function (i) { var c = p.neck[1] - d.neck[1]; p.hand[i] = mix3([0, 0, 0], p.hand[i], 1 - k, [d.hand[i][0], d.hand[i][1] + c, d.hand[i][2]], k, p.neck, 0); p.palm[i] = d.palm[i]; p.pole[i] = mix3([0, 0, 0], p.pole[i], 1 - k, d.pole[i], k, p.neck, 0); p.grip[i] = lerp(p.grip[i], d.grip[i], k); }); p.wrist = d.wrist; } }
-          else if (far > 34 || far < -1.5) { what = "wait"; p = ready(play.t, o.ph, 0, 0); if (far < -1.5) yaw = 0.4; } else { what = "under"; p = under(k, o.ph + play.t); }
+          k = far > 0 && far < 40 ? step2(0.46, 0.12, e) : 0; m.kk = k = clamp(k, (m.kk || 0) - play.dt * 7, (m.kk || 0) + play.dt * 7); m.yy = y = m.yy === undefined ? y : clamp(y, m.yy - play.dt * 14, m.yy + play.dt * 14);      // his hands go up and come down no faster than hands do
+          d = settled(m, v < (m.now === "stand" ? 0.7 : 0.45) ? "stand" : m.gv < 0 ? "run" : m.gv > (m.now === "away" ? 3.4 : 5) ? "away" : "back", m.now === "stand" && v > 1 ? 0 : 0.12); m.away = d === "away"; m.go = undefined;
+          if (d !== "stand") { p = going(m, S); what = m.leg; if (m.away) yaw = 0.30; if (k > 0 && !m.away) { d = under(k, o.ph); [0, 1].forEach(function (i) { var c = p.neck[1] - d.neck[1]; p.hand[i] = mix3([0, 0, 0], p.hand[i], 1 - k, [d.hand[i][0], d.hand[i][1] + c, d.hand[i][2]], k, p.neck, 0); p.palm[i] = d.palm[i]; p.pole[i] = mix3([0, 0, 0], p.pole[i], 1 - k, d.pole[i], k, p.neck, 0); p.grip[i] = lerp(p.grip[i], d.grip[i], k); }); p.wrist = d.wrist; } }
+          else if (far > 34 || far < -1.5) { what = "wait"; p = ready(play.t, o.look * 9, 0, 0); if (far < -1.5) yaw = 0.4; } else { what = "under"; p = under(k, o.ph + play.t); }
         }
       }
-      if (!caught && k > 0 && what !== "up" && what !== "wait") level(p, k, y / S); play1(m, what, p, 0, y0, o.z, yaw, STAR, n, { w: w, bulk: 0.3, spin: 11, keep: caught, watch: 1 });      // one that gets by him he follows over his shoulder
+      if (!caught && k > 0 && what !== "up" && what !== "wait") level(p, k, y / S); play1(m, what, p, 0, y0, z, yaw, STAR, n, { w: w, bulk: 0.3, spin: 11, keep: caught, watch: 1, go: what === m.leg ? m.go : undefined });      // one that gets by him he follows over his shoulder
     }
     // his hands go to the height it will come at, and for a low one he goes down with them
     function level(p, k, y) { var d = clamp(y - 1.42, -0.80, 0.42) * k, lo = Math.max(0, -d); [0, 1].forEach(function (i) { p.hand[i][1] += d; p.hand[i][2] += 0.10 * lo; if (lo > 0.3) p.palm[i][1] += lo; }); p.hip[1] -= 0.26 * lo; p.neck[1] -= 0.44 * lo; p.neck[2] += 0.26 * lo; p.hip[2] -= 0.08 * lo; }
@@ -1886,61 +1947,86 @@
           [0, 1].forEach(function (j) { p.hand[j][2] -= 0.130 * c; p.hand[j][1] -= 0.060 * c; }); p.wrist = [0.25 + 0.7 * c, 0.25 + 0.7 * c]; p.neck[2] -= 0.175 * k; p.neck[1] -= 0.020 * k; p.hip[2] += 0.035 * k; p.neck[0] += (i === 2 ? 0.05 : 0.02) * k;
         } }
       else {
-        c = far > 0 ? step2(0.92, 0.58, q[0]) : 0; what = far > 0 ? "set" : "after"; p = between(idling(play.t * [1, 0.93, 1.06][i] + o.ph * 3 + i * 0.17, (i + Math.floor(o.look * 5)) % 3), ready(play.t, o.ph + i * 2.3, [0.16, 0.05, 0.26][i], [0.42, 0.20, 0.55][i]), c); if (far <= 0) yaw += [-2.2, 2.4, -1.9][i];      // it is past them: they turn round to see where it went
-        if (far > 0 && q[0] < 0.5 && q[1] <= 1.9) { k = step2(0.5, 0.1, q[0]); p.hip[1] -= 0.16 * k; p.neck[1] -= 0.30 * k; p.neck[2] += 0.14 * k; p.hand[0] = [-0.34, lerp(p.hand[0][1], 0.42, k), 0.42]; p.hand[1] = [0.34, lerp(p.hand[1][1], 0.42, k), 0.42]; }      // a low one: they go down to it
+        c = far > 0 ? step2(0.92, 0.58, q[0]) : 0; m.c = c = m.c === undefined ? c : clamp(c, m.c - play.dt * 5, m.c + play.dt * 5); what = far > 0 ? "set" : "after"; p = between(idling(play.t * [1, 0.93, 1.06][i] + o.ph * 3 + i * 0.17, (i + Math.floor(o.look * 5)) % 3), ready(play.t, o.ph + i * 2.3, [0.16, 0.05, 0.26][i], [0.42, 0.20, 0.55][i]), c); if (far <= 0) yaw += [-2.2, 2.4, -1.9][i];      // it is past them: they turn round to see where it went
+        k = far > 0 && q[0] < 0.5 && q[1] <= 1.9 ? step2(0.5, 0.1, q[0]) : 0; m.low = k = clamp(k, (m.low || 0) - play.dt * 5, (m.low || 0) + play.dt * 5);
+        if (k > 0) { p.hip[1] -= 0.16 * k; p.neck[1] -= 0.30 * k; p.neck[2] += 0.14 * k; p.hand = p.hand.map(function (h, j) { return [lerp(h[0], j ? 0.34 : -0.34, k), lerp(h[1], 0.42, k), lerp(h[2], 0.42, k)]; }); }      // a low one: they go down to it
       }
-      play1(m, what, p, x, y, z, yaw, STAR, n, { w: w, bulk: 0.95, spin: 5, watch: 1 }); return [x, z, y];
+      play1(m, what, p, x, y, z, yaw, STAR, n, { w: w, bulk: 0.95, spin: 5, watch: 1, feet: what === "set" || what === "after" ? 2 : 0 }); return [x, z, y];
     }
     // One of ours who waits to kick it on. When the swing is over he stands and watches
     function kicker(m, what, k, x, z, num, t, o) { var p = what === "tee" ? kicking(0, t) : what === "swing" ? kicking(k) : follow(k); play1(m, what === "tee" ? "swing" : what, p, x, 0, z, 0, HOME, num, o); }
-    // when and where the ball will come within his reach: seconds from now, how far up the field, how high
-    function meets(o, f) {
-      var v = Math.max(5, f.vz), e = (o.z - 2.2 - f.z) / v, y; function up(q) { return f.rolling ? 0.4 : f.diving ? f.y + f.vy * q : f.y + f.vy * q - 11 * q * q; }
-      if (f.z > o.z + 2.2) return null; e = Math.max(0, e); y = up(e); if (y > 3.3) { if (f.diving) e = (3.3 - f.y) / Math.min(-1, f.vy); else { y = f.vy * f.vy + 44 * (f.y - 3.3); if (y < 0) return null; e = (f.vy + Math.sqrt(y)) / 22; } y = 3.3; if (f.z + v * e > o.z + 2.2) return null; } return [e, f.z + v * e + v / 130, Math.max(0.45, y)];
+    // when and where he meets it: seconds from now, how far up the field, how high; nothing if it is not coming down on him. The rules know whether it is (s.light), but they count in steps, and from one picture to the next their
+    // answer to where jumps by half a yard: so that is worked out here, smoothly, the way they do it (flight.js: near, past, reach)
+    function meets(o, f, s) {
+      var v = Math.max(5, f.vz), L = s.light, e, u; if (L ? L.o !== o : !f.rolling || f.z > o.z + f.past(o)) return null; if (f.touch) return [L.t, L.z, L.y];
+      e = Math.max(0, (o.z - f.near(o) - f.z) / v, downTo(f, K.THINGS[o.kind].high)); u = f.reach(o, Math.min(f.z + v * e, o.z + f.past(o)), high(f, e), v); return [e + u.T, u.z, u.y];
     }
-    // He waits at the near edge of where it will come down, watching it all the way; turns, goes to it, and catches it with his foot at whatever height it is, off the ground if he must
+    // He waits one long step short of where he will meet it, watching it all the way; turns side on as it gets near, steps into it, and catches it with his foot. Once his leg is swinging it goes through, ball or no ball
     var FOOT, FAR1; function reachOf() { FOOT = []; FAR1 = []; for (var i = 0; i < 15; i++) { var q = instep(punted(i * 0.01)); if (i && q[1] <= FOOT[i - 1][0]) break; FOOT.push([q[1], i * 0.01]); FAR1.push([i * 0.01, q[2]]); } }
     function along2(K, t) { var i = 0, n = K.length - 1; if (t <= K[0][0]) return K[0][1]; if (t >= K[n][0]) return K[n][1]; while (K[i + 1][0] <= t) i++; return lerp(K[i][1], K[i + 1][1], (t - K[i][0]) / (K[i + 1][0] - K[i][0])); }
     function helper(o, f, s) {
-      var m = manOf(o), n = 5 + Math.floor(o.look * 20), w = o.z - 2.9, G1 = { tall: 1, bulk: 0.2, w: 22, spin: 14, eyes: 0.7 }, q, u, p, yf, tc, z = w, x = -0.45, k, lift = 0, low = 0, d;
+      var m = manOf(o), n = 5 + Math.floor(o.look * 20), G1 = { tall: 1, bulk: 0.2, w: 22, spin: 14, eyes: 0.7 }, A1 = K.TOUCH.punter, q, u, p, yf, tc, w, z, x = -0.45, k, low = 0, d;
       function at(up) { return [m.x, m.z + (m.p ? m.p.hip[2] : 0) * big, up]; }      // where he is, for his shadow
       if (o.spare) { kicker(m, o.done ? "after" : "swing", o.done ? o.t : 1 - (s.again || 0), -0.10, o.z - 2.07, n, 0, G1); return at(0); }
-      if (o.done) { if (m.tc === undefined) { m.tc = 0; m.at1 = [-0.10, 0, f.z - 1.1]; } u = m.tc + o.t; play.over = (m.over || 0) * (1 - step2(0, 0.22, o.t)); p = follow(u); play1(m, "swing", p, m.at1[0], m.at1[1] * Math.max(0, 1 - o.t * o.t * 9), m.at1[2], 0, HOME, n, G1); return at(m.y); }
-      if (!FOOT) reachOf(); q = meets(o, f); u = -9; if (q && q[0] < 1.0) {
-        yf = q[2] / big; d = yf - FOOT[FOOT.length - 1][0]; lift = clamp(d, 0, 0.19) * big; m.over = Math.max(0, d * big - lift); low = clamp(FOOT[0][0] - yf, 0, 0.24); tc = along2(FOOT, yf); k = step2(0.95, 0.34, q[0]); z = lerp(w, q[1] - along2(FAR1, tc) * big, k); x = lerp(-0.45, -0.10, k); u = tc - q[0]; m.tc = tc; m.at1 = [x, lift, z];
+      if (!FOOT) reachOf(); w = o.z + A1.at - along2(FAR1, along2(FOOT, A1.y / big)) * big - STEP;
+      if (o.done) { if (m.tc === undefined) { m.tc = 0; m.at1 = [-0.10, 0, w + STEP]; } u = m.tc + o.t; if (m.u1 !== undefined && m.u1 < u) u = m.u1 = Math.min(u, m.u1 + 3 * play.dt); play.over = (m.over || 0) * (1 - step2(0, 0.22, o.t)); p = follow(u); play1(m, "swing", p, m.at1[0], m.at1[1] * Math.max(0, 1 - o.t * o.t * 9), m.at1[2], 0, HOME, n, G1); return at(m.y); }
+      q = meets(o, f, s); u = -9; if (q && q[0] < 1.2) {
+        yf = q[2] / big; d = yf - FOOT[FOOT.length - 1][0]; m.lift = clamp(d, 0, 0.19) * big; m.over = Math.max(0, d * big - m.lift); low = clamp(FOOT[0][0] - yf, 0, 0.24); m.tc = tc = along2(FOOT, yf); z = q[1] - along2(FAR1, tc) * big; m.zk = m.u1 === undefined ? z : clamp(z, m.zk - 10 * play.dt, m.zk + 10 * play.dt); u = tc - q[0];
       }
-      d = m.z1 === undefined ? 0 : z - m.z1; m.z1 = z; k = play.dt > 0 ? Math.abs(d) / play.dt : 0;
-      if (u > -0.36) { p = u < 0 ? kicking(1 + (u > -0.10 ? u : -0.10 + (u + 0.10) * 0.55) / 0.34) : follow(u); play.over = (m.over || 0) * step2(-0.16, 0, -q[0]); if (low) { p.foot[1][1] -= low * step2(-0.10, 0, u); p.hip[1] -= low * 0.22; p.neck[1] -= low * 0.22; } play1(m, "swing", p, x, lift * step2(-0.26, 0, u), z, 0, HOME, n, G1); }
-      else if (k > 0.8) play1(m, "step", running(strideBy(m, d, k, big), k / big), x, 0, z, 0, HOME, n, G1);
-      else { p = ready(play.t, o.ph, 0, 0); play1(m, "wait", p, x, 0, z, u > -9 || f.z > o.z ? 0.2 : Math.PI + 0.35 * Math.sin(o.ph), HOME, n, { tall: 1, bulk: 0.2, w: 9, spin: 14 }); }
+      // his swing keeps its own time: it starts at the start, however late he sees the ball coming, and hurries until it is where it should be
+      if (m.u1 === undefined && u > -0.34) m.u1 = Math.max(-0.34, u - 0.14); else if (m.u1 !== undefined) m.u1 = u < -0.6 ? m.u1 + play.dt : clamp(u, m.u1 + 0.5 * play.dt, m.u1 + 2.2 * play.dt); if (m.u1 > 1.1 && u < -0.34) { m.gz = m.H[1]; m.gv = 0; m.u1 = m.z0 = undefined; }
+      if (m.u1 !== undefined) {
+        u = m.u1; z = into(m, m.zk, u); x = lerp(-0.45, -0.10, step2(m.u0, -0.05, u)); m.at1 = [x, m.lift, z]; m.k = z - m.z0;
+        p = u < 0 ? kicking(1 + (u > -0.10 ? u : -0.10 + (u + 0.10) * 0.55) / 0.34) : follow(u); play.over = (m.over || 0) * step2(-0.16, 0, u); if (low) { p.foot[1][1] -= low * step2(-0.10, 0, u); p.hip[1] -= low * 0.22; p.neck[1] -= low * 0.22; } G1.feet = 3; play1(m, "swing", p, x, m.lift * step2(-0.26, 0, u), z, 0, HOME, n, G1);
+      } else {
+        z = gets(m, u > -9 && Math.abs(m.zk - STEP - w) > 0.3 ? m.zk - STEP : w, u > -9 ? -u - 0.30 : 0.6, 8); k = o.z - f.z < Math.max(30, f.vz * 0.9) || u > -9;
+        if (Math.abs(m.gv) > 0.6) { p = going(m, big); G1.go = m.go; play1(m, "step", p, x, 0, z, 0, HOME, n, G1); }
+        else { p = ready(play.t, o.ph, 0, 0); play1(m, "wait", p, x, 0, z, f.z > o.z ? 0.2 : k ? 0.75 : Math.PI + 0.35 * Math.sin(o.ph), HOME, n, { tall: 1, bulk: 0.2, w: 9, spin: 10 }); }
+      }
       return at(m.y);
     }
     // A teammate takes it, turns, runs with it, and kicks it on: two men try to stop him
     function taker(o, f, s) {                              // gives back where he is
       var m = manOf(o), n = 1 + Math.floor(o.look * 28), S = big * gearOf(n).tall, has = f.grip && f.grip.o === o, p, k, d, left, G1 = { bulk: 0.35, eyes: 0.15 };
       if (!o.done) {
-        // he goes to where it will come within his reach, a little this side of his spot or up to two yards beyond it, and is there, on the run, when it is
-        var hi = f.y - 3.1, tc = f.rolling || hi <= 0 ? 0 : f.diving ? hi / Math.max(1, -f.vy) : (f.vy + Math.sqrt(f.vy * f.vy + 44 * hi)) / 22, zc = o.z + clamp(f.z + f.vz * tc - o.z, -0.25, 1.9); d = due(zc, f);
-        var near = zc > f.z - 1.2 && o.z - f.z < 46, e = near ? clamp(d[0], 0, 3) : 3, zr = zc - 2.2 * (1 - Math.exp(-e * 1.5)), y = clamp(d[1] / S, 0.75, 1.92), va; if (m.z1 === undefined || Math.abs(zr - m.z1) > 5) { m.z1 = zr; if (near) { m.v1 = 3.3 * Math.exp(-e * 1.5); m.u = 0.22 + o.look; } } left = clamp((zr - m.z1) * (1 - Math.exp(-play.dt * 14)), -2 * play.dt, 9 * play.dt); zr = m.z1 = m.z1 + left; va = play.dt > 0 ? Math.max(0, left) / play.dt : 0; m.v1 = lerp(m.v1 || 0, va, 1 - Math.exp(-play.dt * 10));
-        k = near ? step2(0.42, 0.10, d[0]) : 0;
-        if (m.v1 > 0.35) { p = running(strideBy(m, left, Math.max(0.6, m.v1), S), Math.max(0.6, m.v1) / S); p.turn = lerp(p.turn, -0.62, 0.8); p.neck[2] -= 0.03; } else { p = idling(play.t + o.ph * 3, 1 + n % 2); }
-        if (k > 0) { var h2 = inOwn(0.95, S, 0.48, 0, -0.10); [0, 1].forEach(function (i) { p.hand[i] = mix3([0, 0, 0], p.hand[i], 1 - k, [h2[0] + (i ? 0.115 : -0.105), y - (y > 1.35 ? 0.10 : 0.06) + (i ? -0.02 : 0.02), h2[1] + (i ? -0.05 : 0.05)], k, p.neck, 0); p.palm[i] = mix3([0, 0, 0], p.palm[i], 1 - k, [i ? -0.10 : 0.55, y > 1.35 ? 0.55 : 0.95, i ? -0.75 : -0.55], k, p.neck, 0); p.grip[i] = lerp(p.grip[i], 0.10, k); }); if (!p.wrist) p.wrist = [0, 0]; p.wrist = [0.45 * k, 0.45 * k]; p.pole[0] = mix3([0, 0, 0], p.pole[0], 1 - k, [-0.3, -1, 0.2], k, p.neck, 0); p.pole[1] = mix3([0, 0, 0], p.pole[1], 1 - k, [0.6, -1, -0.2], k, p.neck, 0); if (y < 1.1) { p.hip[1] -= 0.22 * (1.1 - y) * k; p.neck[1] -= 0.45 * (1.1 - y) * k; p.neck[2] += 0.2 * (1.1 - y) * k; } }
-        play1(m, m.v1 > 0.35 ? "under" : "wait", p, -0.48, 0, zr, near ? 0.95 : 1.45, HOME, n, { bulk: 0.35, w: 10, spin: 5, watch: 1 }); m.from = zr; m.held = k > 0.5 ? [p.hand[0].slice(), p.hand[1].slice(), p.palm[0], p.palm[1]] : null; return m;
+        // He waits a step or two short of his spot, and sets off just in time to take it on the run. If it is not coming down on him he only moves up a little when it would if it were driven down now.
+        // It is in his hands when it gets to his spot, or where it comes down if that is further on
+        var q = meets(o, f, s), near = q && o.z - f.z < 46; d = q ? [q[0], q[2]] : due(o.z - 2.5, f); k = near ? step2(0.42, 0.10, d[0]) : 0;
+        m.kh = k = clamp(k, (m.kh || 0) - play.dt * 6, (m.kh || 0) + play.dt * 9); m.yh = lerp(m.yh === undefined ? 1.2 : m.yh, clamp(d[1] / S, 0.75, 1.92), 1 - Math.exp(-play.dt * 14)); var y = m.yh;
+        if (m.gz === undefined) gets(m, o.z - 1.7, 1, 3); if (!near || !comes(m, Math.max(o.z, q[1] - 0.25), q[0] + Math.max(0, o.z + 0.25 - q[1]) / 9.5)) { m.go = false; gets(m, o.z - (s.aim && s.aim.o === o ? 1.2 : 1.7), 0.5, 2.6); }
+        var zr = m.z1 = m.gz, go = m.gv > (m.act === "come" ? 0.4 : 0.7); m.v1 = m.gv;
+        if (go) { p = going(m, S); p.turn = lerp(p.turn, -0.80, 0.8); p.neck[2] -= 0.03; } else { p = idling(play.t + o.ph * 3, 1 + n % 2); }
+        if (k > 0) { var h2 = inOwn(m.yaw === undefined ? 0.95 : m.yaw, S, 0.48, 0, -0.10); [0, 1].forEach(function (i) { p.hand[i] = mix3([0, 0, 0], p.hand[i], 1 - k, [h2[0] + (i ? 0.115 : -0.105), y - (y > 1.35 ? 0.10 : 0.06) + (i ? -0.02 : 0.02), h2[1] + (i ? -0.05 : 0.05)], k, p.neck, 0); p.palm[i] = mix3([0, 0, 0], p.palm[i], 1 - k, [i ? -0.10 : 0.55, y > 1.35 ? 0.55 : 0.95, i ? -0.75 : -0.55], k, p.neck, 0); p.grip[i] = lerp(p.grip[i], 0.10, k); }); if (!p.wrist) p.wrist = [0, 0]; p.wrist = [0.45 * k, 0.45 * k]; p.pole[0] = mix3([0, 0, 0], p.pole[0], 1 - k, [-0.3, -1, 0.2], k, p.neck, 0); p.pole[1] = mix3([0, 0, 0], p.pole[1], 1 - k, [0.6, -1, -0.2], k, p.neck, 0); if (y < 1.1) { p.hip[1] -= 0.22 * (1.1 - y) * k; p.neck[1] -= 0.45 * (1.1 - y) * k; p.neck[2] += 0.2 * (1.1 - y) * k; } }
+        play1(m, go ? "come" : "wait", p, -0.48, 0, zr, go ? 0.40 : near ? 0.95 : 1.45, HOME, n, { bulk: 0.35, w: 10, spin: 6, watch: 1, go: go ? 0 : undefined }); m.held = k > 0.5 ? [p.hand[0].slice(), p.hand[1].slice(), p.palm[0], p.palm[1]] : null; return m;
       }
       if (has) {
-        if (m.off1 === undefined) m.off1 = clamp((m.from === undefined ? o.z : m.from) - o.z, -4, 4); var zd = o.z + m.off1 * Math.exp(-f.grip.t * (9 + 8 * Math.abs(m.off1))); d = m.z1 === undefined ? 0 : Math.max(0, zd - m.z1); m.z1 = zd; m.v1 = f.grip.v; if (m.jolt) m.jolt = Math.max(0, m.jolt - play.dt / 0.42); left = (f.grip.from + 29 - f.z) / Math.max(9, f.grip.v); strideBy(m, d, m.v1, S);
-        if (left < 0.30) { k = 1 - left / 0.30; m.drop = lerp(0.30, 1, k); p = kicking(m.drop); play1(m, "swing", p, lerp(-0.36, -0.08, k), 0, o.z - 0.9 * k, 0, HOME, n, G1); }
-        else { var jt = m.jolt ? Math.sin(Math.pow(m.jolt, 0.7) * Math.PI) : 0; if (jt > 0) m.u += 0.22 * d / (S * strideOf(m.v1 / S).C); p = carrying(m.u, m.v1 / S, clamp(o.t / 0.22, 0, 1), jt, m.side || 1); m.kk = m.held ? 1 - step2(0.13, 0.38, f.grip.t) : 0; if (m.kk > 0) { d = m.kk; [0, 1].forEach(function (i) { p.hand[i] = mix3([0, 0, 0], p.hand[i], 1 - d, m.held[i], d, p.neck, 0); p.palm[i] = mix3([0, 0, 0], p.palm[i], 1 - d, m.held[i + 2], d, p.neck, 0); p.pole[i] = mix3([0, 0, 0], p.pole[i], 1 - d, [i ? 0.5 : -0.4, -1, 0], d, p.neck, 0); p.grip[i] = lerp(p.grip[i], 0.15, d); }); p.turn = lerp(p.turn, -0.40, d); }
+        var g = f.grip, zd = f.z - 0.25; if (g.left < 0.34) zd = m.z1; else if (!g.got && zd < o.z - 0.02) { m.go = true; comes(m, o.z, (o.z - zd) / g.v); zd = m.gz; } else zd = glide(m, zd, g.v, 10, 13.2); d = m.went; m.z1 = zd; m.v1 = m.gv; if (m.jolt) m.jolt = Math.max(0, m.jolt - play.dt / 0.42);
+        if (g.left < 0.34) {                               // he has slowed for it: a long step, and he kicks it from where that foot comes down
+          m.zk = g.from + K.CARRY - 1.15; d = into(m, m.zk, -g.left); m.drop = Math.max(m.drop || 0, 1 - g.left / 0.34); p = kicking(m.drop); G1.feet = 3; play1(m, "swing", p, lerp(-0.36, -0.08, m.drop), 0, d, 0, HOME, n, G1); m.z1 = m.H[1]; }
+        else { var jt = m.jolt ? Math.sin(Math.pow(m.jolt, 0.7) * Math.PI) : 0; strideBy(m, d, S); p = carrying(m.u, m.sv, clamp(o.t / 0.22, 0, 1), jt, m.side || 1); m.kk = m.held ? 1 - step2(0.13, 0.38, f.grip.t) : 0; if (m.kk > 0) { d = m.kk; [0, 1].forEach(function (i) { p.hand[i] = mix3([0, 0, 0], p.hand[i], 1 - d, m.held[i], d, p.neck, 0); p.palm[i] = mix3([0, 0, 0], p.palm[i], 1 - d, m.held[i + 2], d, p.neck, 0); p.pole[i] = mix3([0, 0, 0], p.pole[i], 1 - d, [i ? 0.5 : -0.4, -1, 0], d, p.neck, 0); p.grip[i] = lerp(p.grip[i], 0.15, d); }); p.turn = lerp(p.turn, -0.40, d); }
           play1(m, "carry", p, lerp(-0.48, -0.36, clamp(f.grip.t / 0.4, 0, 1)) + 0.20 * jt * (m.side || 1), 0, zd, 0, HOME, n, { bulk: 0.35, eyes: 0, w: 15, spin: 11 }); } m.gone = 0;
       } else {
-        m.gone = (m.gone || 0) + play.dt; m.slid = (m.slid || 0) + (m.v1 || 0) * play.dt; d = (m.v1 || 0) * play.dt; m.v1 = (m.v1 || 0) * Math.exp(-play.dt * 2.6);
-        if (m.gone < 0.42) p = follow(m.gone); else { p = m.v1 > 0.5 ? running(strideBy(m, d, m.v1, S), m.v1 / S) : ready(play.t, o.ph, 0, 0); } play1(m, m.gone < 0.42 ? "after" : "slow", p, -0.08, 0, o.z - 0.9 + m.slid, 0, HOME, n, { bulk: 0.35, w: 9 });
+        m.gone = (m.gone || 0) + play.dt; if (m.zk === undefined) m.zk = o.z - 0.9; play1(m, "after", follow(m.gone), -0.08, 0, m.zk, 0, HOME, n, { bulk: 0.35, w: 9 });      // his leg goes through and he comes down off it and stands, as after any punt
       }
+    }
+    // The one who comes running for the last kick. b: what the rules say of him: when he gets there (T, and t so far), where he kicks from (z), who has the ball if a returner has it (o), and whether the button was pressed in time
+    // (hit) or not (miss). He runs in at ten yards a second, slows into one long step, plants his foot and kicks. Too early or too late, or if he is to hit the man who has it, he runs on through, slows, and stands
+    function lastman(b, f, s) {
+      var m = manOf(b), left = b.T - b.t, dt = play.dt, c = 0.82, e = 0.57, G1 = { tall: 1, bulk: 0.75, w: 20, spin: 12, eyes: 0 }, p, D, u, v; if (m.gz === undefined) { v = 10 / big; u = Math.min(v / strideOf(v).C, 2.35); m.gz = -(b.o ? 10 * left : 2.05 + (left - 0.34 + dt) * 10); m.gv = 10; m.yaw = 0.963; m.u = 0.10 - u * (Math.max(0, left - 0.34) + dt); }      // m.gz: how far along his way he is; 0 is there
+      if (b.o || b.miss) {
+        if (m.z0 !== undefined) { m.gz = (m.H[1] - b.z) / e; u = clamp(((m.u1 === undefined ? -0.34 : m.u1) + 0.34) / 0.22, 0, 1); m.gv = lerp(7, 3.4, u); m.u = 0.75 + 0.75 * u; m.sv = undefined; m.soft = true; m.z0 = undefined; } v = left > 0 && !m.soft ? b.o ? 10 : Math.max(m.gv, 7) : Math.max(0, m.gv - (m.soft ? 4.5 : 11) * dt); m.gv = v; m.went = v * dt; m.gz += m.went; D = m.gz;
+        if (v > 0.5) { p = running(strideBy(m, m.went, big), m.sv); p.neck[2] += 0.10; play1(m, "run", p, -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1); } else play1(m, "wait", ready(play.t, b.num, 0, 0), -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1);
+      } else if (left > 0.34 && m.z0 === undefined) { D = -(2.05 + (left - 0.34) * 10); m.went = Math.max(0, D - m.gz); m.gz = D; m.gv = 10; play1(m, "run", running(strideBy(m, m.went, big), m.sv), -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1); }
+      else {                                               // not pressed yet: his leg stays back, and goes through the moment it is
+        u = b.hit || !f.last ? -left : Math.min(-left, -0.10); m.u1 = m.u1 === undefined ? -0.34 : Math.min(u, m.u1 + 3 * dt); D = into(m, 0, Math.max(-0.34, Math.min(-left, 0))); v = 0.963 * (1 - step2(-0.34, -0.12, -left)); G1.feet = 3;
+        play1(m, "swing", m.u1 < 0 ? kicking(1 + m.u1 / 0.34) : follow(m.u1), -0.35 + c * D, 0, b.z + e * D, v, HOME, b.num, G1);
+      }
+      return m;
     }
     function tackler(g, i, o, f) {
       var m = manOf(g), n = Math.floor(g.look * 32), S = big * gearOf(n).tall, s = g.x < 0 ? 1 : -1, has = f.grip && f.grip.o === o, p, k, x, y, z, t = g.t || 0, v = f.grip ? f.grip.v || 15 : 15, reach = 2.7 / Math.max(10, v), hold = 0.17, who = WHO.get(o), W = who && who[0], c, d;
       if (m.fall) { m.fall.step(play.dt); m.fall.draw(STAR, n); return [m.fall.at[0], m.fall.at[2]]; }
-      if (!g.t) { k = has ? clamp(1.4 - Math.abs(g.z - f.z) / 14, 0, 1) : 0; p = between(idling(play.t * (1 + 0.1 * i) + g.look * 9, (n + i) % 3), ready(play.t, g.look * 9, 0.10 + 0.5 * k, 0.25 + 0.4 * k), step2(0, 0.6, k)); play1(m, "wait", p, g.x, 0, g.z, Math.PI - s * 0.35 * k, STAR, n, { bulk: 0.7 }); return [g.x, g.z]; }
+      if (!g.t) { k = has ? clamp(1.4 - Math.abs(g.z - f.z) / 14, 0, 1) : 0; k = m.low = (m.low || 0) + clamp(k - (m.low || 0), -6 * play.dt, 6 * play.dt); p = between(idling(play.t * (1 + 0.1 * i) + g.look * 9, (n + i) % 3), ready(play.t, g.look * 9, 0.10 + 0.5 * k, 0.25 + 0.4 * k), step2(0, 0.6, k)); play1(m, "wait", p, g.x, 0, g.z, Math.PI - s * 0.35 * k, STAR, n, { bulk: 0.7 }); return [g.x, g.z]; }
       // he drives off one leg, low, arms out at the runner's waist; gets hold of him for a moment; and is thrown off
       if (m.t0 === undefined) { m.t0 = t; m.x0 = g.x; m.z0 = g.z; } k = clamp(t / reach, 0, 1); var e = k * k * (3 - 2 * k), xr = W && W.x !== undefined ? W.x : -0.36, zr = (W && W.z1 !== undefined ? W.z1 : o.z), x1 = xr - s * 0.98, z1 = zr - 0.02; x = lerp(m.x0, x1, e); z = t < reach ? lerp(m.z0, z1 + 0.2, e * k) : z1 + 0.2 * (1 - (t - reach) / hold); y = 0.08 * Math.sin(Math.PI * Math.min(1, k)) - 0.10 * e; c = lerp(Math.PI - s * 0.35, Math.PI - s * 1.02, e);
       p = lunging(k, t < reach ? 0 : clamp((t - reach) / 0.05, 0, 1)); d = step2(0.62, 1, k);
@@ -2244,6 +2330,7 @@
           for (i = 0; i < many; i++) { a = Math.random() * 6.283; e = Math.sqrt(Math.random()); s = skin * e; add(wet ? "drop" : "grain", x + Math.cos(a) * s, y + 0.02, z + Math.sin(a) * s, Math.cos(a) * rnd(0.1, 2.2), (1.25 - 0.70 * e) * rnd(0.8, drum ? 5.4 : 4.6), Math.sin(a) * rnd(0.1, 2.2), rnd(0.35, 0.75), wet ? rnd(0.007, 0.016) : rnd(0.007, 0.017), wet ? null : white ? [0.86, 0.90, 0.97] : [0.90, 0.87, 0.80]); }
           s = Math.max(5, n * 0.9); for (i = 0; i < s; i++) { a = i * 2.4; e = Math.sqrt((i + 0.5) / s) * skin * 0.80; add(wet ? "mist" : "powder", x + Math.cos(a) * e, y + 0.20, z + Math.sin(a) * e, Math.cos(a) * 1.3, rnd(0.7, 2.0), Math.sin(a) * 1.3, rnd(0.35, 0.65), rnd(0.34, 0.52) * (drum ? 1 : 1.7), wet ? [0.40, 0.45, 0.50] : white ? null : [0.62, 0.60, 0.55]).e = drum ? 0.24 : 0.12; }      // and what is too fine to be seen singly, a thin veil over all of it
         }
+      } else if (kind === "spark") { sparks(x, y, z, n, 3, 15, vz, 0.05);
       } else if (kind === "ember") { for (i = 0; i < n; i++) { a = Math.random() * 6.283; e = Math.random(); s = 0.6 + e * 2; add(kind, x, y, z, Math.cos(a) * s, rnd(0.2, 2.2), Math.sin(a) * s + vz, 0.3 + e * 0.6, 0.014 + e * 0.020, col); }
       } else if (kind === "conf") {                        // popcorn: the kettle throws it up in a cone for the best part of half a second, it opens out, hangs, and rains down round the place, where it stays
         // Nearly half goes with the ball and comes down over the next thirty yards of grass; and a few come this way, past the lens
@@ -2424,7 +2511,15 @@
     }
     // Clear air takes almost nothing off a thing a few hundred yards away, and what it adds has hardly any color and is never lighter than the sky behind. (The fog's color and how thick it is; only where nobody has set them since.)
     if (SC.dusk[7] > 0.003) [["dusk", [0.052, 0.053, 0.060], 0.0013], ["sun", [0.138, 0.098, 0.082], 0.0029], ["clear", [0.020, 0.021, 0.024], 0.0016], ["dark", [0.010, 0.009, 0.010], 0.0016], ["rain", [0.040, 0.040, 0.041], 0.0046], ["snow", [0.062, 0.064, 0.069], 0.0088]].forEach(function (a) { SC[a[0]][6] = a[1]; SC[a[0]][7] = a[2]; });
-    var cam = { x: 0, y: 3, z: -8 }, trail = [], lastTrail = 0, was = {}, knock = [0, 0], real = 0, boot = null, LEFT = -46;      // LEFT: how far back up the field anything can still be in the picture
+    var cam = { x: 0, y: 3, z: -8 }, trail = [], mark = { on: 0, left: -1 }, PACE = K.ST && K.ST.clean || 0.11, NEARER = { punter: 0.9, runner: 0.9, machine: 1.6, cart: 2.1, mortars: 2.6 }, lastTrail = 0, was = {}, knock = [0, 0], real = 0, boot = null, LEFT = -46;      // LEFT: how far back up the field anything can still be in the picture
+    // The camera while the ball is up. base, fast: how far off it stands, and how much farther behind a fast ball; tall: the same on a phone held upright, where it also looks more down the field, or what is coming would be seen too late;
+    // up, low: where on the screen the ball may be at its highest, and the grass under it at its lowest; out, in, dive: how fast it draws back, comes in again, and leans in with a dive (to lean times as far); keep: how soon it forgets a high hop; ahead: how far ahead of the ball it looks, in seconds
+    var AIR = V.air = { base: 9.6, fast: 3.4, yaw: 0.60, gx: -0.56, tall: { base: 10.5, fast: 4.5, yaw: 0.94, gx: -0.62 }, up: 0.64, low: -1.15, out: 2.8, in: 1.0, dive: 3, lean: 0.78, keep: 1, ahead: 0.16 };
+    // From one step to the next the path can find a thing and lose it again. The mark believes a change of mind only when it has lasted, or it would flicker between gold and white; and where it wavers between a thing and the grass, it is the thing
+    function steady(a, step) {
+      var o = mark.a; if (!a || !o || (a.o || 0) === (o.o || 0)) { mark.a = a; mark.doubt = a && o && !o.o ? Math.max(0, (mark.doubt || 0) - step / 2) : 0; return a; }
+      mark.doubt = (mark.doubt || 0) + step; if (mark.doubt >= (a.o ? 0.035 : 0.065)) { mark.a = a; mark.doubt = 0; return a; } return { o: o.o, z: o.o ? o.z : a.z, y: a.y, t: a.t };
+    }
     V.cam = cam; V.cut = function (clean) { trail.length = 0; cam.cut = true; if (clean) { bits.length = 0; marks.length = 0; light.i = 0; } };
     V.knock = function (ny, nz, k) { if (k > Math.hypot(knock[0], knock[1])) knock = [nz * k, ny * k]; };      // the picture is shoved the way the ball was hit: k is a share of its height
     var scars = [], cutTo = V.cut; V.cut = function (clean) { cutTo(clean); if (clean) { blasts.length = shells.length = scars.length = 0; light = { x: 0, y: 0, z: 0, i: 0 }; } };
@@ -2656,26 +2751,42 @@
       // the grass under the ball sits at (gx, gy), and it backs off (dd) until the ball fits as well.
       var fast = clamp((f.speed - 28) / 45, 0, 1), tall = asp < 1, q = {}, by0 = Math.max(0, f.y), snapTo = cam.cut || cam.dd === undefined, k0;
       q.sy = 0.47; q.pitch = -0.045; q.ay = 0;
-      if (s.mode === "fly" && s.swing > 0) { q.yaw = 0.60; q.gx = tall ? -0.36 : -0.32; q.gy = tall ? -0.74 : -0.64; q.dd = 6.4; q.pitch = -0.015; q.sy = 0.42; }      // in close for the kick
+      // Where he stands at the tee. The still picture that waits there while all this loads (hang-time.js, SHOTS) is cut to the window out of its middle. So the camera keeps to one place for every window of a kind, upright,
+      // nearly square or wide: a wider one shows more to the sides, a taller one more above and below, and nothing moves when the real picture takes over. gx and gy are shares of the picture: that is why they go by its shape.
+      var teeCam = asp < 0.91 ? [-0.40, -0.80 * Math.max(1, asp / 0.87)] : asp < 4 / 3 ? [-0.36, -0.63 * asp] : [-0.864 / asp, -0.66];
+      if (s.mode === "fly" && s.swing > 0) { q.yaw = 0.60; q.gx = teeCam[0] * 0.9; q.gy = teeCam[1] * 0.95; q.dd = 6.4; q.pitch = -0.015; q.sy = 0.42; }      // in close for the kick
       else if (s.mode === "fly") {
         // Turned to look on down the field, more so on a narrow screen, so that the place it is coming down is in the picture nearly a second before it does.
-        q.yaw = (tall ? 0.78 : 0.52) + 0.12 * fast; q.pitch = tall ? -0.080 : -0.055; q.gx = -0.58; q.gy = lerp(-0.60, -0.84, clamp(by0 / 16, 0, 1)) - 0.16 * clamp((by0 - 16) / 14, 0, 1);
-        q.dd = Math.max(f.last ? tall ? 12 : 10.6 : f.diving ? 11 : 13.5 + fast * 8, (Math.max(0, by0 + Math.max(0, f.vy) * 0.08 + Math.min(0, f.vy) * 0.12) + 2.2) / (q.sy * (tall ? 1.3 : 1) * (0.62 - q.gy)));
+        // How far off it stands is settled once for each hop, by how high the ball will go, which is known the moment it is sent up: it draws back in one easy move, and comes in again slowly, so that it does not go in and out with every hop.
+        // What the ball does in between it follows by rising and sinking with it (gy: where the grass under the ball is), and it looks a little ahead, by as much as it takes to get there. In a dive it leans in.
+        var cdt0 = wdt === 0 ? 0 : dt, lens9 = tall ? AIR.tall : AIR, halfY = Math.max(q.sy, 0.56 / asp), upTo = f.vy > 0 && !f.grip && !f.rolling ? f.vy * f.vy / (2 * K.G) : 0, next0 = Math.max(0, by0 + f.vy * AIR.ahead - (f.diving ? 3 : 1) * K.G / 2 * AIR.ahead * AIR.ahead);
+        cam.top = Math.max(snapTo || f.t < 0.1 ? 0 : by0 + ((cam.top || 0) - by0) * Math.exp(-cdt0 * AIR.keep), by0 + upTo);
+        q.yaw = lens9.yaw + 0.10 * fast; q.pitch = tall ? -0.080 : -0.055; q.gx = lens9.gx;
+        q.dd = Math.max(f.last ? tall ? 12 : 10.6 : lens9.base + fast * lens9.fast, (cam.top + 1.2) / (halfY * (AIR.up - AIR.low))) * (f.diving && !f.last ? AIR.lean : 1);
+        q.gy = Math.max(AIR.low, Math.min(-0.60, AIR.up - (next0 + 0.4) / (halfY * (cam.dd || q.dd))));
         if (f.last) { q.gx = tall ? 0.06 : -0.10; q.gy = tall ? -0.36 : -0.40; }      // the ball near the middle and a step farther off, so that he and the whole of the ring are in the picture while he runs in
       } else if (s.mode === "down") { q.yaw = 0.36 + Math.min(0.34, s.age * 0.13); q.gx = tall ? -0.08 : asp < 1.8 ? 0 : 0.16; q.gy = tall ? -0.66 : -0.42; q.dd = tall ? 10.6 : 9.5; q.pitch = -0.09; }
-      else { q.yaw = 0.60 + 0.012 * Math.sin(t * 0.3); q.gx = s.slots && asp > 1.2 ? -0.76 : tall ? -0.40 : -0.36; q.gy = tall ? -0.80 : -0.66; q.dd = 7.4; q.pitch = -0.015; q.sy = 0.42; }
+      else { q.yaw = 0.60 + 0.012 * Math.sin(t * 0.3); q.gx = s.slots && asp > 1.2 ? -0.76 : teeCam[0]; q.gy = teeCam[1]; q.dd = 7.4; q.pitch = -0.015; q.sy = 0.42; }
       for (k0 in V.peek || {}) q[k0] = V.peek[k0];
-      var swings = s.mode === "fly" && s.swing > 0, rate = { sy: 5, pitch: 3, ay: 6, yaw: 2.6, gx: f.last ? 9 : 3, gy: f.last ? 9 : f.diving ? 7 : 3.6, dd: s.mode !== "fly" || swings ? 4.5 : f.last ? 9 : f.diving ? 9 : f.vy < 0 ? 5 : 4.5 }, cdt = wdt === 0 && s.mode !== "tee" ? 0 : dt, going = swings ? 0 : f.speed;      // in a stop the camera stops too
-      for (k0 in q) cam[k0] = snapTo ? q[k0] : lerp(cam[k0], q[k0], 1 - Math.exp(-cdt * rate[k0]));
+      var swings = s.mode === "fly" && s.swing > 0, rate = { sy: 5, pitch: 3, ay: 6, yaw: 2.6, gx: f.last ? 4.5 : 3, gy: f.last ? 5 : 6, dd: s.mode !== "fly" || swings ? 4.5 : f.last ? 4.5 : q.dd > cam.dd ? AIR.out : f.diving ? AIR.dive : AIR.in }, cdt = wdt === 0 && s.mode !== "tee" ? 0 : dt, going = swings ? 0 : f.speed;      // in a stop the camera stops too
+      // While the ball is up each of them hangs on a spring that does not swing past, so that every move sets off gently and arrives gently
+      var go9 = cam.go || (cam.go = {}); for (k0 in q) {
+        var x9 = cam[k0] - q[k0], w8 = 2 * rate[k0], e9 = Math.exp(-w8 * cdt), n8 = (go9[k0] || 0) + w8 * x9, c8 = cam[k0];
+        if (snapTo) { cam[k0] = q[k0]; go9[k0] = 0; }
+        else if (s.mode !== "fly" || swings) { cam[k0] = lerp(c8, q[k0], 1 - Math.exp(-cdt * rate[k0])); if (cdt > 0) go9[k0] = (cam[k0] - c8) / cdt; }
+        else { cam[k0] = q[k0] + (x9 + n8 * cdt) * e9; go9[k0] = (n8 - w8 * (x9 + n8 * cdt)) * e9; }
+      }
       if (snapTo) { cam.v = f.speed; cam.lag = 0; cam.lead = 0; cam.roll = 0; cam.punch = 0; knock = [0, 0]; }
-      if (s.mode === "fly" && !swings) cam.dd = Math.max(cam.dd, (by0 + 1.2) / ((asp < 1.19 ? 0.56 / asp : cam.sy) * ((f.last ? 0.80 : 0.52) - cam.gy)));      // the ball never goes out at the top
+      if (s.mode === "fly" && !swings) cam.dd = Math.max(cam.dd, (by0 + 1.2) / ((asp < 1.19 ? 0.56 / asp : cam.sy) * (0.80 - cam.gy)));      // the ball never goes out at the top, whatever happens to it
       var leap = (cam.lead || 0) * (1 - Math.exp(-cdt * 15)); cam.lead = (cam.lead || 0) - leap;      // struck, the ball is let go: it leaps ahead, and the camera has to catch up
-      cam.lag = clamp((cam.lag + leap + (s.mode === "fly" ? going - cam.v : 0) * cdt) * Math.exp(-cdt * (s.calm ? 2.4 : 1.9)), -1.5, 9); cam.v = lerp(cam.v, going, 1 - Math.exp(-cdt * 6));       // a boost throws the ball ahead of the camera for a moment
-      cam.punch = (cam.punch || 0) * Math.exp(-dt * 5.5); cam.roll = (cam.roll || 0) * Math.exp(-dt * 4.5);
+      cam.lag = clamp((cam.lag + leap + (s.mode === "fly" ? going - cam.v : 0) * cdt) * Math.exp(-cdt * (s.calm ? 2.4 : 1.9)), -6, 9); cam.v = lerp(cam.v, going, 1 - Math.exp(-cdt * (going < cam.v ? 10 : 6)));       // a boost throws the ball ahead of the camera for a moment; and when the ball is stopped the camera runs on a little and settles, and is not jerked to a halt
+      cam.punch = (cam.punch || 0) * Math.exp(-dt * 5.5); cam.push = snapTo ? 0 : lerp(cam.push || 0, cam.punch, 1 - Math.exp(-dt * 30)); cam.roll = (cam.roll || 0) * Math.exp(-dt * 4.5);
       real += dt; knock = knock.map(function (k) { return k * Math.exp(-dt * 13); });
       var sy = cam.sy, sx = sy * asp; if (sx < 0.56) { sx = 0.56; sy = sx / asp; }
-      var near = cam.dd * (1 - 0.16 * cam.punch), jig = (s.shake || 0) * 0.0020 * sy * near, w1 = Math.sin(real * 61) * 0.6 + Math.sin(real * 97 + 1) * 0.4, w2 = Math.sin(real * 73 + 2) * 0.6 + Math.sin(real * 109) * 0.4, roll = cam.roll + (s.shake || 0) * 0.0006 * Math.sin(real * 53);      // a push in, not a zoom, so it works on a narrow screen; and the shake is a share of the picture, near or far
-      var D = [-Math.cos(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.sin(cam.yaw) * Math.cos(cam.pitch)], R = unit(cross([0, 1, 0], D)), U = cross(D, R), az = f.z - cam.lag, ox0 = cam.gx * sx * near - w1 * jig + knock[0] * 2 * sy * near, oy0 = cam.gy * sy * near - w2 * jig + knock[1] * 2 * sy * near;
+      // How big the ball is drawn in flight. Farther off it is drawn bigger, so that it can be followed, but by less than the distance takes away; and low down, where there are men to measure it by, by still less: it is a ball there, not a balloon
+      var high8 = clamp((by0 - 3) / 8, 0, 1), ballK = 0.60 * (tall ? lerp(1.10, 1.30, high8) : lerp(1, 1.08, high8)) * Math.pow(Math.max(1, cam.dd / 10.5), lerp(0.45, 0.80, high8));
+      var near = cam.dd * (1 - 0.10 * cam.push), jig = (s.shake || 0) * 0.0020 * sy * near, w1 = Math.sin(real * 61) * 0.6 + Math.sin(real * 97 + 1) * 0.4, w2 = Math.sin(real * 73 + 2) * 0.6 + Math.sin(real * 109) * 0.4, roll = cam.roll + (s.shake || 0) * 0.0006 * Math.sin(real * 53);      // a push in, not a zoom, so it works on a narrow screen; and the shake is a share of the picture, near or far
+      var D = [-Math.cos(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.sin(cam.yaw) * Math.cos(cam.pitch)], R = unit(cross([0, 1, 0], D)), U = cross(D, R), az = f.z - (cam.lag < 0 ? 2.5 * (Math.exp(cam.lag / 2.5) - 1) : cam.lag), ox0 = cam.gx * sx * near - w1 * jig + knock[0] * 2 * sy * near, oy0 = cam.gy * sy * near - w2 * jig + knock[1] * 2 * sy * near;
       cam.x = -D[0] * near - R[0] * ox0 - U[0] * oy0; cam.y = Math.max(0.55, cam.ay - D[1] * near - R[1] * ox0 - U[1] * oy0); cam.z = az - D[2] * near - R[2] * ox0 - U[2] * oy0;
       var cx = cam.x, cy = cam.y, cut = snapTo; cam.cut = false; oz = cam.z;
       var cr = Math.cos(roll), sr = Math.sin(roll), R2 = [R[0] * cr + U[0] * sr, R[1] * cr + U[1] * sr, R[2] * cr + U[2] * sr], U2 = [U[0] * cr - R[0] * sr, U[1] * cr - R[1] * sr, U[2] * cr - R[2] * sr];
@@ -2731,22 +2842,18 @@
       tread = V.level > 2 || tin ? null : function (x, z, wide, long, a) { if (z - oz < 58 && z - oz > LEFT) fx(x, 0.024, z, wide, 12, [0.05 * s.snow, 0.07 * s.snow, 0.11 * s.snow], a * (1 - 0.6 * s.black) * clamp((58 - z + oz) / 18, 0, 1), 1, null, 0, long / wide); };
       function stand(z, list) { if (tread && typeof UNDER === "undefined") list.forEach(function (q) { tread(q[0], z + q[1], q[2], q[3], 0.58); }); }      // the same under the legs and wheels of a thing: x, z, half across, half along
       f.pairs.forEach(function (g) { if (g.z - oz < LEFT || g.z - oz > 170) return; person(g.x, 0, g.z, g.team === "home" ? 1 : -1, g.team === "home" ? HOME : AWAY, g.v > 1.2 ? (g.team === "home" ? running(g.ph, clamp(g.v / 9, 0.35, 0.9)) : backing(g.ph)) : ready(t, g.look * 9, 0, 0), Math.floor(g.look * 32)); casts(g.x, g.z, 2.6, 0.42); });
-      if (s.light && !f.diving) {                          // the place it is coming down: a thin ring on the grass, which turns into the gold one when there is something to time
-        var li = s.light, lb = li.o ? (K.THINGS[li.o.kind].boost || f.hot || K.THINGS[li.o.kind].men && f.vz > K.HOT ? 1 : -1) : 0, lc = lb > 0 ? [1.5, 0.95, 0.12] : lb < 0 ? RED : [0.85, 0.9, 1], ly = li.y > 1 ? li.y : 0.05;
-        if (!lb && s.light.t >= s.soon) fx(0, ly, li.z, s.R0 / 0.9, 15, lc, 0.24, 0);
+      // Rings painted flat, on the grass, or on the bed of a trampoline or the head of a drum: never in the air over a man. There are two uses for them: the mark (below), and the last kick, where a white one closes on a gold one and lies on it as his foot arrives.
+      var snowy = s.snow > 0.5, WHITE = [1.05, 1.06, 1.08], GILD = [1.12, 0.60, 0.030], ROT = snowy ? [0.55, 0.012, 0.010] : [0.95, 0.055, 0.030];
+      function hoop(y, z, R, w, col, a, edge, cut) {       // R: how far out the line runs, w: how wide it is, edge: how wide the dark on either side of it, in yards; cut: 0 whole, 1 cut in four, 2 with a finer one inside it
+        var S1 = R / 0.70; fx(0, y, z, S1, 15, col, a, 1, null, 3 + (cut || 0) + Math.min(0.30, Math.max(w / 2, cam.dd * 0.0018) / S1), 1, edge / S1);
       }
-      // When to tap: a white ring that closes on a gold one and lies on it exactly as the ball lands (or his foot arrives). They lie on the grass, or on the bed of a trampoline or the head of a drum: never in the air over a man.
-      var snowy = s.snow > 0.5, WHITE = [1.05, 1.06, 1.08], GILD = [1.12, 0.60, 0.030], DULL = snowy ? [0.42, 0.012, 0.010] : [0.34, 0.030, 0.016];
-      function hoop(y, z, R, w, col, a, edge) {            // R: how far out the line runs, w: how wide it is, edge: how wide the dark on either side of it, in yards
-        var S1 = R / 0.70; fx(0, y, z, S1, 15, col, a, 1, null, 3 + Math.max(w / 2, cam.dd * 0.0018) / S1, 1, edge / S1);
-      }
-      // on snow the white one is ink and the gold one ocher; the bed of a trampoline is dark in any weather
+      // on snow the white one is ink and the gold one ocher, on the grass and on the beds of things, which are white then too
       function when(b) { return snowy && b.y < 0.5 ? [0.010, 0.012, 0.018] : WHITE; }
-      function gild(b) { return snowy && b.y < 0.5 ? [0.62, 0.27, 0.004] : GILD; }
+      function gild(b) { return snowy ? [0.62, 0.27, 0.004] : GILD; }
       // What the rings lie on: { y, z, g, k }. On a trampoline or a drum there is less room than on the grass, so there they are drawn smaller (g: the gold one, k: the way the white one has to go), in the same time
       function bedOf(l) {
         var o1 = l.o, c1, d1; if (!o1) return { y: 0.07, z: l.z, g: 1, k: 1 };
-        if (o1.kind === "tramp") return { y: 1.06, z: o1.z + clamp(l.z - o1.z, -1.5, 1.5), g: 0.68, k: 0.42, mat: o1.z, to: 2.62 };
+        if (o1.kind === "tramp") return { y: 1.06, z: o1.z + clamp(l.z - o1.z, -2.0, 2.0), g: 0.68, k: 0.42, mat: o1.z, to: 2.62 };
         if (o1.kind === "drums") { c1 = (K.DRUM.n - 1) / 2; d1 = o1.z + (clamp(Math.round((l.z - o1.z) / K.DRUM.gap + c1), 0, K.DRUM.n - 1) - c1) * K.DRUM.gap; return { y: 1.52, z: d1, g: 0.54, k: 0.17, mat: d1, to: 1.48 }; }      // the nearest drum
         return { y: 0.07, z: l.z, g: 1, k: 1 };      // under the airship they lie on the grass, in its shadow
       }
@@ -2757,16 +2864,9 @@
       }
       function line1(b, a) { hoop(b.y + 0.012, b.z, on1(b, s.R0), snowy ? 0.20 : 0.16, gild(b), a, snowy ? 0.04 : 0); }      // and its line, on top of the white one, so that it is still gold when they meet
       V.mat = [0, 0, 0];
-      if (s.light && s.light.t < s.soon && !f.swung) {
-        var lh = bedOf(s.light), in1 = clamp((s.soon - s.light.t) / 0.08, 0, 1), arm = s.light.t <= s.armed;
-        gilt(lh, s.dead - s.R0, in1); hoop(lh.y + 0.008, lh.z, on1(lh, s.ring), arm ? 0.28 : 0.12, when(lh), (arm ? 1 : snowy ? 0.85 : 0.70) * in1, 0.08); line1(lh, in1);      // thin while a tap is still a dive, full when it is a strike
-      }
-      if (s.held) {                                        // where the ring was when he tapped, beside the gold one: gold if it counted, dull red if not
-        var hh = bedOf(s.held), ha = clamp(s.held.t / 0.15, 0, 1); gilt(hh, s.dead - s.R0, ha); hoop(hh.y + 0.008, hh.z, on1(hh, s.held.r), 0.22, s.held.ok ? gild(hh) : DULL, ha, 0.08); line1(hh, ha);
-      }
       // what a thing on the field would do to the ball, told by the paint round it on the grass: four long strokes of matt gold round what sends it on, short
       // red ones round what stops it, whole and a little wider while a dive would hit it now. They are drawn by the grass itself (marked, in BIG_F)
-      var spots = [], aimed = s.aim, helps = aimed && aimed.o ? (K.THINGS[aimed.o.kind].boost || K.THINGS[aimed.o.kind].men === 1 ? 1 : -1) : 0, glad = [1.02, 0.62, 0.13];
+      var spots = [], aimed = steady(s.aim, wdt), helps = aimed && aimed.o ? (K.THINGS[aimed.o.kind].boost || K.THINGS[aimed.o.kind].men === 1 || f.hot ? 1 : -1) : 0, glad = [1.02, 0.62, 0.13];
       var lamp = [0, 1, 2].map(function (i) { return 0.10 + col[1][i] * 0.6 + col[3][i] * 0.85 + col[4][i] * 0.25; });      // what a pale thing in the open air shows here
       function under(c, k) { return [c[0] * lamp[0] * k, c[1] * lamp[1] * k, c[2] * lamp[2] * k]; }
       function tone(o) {                                   // a man's ring: red if he would stop the ball when they meet, none at all if it will be going too fast for him, gold only when it is on fire. In the last six tenths it no longer changes
@@ -2776,7 +2876,7 @@
       }
       function ring(o, r, c) {
         var d = o.z - oz, hz = K.THINGS[o.kind].half, hx = o.kind === "tramp" ? hz : Math.min(hz, Math.max(1.1, r * 0.62)), on = !!aimed && aimed.o === o, good = c === GOLD || on && helps > 0, k = clamp((185 - d) / 30, 0, 1); if (k <= 0 || o.kind === "camera") return;      // nothing is painted under what hangs in the air: it has its own shadow there
-        if (!c && !(on && helps > 0)) return;
+        if (on && helps > 0) return; if (!c) return;      // the mark is round it now, in place of these: one ring, not two
         if (spots.length < 12) spots.push([d, hx, hz, (on ? 2 : k) * (good ? 1 : -1)]);
       }
       function box(x, y, z, a, b, c, col, mat, c2, k) { put(M.box, [a, 0, 0], [0, b, 0], [0, 0, c], x, y, z - oz, col, mat, c2, k); }
@@ -2792,16 +2892,26 @@
       V.soft = cut || V.soft === undefined ? V.level : V.soft + clamp(V.level - V.soft, -dt / 1.6, dt / 1.6);      // a step in the quality of the picture takes things of the town away, or brings them back, little by little
       if (street && window.RCRoute && street.ready) window.RCRoute.draw({ see: see, soft: V.soft, cx: cx, tall: tall, small: opts.small, side: function (x) { return (cx - x) * Math.tan(Math.min(1.46, cam.yaw + Math.atan(sx * 1.04))); }, left: function (x) { return (cx - x) * Math.tan(cam.yaw - Math.atan(sx * 1.04)); }, tick: ticks += 1, street: street, f: f, s: s, t: t, oz: oz, M: M, put: put, fx: fx, box: function (x, y, z, a, b, c, col, mat, dims, k) { put(M.box, [a, 0, 0], [0, b, 0], [0, 0, c], x, y, z - oz, col, mat, dims, k); }, rod: rod, post: post, disc: disc, level: V.level });
       var pulse = 0.72 + 0.14 * Math.sin(t * 5), held = null;
-      var target = [0, 0, 0, 0];
-      if (aimed) {                                         // where a dive would land: a ring painted on the grass that draws in as the ball comes down. On something that sends
-        // the ball on it is whole and warm and lies on top of it; over trouble the broken red ring round that is enough
-        var flat = aimed.o && helps > 0 && { tramp: 1.0, drums: 1.46, blimp: 1 }[aimed.o.kind], ay = !helps ? 0.08 : aimed.o.kind === "blimp" ? aimed.y : flat || Math.max(0.3, aimed.y), big1 = 0.75 + 0.75 * clamp(f.y / 18, 0, 1);
-        if (!helps) target = [aimed.z - oz, Math.max(0.95, big1), cam.yaw, 1];
-        else if (helps > 0) {
-          var rr = aimed.mid ? 0.80 : flat ? 1.05 : Math.max(1.55, Math.min(2.4, K.THINGS[aimed.o.kind].half + 0.15)), kind2 = aimed.mid ? 2 : 1;
-          if (aimed.o.kind === "tramp") rr = Math.min(rr, Math.max(0.42, 2.66 - Math.abs(aimed.z - aimed.o.z)));      // near the rim it is smaller: it lies on the mat, never on the air beside it
-          if (flat && !(s.light && s.light.o === aimed.o && s.light.t < s.soon)) fx(0, bedOf(aimed).y + 0.01, bedOf(aimed).z, (aimed.o.kind === "blimp" ? 1.5 : rr) / 0.62, 15, under(glad, 0.92), 1, 1, null, 7, 1, cam.yaw);
-        }
+      // The mark: where the ball would come down if it were sent down now, gold with a finer line inside it over what sends it on, red and cut in four over trouble. It runs along the grass as the ball flies. Once the button is held it stays
+      // and draws in, always at the same pace: it is twice as wide as the ball when letting go begins to count as clean, and as small as the ball at the instant the ball hits. So the same size always means the same time.
+      var target = [0, 0, 0, 0], markR = 0; if (!aimed) { mark.on = 0; mark.o = 0; mark.left = -1; mark.r = 0; mark.full = 0; }
+      if (aimed) {
+        var mb = bedOf(aimed), mt = aimed.o && K.THINGS[aimed.o.kind], gold = helps > 0, endR = 0.445 * ballK / 0.86, wide1 = gold ? mb.mat ? 1.45 * mb.g : Math.max(1.5, Math.min(2.5, mt.half + 0.45)) : 1.20, mr;
+        // The time left runs down with the clock of the picture. The path is worked out anew at every step, in steps of a hundredth of a second, and only sets it right little by little, or the ring would close in jerks
+        if (!(mark.left >= 0)) mark.left = aimed.t; else { if (f.diving) mark.left = Math.max(0, mark.left - wdt); mark.left += (aimed.t - mark.left) * (1 - Math.exp(-wdt * 14)); }
+        var far9 = mark.left / PACE; mr = endR * (1 + (far9 > 4.2 ? 4.2 + (far9 - 4.2) * 0.25 : far9));      // more than half a second off it waits, nearly still
+        if (f.diving) {
+          if (!mark.full) { mark.full = Math.max(0.001, mark.left); mark.off = mark.r ? mark.r - mr : 0; mark.age = 0; } else mark.age += wdt;
+          mr += mark.off * Math.exp(-mark.age * 26) * clamp(mark.left / mark.full, 0, 1);
+        } else { mark.full = 0; mr = Math.max(wide1, mr); }      // while the ball is free it is as wide as it would be if the button were pressed now
+        if (mb.mat) mr = Math.min(mr, mb.to - 0.25); if (mark.o !== (aimed.o || 1)) mark.on = Math.min(mark.on, 0.35); mark.o = aimed.o || 1; mark.r = mr;
+        // round the whole of a thing, and drawing in to a place just in front of it, on the side the ball comes from, where nothing of it stands in the way; on a bed it is always whole. Over something else now: it takes hold of it
+        var mz = gold && !mb.mat ? lerp(Math.min(mb.z, aimed.o.z - (NEARER[aimed.o.kind] || -9)), aimed.o.z, clamp((mr - endR) / (Math.max(wide1, endR * (1 + mark.full / PACE)) - endR), 0, 1)) : mb.mat ? mb.mat + clamp(mb.z - mb.mat, mr + 0.2 - mb.to, mb.to - 0.2 - mr) : mb.z; markR = mr *= 1.16 - 0.16 * mark.on;
+        mark.on = Math.min(1, mark.on + dt * 9);
+        var mc = gold ? gild(mb) : helps < 0 ? ROT : when(mb), ma = mark.on * (gold || f.diving || snowy ? 1 : 0.80);
+        if (mb.mat) { V.mat = [mb.mat - oz, mb.to, 1]; fx(0, mb.y - 0.012, mz, mr * 1.6, 15, [0.010, 0.010, 0.012], 0.55 * ma, 1, null, 9); }
+        else if (gold) fx(0, mb.y - 0.01, mz, mr * 1.35, 15, gild(mb), 0.12 * ma, 1, null, 9);
+        hoop(mb.y, mz, mr, Math.min((gold ? 0.30 : snowy && !helps ? 0.34 : 0.24) * (mb.mat ? 0.8 : 1), 0.28 * mr), mc, ma, Math.min(0.12, 0.22 * mr), gold ? 2 : helps < 0 ? 1 : 0);
       }
       f.obs.forEach(function (o) {
         var d = o.z - oz, a, k, y, q; if (d < LEFT || d > 250 || o.gone) return;
@@ -2905,13 +3015,11 @@
       if (s.best > 20 && s.best - oz > LEFT && s.best - oz < 245) { across(s.best, [1, 1, 1], 0.30, 1.4); sign(s.best, s.best, -27.7, true); }
       if (s.friend > 20 && s.friend - oz > LEFT && s.friend - oz < 245 && Math.abs(s.friend - s.best) > 6) { across(s.friend, [0.42, 0.72, 1], 0.26, 1.3); sign(s.friend, s.friend, -27.7, true); }      // what a friend punted, if a link brought it
       if (s.mode === "down" && s.flag !== undefined) { var fk = clamp((s.age - 0.12) / 0.32, 0, 1), rise = fk < 1 ? 1 - Math.pow(1 - fk, 3) + 0.18 * Math.sin(fk * Math.PI) : 1; if (fk > 0) sign(f.z + (held ? 1.4 : boot ? 2.4 : 0.2), s.flag, held ? -3.3 : -1.9, true, rise); }
-      if (f.last) { if (!boot || boot.n !== f.lasts) boot = { n: f.lasts, num: 11 + (f.lasts * 13) % 60, back: 0 }; boot.o = f.last.o; boot.z = f.last.o ? f.last.o.z - 0.9 : f.z - 0.78; boot.t = f.last.t; boot.T = f.last.T; boot.hit = f.last.tap !== undefined && Math.abs(f.last.tap - f.last.T) <= f.last.near; boot.miss = f.last.tap !== undefined && !boot.hit; }
+      if (f.last) { if (!boot || boot.n !== f.lasts || f.last.t < boot.t - 0.05) boot = { n: f.lasts, num: 11 + (f.lasts * 13) % 60, back: 0 }; boot.o = f.last.o; var z9 = f.last.o ? f.last.o.z - 0.9 : f.z - 0.78; if (boot.o !== boot.o9) { boot.off = boot.z === undefined ? 0 : boot.z - z9; boot.o9 = boot.o; } boot.off = (boot.off || 0) * Math.exp(-wdt * 9); boot.z = z9 + boot.off; boot.t = f.last.t; boot.T = f.last.T; boot.hit = f.last.tap !== undefined && Math.abs(f.last.tap - f.last.T) <= f.last.near; boot.miss = f.last.tap !== undefined && !boot.hit; }
       else if (boot) { if (f.gone) boot.miss = true; boot.t += s.mode === "down" ? dt : wdt; if (s.mode === "tee" || boot.t > boot.T + 1.4) boot = null; }
       if (boot) {
-        var left = boot.T - boot.t, SL = 0.26, dist = left > SL ? 1.1 + (left - SL) * 11 : left > 0 ? 1.1 * Math.pow(left / SL, 1.3) : boot.o || boot.miss ? 7 * left * (1 + 0.5 * left) : 0, bp;      // eleven yards a second until the last two steps
-        if (boot.o || boot.miss) { bp = running(boot.t * 14, 1); bp.neck[2] += 0.10; } else bp = left > SL ? running(boot.t * 14, 1) : left > 0 || f.last ? kicking(Math.min(boot.hit ? 1 : 0.70, 1 - left / SL)) : follow(-left);      // not hit: his leg stays back, and he runs on over the ball
-        bp.yaw = 0.963 * clamp(left > SL || (boot.o || boot.miss) && left > 0 ? 1 : left / SL, 0, 1); person(-0.35 - 0.82 * dist, 0, boot.z - 0.57 * dist, 1, HOME, bp, boot.num); casts(-0.35 - 0.82 * dist, boot.z - 0.57 * dist, 2.6, 0.42);
-        if (f.last && f.last.tap === undefined && left < s.soon && left > -f.last.near) { var bz1 = boot.o ? boot.o.z - 0.4 : f.z, bv = (s.ring1 - s.R0) / s.soon, bi = clamp((s.soon - left) / 0.08, 0, 1); var bb = { y: 0.07, z: bz1, g: 1, k: 1 }; gilt(bb, bv * f.last.near * K.LAST.dead, bi); hoop(0.078, bz1, Math.max(0.40, s.R0 + bv * left), 0.28, when(bb), bi, 0.08); line1(bb, bi); }      // the same two rings: they meet as his foot gets there (bv: how fast the white one closes)
+        var left = boot.T - boot.t, runs = lastman(boot, f, s); casts(runs.x, runs.z, 2.6, 0.42);
+        if (f.last && f.last.tap === undefined && left < s.soon && left > -f.last.near) { var bz1 = boot.o ? boot.o.z - 0.4 : f.z, bv = (s.ring1 - s.R0) / s.soon, bi = clamp((s.soon - left) / 0.08, 0, 1); var bb = { y: 0.07, z: bz1, g: 1, k: 1 }; gilt(bb, bv * f.last.near * K.LAST.dead, bi); hoop(0.078, bz1, Math.max(0.40, s.R0 + bv * left), 0.21, when(bb), bi, 0.10); line1(bb, bi); }      // the same two rings: they meet as his foot gets there (bv: how fast the white one closes)
       }
       f.bodies.forEach(function (b) { if (b.z - oz > LEFT) floored(b); });
       for (i = 0; i < f.corn.length; i++) {
@@ -2927,7 +3035,7 @@
       }
 
       // ---- the ball: a spiral, nose along its path, and what follows it
-      var skin = SKINS[s.ball] || SKINS.football, spd = Math.max(20, f.speed), dir = s.mode === "tee" || sp0 >= 0 ? unit([0.05, 0.35, 0.95]) : s.mode === "down" ? unit([Math.sin(s.spin || 0.6), 0.12, Math.cos(s.spin || 0.6)]) : (function (a) { return [0.001, Math.sin(a), Math.cos(a)]; })(Math.atan2(f.vy, spd) - (f.over || 0) + (f.tight || f.grip || f.rolling || f.last ? 0 : 0.13 * Math.sin(f.t * 21))), inArm = s.mode === "fly" && f.grip && f.grip.o.kind === "runner", sd = s.mode === "fly" ? [1, 0, 0] : unit(cross([0, 1, 0.01], dir)), uu = cross(dir, sd), rl = s.mode === "fly" && !inArm ? f.roll : 2.2, c1 = Math.cos(rl), s1 = Math.sin(rl), sp0 = s.mode === "fly" && s.swing > 0 ? 1 - s.swing : -1, small0 = f.last ? clamp(f.last.t / 0.45, 0, 1) : boot && boot.t < boot.T + 0.5 ? 1 - clamp((boot.t - boot.T) / 0.5, 0, 1) : 0, bigger = s.mode === "tee" || sp0 >= 0 ? 0.62 : s.mode === "fly" ? 0.62 * lerp(1, (tall ? 1.35 : 1) * Math.pow(Math.max(1, cam.dd / 13.5), 0.98), clamp(f.t / 0.7, 0, 1)) : 0.80, rad, lenb, sq = 1 - 0.30 * (s.squash || 0); if (s.mode === "fly") bigger = lerp(bigger, 0.74, small0); rad = 0.265 * bigger; lenb = 0.445 * bigger;
+      var skin = SKINS[s.ball] || SKINS.football, spd = Math.max(20, f.speed), dir = s.mode === "tee" || sp0 >= 0 ? unit([0.05, 0.35, 0.95]) : s.mode === "down" ? unit([Math.sin(s.spin || 0.6), 0.12, Math.cos(s.spin || 0.6)]) : (function (a) { return [0.001, Math.sin(a), Math.cos(a)]; })(Math.atan2(f.vy, spd) - (f.over || 0) + (f.tight || f.grip || f.rolling || f.last ? 0 : 0.13 * Math.sin(f.t * 21))), inArm = s.mode === "fly" && f.grip && f.grip.o.kind === "runner", sd = s.mode === "fly" ? [1, 0, 0] : unit(cross([0, 1, 0.01], dir)), uu = cross(dir, sd), rl = s.mode === "fly" && !inArm ? f.roll : 2.2, c1 = Math.cos(rl), s1 = Math.sin(rl), sp0 = s.mode === "fly" && s.swing > 0 ? 1 - s.swing : -1, small0 = f.last ? clamp(f.last.t / 0.45, 0, 1) : boot && boot.t < boot.T + 0.5 ? 1 - clamp((boot.t - boot.T) / 0.5, 0, 1) : 0, bigger = s.mode === "tee" || sp0 >= 0 ? 0.62 : s.mode === "fly" ? lerp(0.62, ballK, clamp(f.t / 0.7, 0, 1)) : 0.80, rad, lenb, sq = 1 - 0.30 * (s.squash || 0); if (s.mode === "fly") bigger = lerp(bigger, 0.74, small0); rad = 0.265 * bigger; lenb = 0.445 * bigger;
       var ax1 = [sd[0] * c1 + uu[0] * s1, sd[1] * c1 + uu[1] * s1, sd[2] * c1 + uu[2] * s1], ax2 = [uu[0] * c1 - sd[0] * s1, uu[1] * c1 - sd[1] * s1, uu[2] * c1 - sd[2] * s1], heat = s.fire ? 0 : glow * 0.3, gc = s.fire ? [0.20, 0.17, 0.14] : heat ? GOLD : skin[1], bx = f.x, by = f.y, bzz = f.z, lead = s.mode === "fly" && sp0 < 0 && f.z < 25 ? clamp(1 - f.t / 0.30, 0, 1) * Math.min(beat, 1 / 30) : 0, ft = f.t + lead, off = s.mode === "fly" && sp0 < 0 && f.z < 25 ? clamp(1 - ft / 0.35, 0, 1) : 0, give = 0;      // lead: the game stands still for a beat at the kick; the picture goes on for two steps, until there is air between shoe and ball, and the ball gives them back over the next third of a second
       if (inArm) { var ik = clamp(f.grip.t / 0.25, 0, 1); bx = -0.02 * ik; by += 0.05 * Math.sin(f.grip.o.ph * 2); bzz += 0.16 * ik; bigger = lerp(bigger, 0.62, ik); rad = 0.265 * bigger; lenb = 0.445 * bigger; dir = unit([0.10, 0.30, 0.95]); sd = unit(cross([0, 1, 0.01], dir)); uu = cross(dir, sd); ax1 = sd; ax2 = uu; }
       // in his hands it is as big as a ball is; off the foot it grows, so that it can be seen up there. At the tee he turns it over now and then to feel for the laces
@@ -2961,11 +3069,11 @@
       if (!(s.safe > 0 && s.mode === "fly" && !s.fire && Math.sin(t * 28) > 0.55 && s.safe < 1.2)) put(M.ball, pressed(ax1, rad), pressed(ax2, rad), pressed(dir, lenb), bx, by, bzz - oz, s.mode === "fly" && !s.fire ? skin[0].map(function (q) { return Math.min(1, q * (1 + 0.7 * clamp((cam.dd - 14) / 8, 0, 1))); }) : skin[0], 3, gc, heat + skin[2]);
       if (s.mode === "fly" && !(s.fire || s.burn)) bigger *= sp0 >= 0 || inArm ? 0 : step2(0.12, 0.40, f.t); if (gk > 0) trail.length = 0;      // no glow round it while a man has it, and no trail till it is well away from him
       if (s.mode === "fly") {
-        if (sp0 >= 0) trail.length = 0; else if (wdt > 0) { trail.push([bx, by, bzz, s.gold || 0]); if (trail.length > 48) trail.shift(); }
+        if (sp0 >= 0) trail.length = 0; else if (wdt > 0) { var tlen = trail.length; trail.now = (trail.now || 0) + wdt; if (tlen > 1 && trail[tlen - 1][4] - trail[tlen - 2][4] < 0.0155) trail.pop(); trail.push([bx, by, bzz, s.gold || 0, trail.now]); while (trail.length > 48 || trail.now - trail[0][4] > 0.12) trail.shift(); }      // sixty points a second at most, however fast the screen is
         fx(0, f.y, f.z, 1.5 * bigger, 0, [0.7, 0.8, 1], 0.02 * clamp((f.y - 0.4) / 2.6, 0, 1), 0);
-        var hotBall = s.fire || s.burn, tc = hotBall ? [1.5, 0.55, 0.10] : f.diving ? [1.2, 1.1, 0.9] : [0.62, 0.70, 0.85], tw = bigger * (hotBall ? 0.34 : f.diving ? 0.26 : 0.15 + 0.10 * fast), tA = hotBall ? 0.85 : f.diving ? 0.75 : 0.30 + 0.34 * fast;
-        for (i = 2; i < trail.length; i++) { var p0 = trail[i - 2], p1 = trail[i], g = i / trail.length, ax0 = [p1[0] - p0[0], (p1[1] - p0[1]) * 1.1, (p1[2] - p0[2]) * 1.1], mx = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2], g9 = hotBall ? 0 : p0[3], t9 = g9 ? [1.45, 0.86, 0.16] : tc, w9 = tw * (g9 > 1 ? 2 : 1), a9 = g9 ? Math.max(tA, g9 > 1 ? 0.85 : 0.70) : tA;      // gold from where it was struck to the next landing, and twice as wide for one dead on
-          fx(mx[0], mx[1], mx[2], w9 * (0.35 + 0.65 * g), 3, t9, a9 * g * g * 0.62, 0, ax0); fx(mx[0], mx[1], mx[2], w9 * 0.28 * g, 3, [1.3, 1.25, 1.1], a9 * g * g * 0.5, 0, ax0); }
+        var hotBall = s.fire || s.burn, tc = hotBall ? [1.5, 0.55, 0.10] : f.diving ? [1.0, 0.98, 0.90] : [0.62, 0.70, 0.85], tw = bigger * (hotBall ? 0.30 : f.diving ? 0.15 : 0.12 + 0.05 * fast), tA = hotBall ? 0.80 : f.diving ? 0.62 : 0.30 + 0.26 * fast;
+        for (i = 2; i < trail.length; i++) { var p0 = trail[i - 2], p1 = trail[i], ago = trail.now - p1[4], g = clamp(1 - ago / 0.12, 0, 1), ax0 = [p1[0] - p0[0], (p1[1] - p0[1]) * 1.1, (p1[2] - p0[2]) * 1.1], mx = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2], g9 = hotBall ? 0 : p0[3], t9 = g9 ? [1.45, 0.86, 0.16] : tc, w9 = tw * (g9 > 1 ? 1.3 : 1), a9 = (g9 ? Math.max(tA, g9 > 1 ? 0.75 : 0.58) : tA) * (hotBall ? 1 : lerp(0.12, 1, clamp(ago / 0.040, 0, 1)));      // gold from where it was struck to the next landing, a little wider and with a brighter heart for one dead on; and faint for the last yards, so that the ball stands clear of it
+          fx(mx[0], mx[1], mx[2], w9 * (0.35 + 0.65 * g), 3, t9, a9 * g * g * 0.62, 0, ax0); fx(mx[0], mx[1], mx[2], w9 * (g9 > 1 ? 0.45 : 0.28) * g, 3, [1.3, 1.25, 1.1], a9 * g * g * (g9 > 1 ? 0.75 : 0.5), 0, ax0); }
         if (s.fire || s.burn) {                            // a ball on fire: charred leather in a few torn tongues that stream back along its path, and a thread of soot
           var vl = Math.max(1, Math.hypot(f.vx || 0, f.vy, f.vz)), bk = [(f.vx || 0) / vl, f.vy / vl, f.vz / vl], tl = bigger * (1.55 + 0.012 * Math.min(60, vl));
           for (i = Math.max(1, trail.length - 40); i < trail.length - 6; i += 3) { var p0 = trail[i], g = i / trail.length, ag = (trail.length - i) / 40; fx(p0[0], p0[1] + 0.30 * ag, p0[2], bigger * (0.22 + 0.42 * ag), 17, [0.030, 0.028, 0.027], 0.40 * g * (1 - ag), 1, seat(p0[0], p0[1], p0[2])); }
@@ -2976,7 +3084,7 @@
             fx(bx + bk[0] * at + pr[0] * sd2 + tc[0] * w[1] * rad, by + bk[1] * at + pr[1] * sd2 + tc[1] * w[1] * rad + 0.05 * lf, bzz + bk[2] * at + pr[2] * sd2 + tc[2] * w[1] * rad, bigger * w[4], 21, [1, 1, 1], 0.88 + 0.12 * Math.sin(t * 47 + i * 2.4), 0.62, [bk[0] * lf, bk[1] * lf - 0.10 * lf, bk[2] * lf], (i * 0.23 + 0.1) % 1, 1, w[5]);
           });
         }
-        else if (f.run > 1) { fx(f.x, f.y, f.z, 0.9 + 0.12 * f.run, 0, [1, 0.45, 0.12], 0.06 * f.run, 0); if (f.run > 2 && wdt > 0 && !s.calm && Math.random() < 0.2 * f.run) add("smoke", f.x, f.y, f.z, rnd(-0.3, 0.3), rnd(0.2, 0.9), f.speed * 0.25, rnd(0.4, 0.7), 0.16 + 0.05 * f.run, null, 0.02); }      // two struck landings and it glows, three and it smokes, five and it is alight
+        else if (f.run > 1 && !inArm) fx(f.x, f.y, f.z, 0.9 + 0.12 * f.run, 0, [1, 0.45, 0.12], 0.06 * f.run, 0);      // two struck landings and it glows, three and it smokes, five and it is alight
         if (s.vortex > 0) for (i = 0; i < 40; i++) { var h5 = hash(i * 3.7), va = t * (5 + 3 * h5) + i * 2.4, vr = 0.45 + 1.5 * ((h5 * 5 + 1 - t * 0.9 % 1) % 1); fx(bx + Math.cos(va) * vr * 0.6, by + Math.sin(va) * vr, bzz + Math.cos(va) * vr * 0.8, 0.006 + 0.005 * h5, 23, under(i % 4 ? [0.60, 0.62, 0.66] : [0.62, 0.50, 0.24], 0.9), 0.42 * Math.min(1, s.vortex) * Math.min(1, (1.95 - vr) * 1.6), 0.6, [-Math.sin(va) * 0.10 * vr, Math.cos(va) * 0.17 * vr, -Math.sin(va) * 0.14 * vr]); }      // a whirl of air, seen by the chaff in it
       }
       // the shells: lines thin as a hair that shoot out from one point, slow down, hang and droop, and go out one by one
@@ -3103,7 +3211,7 @@
       men.feet = null; var mu = new Float32Array(16), mn = 0; f.obs.forEach(function (o) { if (o.kind === "mud" && mn < 4 && o.z - oz > LEFT && o.z - oz < 160) { mu[mn * 4] = o.z - oz; mu[mn * 4 + 1] = K.THINGS.mud.half; mu[mn * 4 + 2] = o.look; mn += 1; } });
       var turfMk = new Float32Array(24), turfN = 0; for (i = marks.length - 1; i >= 0 && turfN < 6; i--) if (marks[i].z - oz > LEFT && marks[i].z - oz < 110) { turfMk.set([marks[i].z - oz, marks[i].r, marks[i].a, hash(marks[i].z)], turfN * 4); turfN += 1; }      // where the ball has bitten into the turf, or something has burned it
       gl.useProgram(P.big.p); set(P.big, "uMark", turfMk); set(P.big, "uMarks", turfN); set(P.big, "uBest", s.best > 20 ? s.best - oz : -999); set(P.big, "uFine", V.level < 2 ? 1 : 0); set(P.big, "uLowG", L.uLow); set(P.big, "uMidG", L.uMid); bindTex(P.big, "uBlade", T.turfBlade, 10); bindTex(P.big, "uFleck", T.turfFleck, 11);
-      bindTex(P.big, "uDrift", T.drift, 12); set(P.big, "uAimG", s.light && !s.light.o && !f.diving && s.light.t >= s.soon ? [s.light.z - oz, s.R0 / 0.9] : [0, 0]);      // the snow; and where the landing ring lies, which needs a groove to be seen in it
+      bindTex(P.big, "uDrift", T.drift, 12); set(P.big, "uAimG", aimed && !aimed.o ? [aimed.z - oz, markR / 0.9] : [0, 0]);      // the snow; and where the landing ring lies, which needs a groove to be seen in it
       var p = P.big; gl.useProgram(p.p); set(p, "uMud", mu); for (var u in L) set(p, u, L[u]); set(p, "uZ", oz % 6000); set(p, "uN0", oz - oz % 6000); set(p, "uEnd", END); set(p, "uCheer", s.cheer || 0); set(p, "uBall", [bx, by, bzz - oz]); set(p, "uArtLogo", logoAt); bindTex(p, "uArt", T.art, 0); bindTex(p, "uSh", sh.t, 1); bindTex(p, "uGrass", T.grass, 2); bindTex(p, "uFans", T.fans, 3);
       (function () {                                       // the marks in the grass
         var a = new Float32Array(48), b = new Float32Array(16), n = 0, wave = [0, 0, 0, 0], q; spots.forEach(function (q, i) { a.set(q, i * 4); });

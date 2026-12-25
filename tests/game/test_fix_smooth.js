@@ -154,12 +154,46 @@ test("until the script runs the field is as tall as the script will make it, in 
   }
   assert(n > 20000, n + " windows");
 });
-test("the punter of the first picture stands where the real one stands, and the page and the script show the same picture", function () {
-  var js = text("hang-time.js"), css = text("style.css"), at = /\(VW - w \* k\) \* \(low \? ([\d.]+) : ([\d.]+)\), \(VH - h \* k\) \* 0\.5,/.exec(js), gx = /q\.gx = s\.slots && asp > 1\.2 \? -[\d.]+ : tall \? (-[\d.]+) : (-[\d.]+);/.exec(text("flight-view.js"));
-  assert(at && gx, "the lines looked for are gone"); [[1, "hang-time-still-tall.jpg", 780, 896], [2, "hang-time-still.jpg", 1280, 539]].forEach(function (v) {
-    assert(Math.abs((1 + +gx[v[0]]) / 2 - +at[v[0]]) < 0.011, v[1] + ": he stands at " + (1 + +gx[v[0]]) / 2 + " of the width, the picture hangs at " + at[v[0]]); var c = new RegExp("url\\(" + v[1].replace(/\./g, "\\.") + "\\) (\\d+)% 50% / cover").exec(css); assert(c && Math.abs(c[1] / 100 - at[v[0]]) < 1e-9, v[1] + " hangs elsewhere in style.css");
-    var b = fs.readFileSync(path.join(PUB, v[1])), i = 2; while (b[i] === 0xFF && !(b[i + 1] >= 0xC0 && b[i + 1] <= 0xC3)) i += 2 + b.readUInt16BE(i + 2); assert.deepStrictEqual([b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)], [v[2], v[3]], v[1]); assert(b.length < 170000, v[1] + " has " + b.length + " bytes");
+// the game's own camera at the tee, for a picture of this shape and at this time: where a point of the field is in it, as shares of the picture. Read out of flight-view.js, so it is the camera there is and not a copy of it
+var TEE = (function () {
+  var fv = text("flight-view.js"), parts = [/function cross\(a, b\) \{[^}]+\}/, /function unit\(a\) \{[^}]+\}/, /var teeCam = [^;]+;/, /else (\{ q\.yaw = 0\.60 \+ [^}]+\})/, /var sy = cam\.sy, sx = sy \* asp; if \(sx < [\d.]+\) \{[^}]+\}/].map(function (re) { var m = re.exec(fv); if (!m) throw new Error("flight-view.js no longer holds: " + re); return m[1] || m[0]; });
+  return new Function("asp", "t", parts[0] + parts[1] + parts[2] + " var s = {}, q = { ay: 0 }, f = { z: 0 }, knock = [0, 0], w1 = 0, w2 = 0, jig = 0; " + parts[3] + " var cam = q, near = q.dd; cam.lag = 0; " + parts[4] + piece("flight-view.js", "var D = [-Math.cos(cam.yaw)", "\n      var cx = cam.x") +
+    " return function (x, y, z) { var p = [x - cam.x, y - cam.y, z - cam.z], on = p[0] * D[0] + p[1] * D[1] + p[2] * D[2]; return [0.5 + (p[0] * R[0] + p[1] * R[1] + p[2] * R[2]) / on / sx / 2, 0.5 - (p[0] * U[0] + p[1] * U[1] + p[2] * U[2]) / on / sy / 2]; };");
+})();
+test("the still picture lies over the real one in every window, he stands well inside it, and the page and the script show the same one", function () {
+  var js = text("hang-time.js"), css = text("style.css"), SHOTS = eval(/SHOTS = (\[\[.*?\]\]);/.exec(js)[1]), START = +(/SWING = 0\.13, wt = ([\d.]+);/.exec(js) || [])[1], cut = +(/SHOTS\[a < ([\d.]+) \? 0 : a < 4 \/ 3 \? 1 : 2\]/.exec(js) || [])[1], SHAPE = +/SHAPE = ([\d.]+)/.exec(js)[1], n = 0, seen = 0, most = 0;
+  assert(START && cut && /ctx\.drawImage\(pic, \(VW - w \* k\) \/ 2, \(VH - h \* k\) \/ 2, w \* k, h \* k\);/.test(js), "the lines looked for are gone"); function kind(a) { return a < cut ? 0 : a < 4 / 3 ? 1 : 2; }
+  var stills = SHOTS.map(function (v) { return TEE(v[1], START); }), FAR = [[0, 0, 0], [0, 2, 0], [0, 1.5, 0.78], [6, 0, 5], [-8, 0, 12], [-26, 0, 0], [-26, 0, 30], [-32, 4, 60], [-45, 18, 40], [-55, 28, 80], [-58, 30, 142], [-70, 20, 260]];
+  SHOTS.forEach(function (v, i) {
+    assert(css.indexOf("url(" + v[0] + ") 50% 50% / cover") > 0, v[0] + " hangs elsewhere in style.css"); var p = stills[i](0, 1.5, 0.78); assert(Math.abs(p[0] - v[2]) < 0.003 && Math.abs(p[1] - v[3]) < 0.003, v[0] + ": the ball is at " + p.map(function (q) { return q.toFixed(3); }) + " in it, not at " + v.slice(2));
+    var b = fs.readFileSync(path.join(PUB, v[0])), k = 2; while (b[k] === 0xFF && !(b[k + 1] >= 0xC0 && b[k + 1] <= 0xC3)) k += 2 + b.readUInt16BE(k + 2); var w = b.readUInt16BE(k + 7), h = b.readUInt16BE(k + 5); assert(Math.abs(w / h / v[1] - 1) < 0.002 && w * h > 650000, v[0] + " is " + w + " by " + h); assert(b.length < 180000, v[0] + " has " + b.length + " bytes");
   });
+  function lies(iw, ih, w, h) {      // the field is w by h in this window: whatever can be seen of the stadium is where the middle of the still picture has it
+    var i = kind(w / h), v = SHOTS[i], real = TEE(w / h, START), wide = Math.max(w, h * v[1]), foot = real(0, 0, 0), top = real(0, 2.1, 0), side = real(-0.36, 1, -0.5), at = "in a window of " + iw + " by " + ih + " (" + w + " by " + h + ")"; n++;
+    FAR.forEach(function (q) { var a = stills[i](q[0], q[1], q[2]), b = real(q[0], q[1], q[2]), x = b[0] * w, y = b[1] * h, off = Math.hypot(w / 2 + (a[0] - 0.5) * wide - x, h / 2 + (a[1] - 0.5) * wide / v[1] - y); if (x < 0 || y < 0 || x > w || y > h) return; seen++; most = Math.max(most, off); assert(off < 1.5, at + " the point " + q + " moves " + off.toFixed(1) + " px"); });
+    assert(foot[1] < 0.93 && top[1] > 0.2 && side[0] > 0.06, at + " his feet are " + foot[1].toFixed(2) + " down, his head " + top[1].toFixed(2) + ", his back " + side[0].toFixed(2) + " across");
+  }
+  // an upright window: the same picture before the script as after it
+  function when(q) { return new Function("iw", "ih", "return " + q.split(",").map(function (one) { return "(" + one.trim().replace(/\((max|min)-(width|height): (\d+)px\)/g, function (a, b, c, d) { return "(" + (c === "width" ? "iw" : "ih") + (b === "max" ? "<=" : ">=") + d + ")"; }).replace(/\(orientation: (\w+)\)/g, function (a, o) { return o === "landscape" ? "(iw>ih)" : "(ih>=iw)"; }).replace(/ and /g, "&&") + ")"; }).join("||")); }
+  var rules = [], m, re = /@media ([^{]+)\{ \.cc-field \{ background: var\(--shade\), url\(([\w-]+\.jpg)\)/g; while ((m = re.exec(css))) rules.push([when(m[1]), m[2]]); assert.strictEqual(rules.length, 2);
+  for (var iw = 320; iw < 1400; iw++) for (var ih = 480; ih < 1500; ih += 60) { if (ih < iw || iw === 620) continue; var wide = iw <= 620 || ih <= 500, w = wide ? iw : Math.min(iw * 0.92, 1248, Math.max(640, (ih - 225.6) / 0.42)), h = w < 620 ? Math.min(w * 1.15, 560) : Math.max(Math.min(400, Math.max(320, ih - 226)), Math.min(w * 0.54, ih - 226)); if (Math.abs(w - 620) < 1) continue;
+    var a = Math.round(w) / Math.round(h), will = SHOTS[kind(a)][0], is = SHOTS[2][0]; rules.forEach(function (r) { if (r[0](iw, ih)) is = r[1]; }); assert.strictEqual(is, will, "a window of " + iw + " by " + ih); lies(iw, ih, Math.round(w), Math.round(h)); }
+  assert(n > 8000, n + " upright windows");
+  // one that is wider than tall, up to a phone on its side with its bars showing
+  var own = new Function("w", "SHAPE", "window", "full", "bar", piece("hang-time.js", "var floor = Math.min(400", "if (sized ===") + "\nreturn h;");
+  for (iw = 560; iw < 2600; iw += 7) for (ih = 300; ih < 1500; ih += 19) { if (ih >= iw || iw === 620) continue; w = Math.round(ih <= 500 ? iw : Math.min(iw - 2 * Math.max(20, Math.min(56, iw * 0.04)), 1248, Math.max(640, (ih - 225.6) / 0.42))); h = own(w, SHAPE, { innerWidth: iw, innerHeight: ih }, false, null); if (w / h < SHOTS[2][1]) lies(iw, ih, w, h); }
+  assert(n > 18000 && seen > 5 * n, n + " windows, " + seen + " places");
+});
+test("behind the first picture the world stands at the moment the picture is of, and goes on from there; and the arrow starts at the ball in it", function () {
+  var js = text("hang-time.js"), SHOTS = eval(/SHOTS = (\[\[.*?\]\]);/.exec(js)[1]), START = +/SWING = 0\.13, wt = ([\d.]+);/.exec(js)[1], H = require("./harness.js")({}), cc = H.cc, seen = [], lacks = 3, i;
+  var v = { ok: true, live: false, canvas: {}, up: function () { return v.live; }, lacks: function () { return lacks; }, where: function () { return null; }, draw: function (s) { seen.push([v.hush, s.t]); } }; ["quality", "resize", "cut", "art"].forEach(function (k) { v[k] = none; }); H.sandbox.window.RCView = { make: function () { return v; } };
+  for (i = 0; i < 90; i++) cc.step(1 / 60); assert.strictEqual(seen.length, 0); v.live = true; for (i = 0; i < 6; i++) cc.step(1 / 60); assert(seen.length > 3 && seen.every(function (q) { return q[0] && q[1] === START; }), "it is drawn behind the picture at " + seen.map(function (q) { return q[1]; }));
+  lacks = 0; seen.length = 0; for (i = 0; i < 31; i++) cc.step(1 / 60); assert(!v.hush && Math.abs(seen[0][1] - START) < 1e-9 && Math.abs(seen[30][1] - START - 0.5) < 0.02, "half a second later it is at " + seen[30][1]);
+  var at = new Function("VW", "VH", "view", "SHOTS", piece("hang-time.js", "function shot() {", "\n  function picture()") + piece("hang-time.js", "function ballAt() {", "\n  // One arrow") + "\nreturn ballAt();"), soon = { ok: true, where: function () { return null; } };
+  [[390, 448], [360, 414], [430, 494], [520, 560], [600, 560], [707, 400], [942, 509], [1177, 494], [1248, 565], [1248, 674], [667, 305], [844, 320], [932, 320], [998, 298]].forEach(function (z) { var a = at(z[0], z[1], soon, SHOTS), b = TEE(z[0] / z[1], START)(0, 1.5, 0.78), off = Math.hypot(a.x - b[0] * z[0], a.y - b[1] * z[1]); assert(off < 2, "on a field of " + z.join(" by ") + " the arrow starts " + off.toFixed(1) + " px from the ball"); });
+});
+test("the field that is there when the page opens ends its stands where the still pictures of it do, and every later one where it is dealt", function () {
+  for (var s = 1; s < 9; s++) { var f = new A.Flight(none, dice(s * 13)), later = {}; f.reset(); assert.strictEqual(f.road[0].b, 142.5); for (var i = 0; i < 6; i++) { f.reset(); later[f.road[0].b.toFixed(2)] = 1; assert(f.road[0].b >= 130 && f.road[0].b <= 155); } assert(Object.keys(later).length >= 5, "the later ones: " + Object.keys(later)); }
 });
 test("behind the first picture things simply stand there; afterwards they come in softly", function () {
   [true, false].forEach(function (hush) { var P = page({ cores: 8 }), S = P.S, i, m = null; P.ready(); S.ask(["m1"]); S.hush = hush; for (i = 0; i < 5; i++) { P.t += 16; S.work(3); S.clear(); S.add("m1", -60, 100, {}); P.end(); } P.crew[0].onmessage({ data: P.model("m1") });
