@@ -536,8 +536,8 @@ test("the lesson: hold, then let go, in the one place on the scoreboard, until i
 });
 test("boosts: each sends the ball up and on, the harder it comes down the higher it goes, and it keeps the speed it came with", function () {
   ["tramp", "punter", "cart"].forEach(function (k) {
-    function go(vy, vz) { var cc = fresh().cc, S = open(cc, 8), f = cc.fly(), o; f.vy = vy; f.vz = vz; o = put(cc, k, vz * f.toGrass()); var was; for (var i = 0; i < 60 && !o.done; i++) { was = f.vz; cc.step(1 / 60, true); } assert(o.done && S.boosts === 1 && f.vy > 11 && f.vz > was, k + ": vy " + f.vy + ", vz " + f.vz); return f; }
-    var soft = go(-4, 20), hard = go(-30, 20), quick = go(-4, 45); if (FL.THINGS[k].law) assert(hard.vy > soft.vy + 2, k + " gave a hard landing no more"); else assert(Math.abs(hard.vy - soft.vy) < 1, k + " has a push of its own"); assert(quick.vz > soft.vz + 18, k + " lost the speed");
+    function go(vy, vz) { var cc = fresh().cc, S = open(cc, 8), f = cc.fly(), o; f.vy = vy; f.vz = vz; o = put(cc, k, vz * f.toGrass()); var was; for (var i = 0; i < 60 && !o.done; i++) { was = f.vz; cc.step(1 / 60, true); } assert(o.done && S.boosts === 1 && f.vy > 7 && f.vz > was, k + ": vy " + f.vy + ", vz " + f.vz); return f; }
+    var soft = go(-4, 20), hard = go(-30, 20), quick = go(-4, 32); if (FL.THINGS[k].law) assert(hard.vy > soft.vy + 2, k + " gave a hard landing no more"); else assert(Math.abs(hard.vy - soft.vy) < 1, k + " has a push of its own"); assert(quick.vz > soft.vz + 9, k + " lost the speed");
   });
 });
 test("the passing machine: it takes hold of the ball, then fires it low and very fast", function () {
@@ -545,12 +545,12 @@ test("the passing machine: it takes hold of the ball, then fires it low and very
   assert(out[0] > 28 * 1.25, "it came at 28 and left at " + out[0]); assert(out[1] > FL.HOT && out[1] > out[0], "struck, it is too fast for anybody to hold: " + out);
 });
 test("the drumline: the ball skips from drum to drum, and the more of them it hits the harder it leaves", function () {
-  function go(off) { var cc = fresh().cc, S = open(cc, 8), f = cc.fly(), o = onto(cc, "drums", 22, off), n = 0; assert(S.drums === 1, "missed the drums"); for (var i = 0; i < 200 && f.grip; i++) cc.step(1 / 60, true); o.hit.forEach(function () { n += 1; }); assert(!f.grip && f.vy > 5, "still on the drums, or hardly off them: " + f.vy); return { n: n, vy: f.vy, vz: f.vz }; }
-  var all = go(-FL.DRUM.gap * 1.5), last = go(FL.DRUM.gap * 1.5); assert.strictEqual(all.n, FL.DRUM.n); assert(last.n < 3 && all.vy > last.vy + 4 && all.vz > last.vz, JSON.stringify([all, last]));
+  function go(off) { var cc = fresh().cc, S = open(cc, 8), f = cc.fly(), o = onto(cc, "drums", 22, off), n = 0; assert(S.drums === 1, "missed the drums"); for (var i = 0; i < 200 && f.grip; i++) cc.step(1 / 60, true); o.hit.forEach(function () { n += 1; }); assert(!f.grip && f.vy > 3.2, "still on the drums, or hardly off them: " + f.vy); return { n: n, vy: f.vy, vz: f.vz }; }
+  var all = go(-FL.DRUM.gap * 1.5), last = go(FL.DRUM.gap * 1.5); assert.strictEqual(all.n, FL.DRUM.n); assert(last.n < 3 && all.vy > last.vy + 2.6 && all.vz > last.vz, JSON.stringify([all, last]));
 });
 test("the runner: he picks up even a ball that is nearly dead, runs with it past a tackler, and kicks it on", function () {
   var cc = fresh().cc, S = open(cc, 0.42), f = cc.fly(); f.rolling = true; f.vz = 9; var o = f.put("runner", f.z + 3), z, i; f.next = 1e9; for (i = 0; i < 60 && !f.grip; i++) cc.step(1 / 60, true); assert(f.grip && S.rides === 1, "not picked up"); z = f.z;
-  for (i = 0; i < 200 && f.grip; i++) cc.step(1 / 60, true); assert(!f.grip && (FL.CARRY ? Math.abs(f.z - z - FL.CARRY - 2) < 4 : f.z > z + 26 && f.z < z + 34), "ran " + (f.z - z)); assert(o.foes.length && o.foes.every(function (q) { return q.t > 0; }), "nobody dived"); assert(f.vy > 8 && f.vz > 15 && S.phase === "play", "kicked on at " + [f.vz, f.vy].map(Math.round));
+  for (i = 0; i < 200 && f.grip; i++) cc.step(1 / 60, true); assert(!f.grip && (FL.CARRY ? Math.abs(f.z - z - FL.CARRY - 2) < 4 : f.z > z + 26 && f.z < z + 34), "ran " + (f.z - z)); assert(o.foes.length && o.foes.every(function (q) { return q.t > 0; }), "nobody dived"); assert(f.vy > 5.2 && f.vz > 9.7 && S.phase === "play", "kicked on at " + [f.vz, f.vy].map(Math.round));
 });
 test("the fireworks: a launch, then three shells that each lift the ball", function () {
   var tops = [0, 2].map(function (g) { var cc = fresh().cc, S = open(cc, 8), f = cc.fly(); onto(cc, "mortars", 20); assert(f.shells && f.shells.n === 3 && S.shows === 1); if (g) f.late(0); var ups = 0, v = f.vy, alone = f.y + v * v / (2 * FL.G), top = 0; for (var i = 0; i < 240 && (f.shells || f.vy > 0); i++) { cc.step(1 / 60, true); if (f.vy > v + 3) ups += 1; v = f.vy; top = Math.max(top, f.y); } assert.strictEqual(ups, 3); assert(top > alone + 0.3, "only " + top + ", and the launch alone gives " + alone); return top; });
@@ -570,7 +570,7 @@ test("the wall: three men bat a slow ball down, and a fast one bowls all three o
   cc = fresh().cc; S = open(cc, 4); f = cc.fly(); f.vy = 0; f.vz = FL.HOT + 12; put(cc, "wall", 6); steps(cc, 0.3); assert(S.phase === "play" && S.trucks === 3 && f.bodies.length === 3 && f.vz > 30, "not bowled over");
 });
 test("a returner runs to get under the ball, but only a few yards", function () {
-  function ran(dz) { var cc = fresh().cc, f = (open(cc, 20), cc.fly()), o; f.vy = 0; f.vz = 26; o = put(cc, "returner", 26 * f.toGrass() + dz); var z = o.z; for (var i = 0; i < 200 && !o.done && f.y > 6; i++) cc.step(1 / 60, true); return o.z - z; }
+  function ran(dz) { var cc = fresh().cc, f = (open(cc, 20), cc.fly()), o; f.vy = 0; f.vz = 26; o = put(cc, "returner", f.path(false).z - f.z + dz); var z = o.z; for (var i = 0; i < 200 && !o.done && f.y > 6; i++) cc.step(1 / 60, true); return o.z - z; }
   assert(ran(4) < -2 && ran(-4) > 2, "stood still"); assert(Math.abs(ran(15)) <= 5.6 && Math.abs(ran(40)) < 0.01, "ran too far");
 });
 test("a popcorn cart's blast clears the red things close by, and nothing farther off", function () {
@@ -722,11 +722,11 @@ function street(way) {
     for (i = 0; i < 600 && !first.every(S.has); i++) R.frame(first); assert(first.every(S.has), "it did not come back a second time");
   });
 });
-test("tailwind: the ball goes farther", function () { var a = fresh().cc, b = fresh().cc; open(a, 30); open(b, 30); var za = a.fly().z, zb = b.fly().z; b.kit("T"); b.use(); steps(a, 1); steps(b, 1); assert(b.fly().z - zb > a.fly().z - za + 3); });
-test("afterburner: faster, off the grass, and through a returner", function () { var cc = fresh().cc, S = open(cc, 3), v = cc.fly().vz; cc.kit("S"); cc.use(); var o = put(cc, "returner", 40); o.high = 1; cc.fly().y = 2; steps(cc, 1.4); assert(S.phase === "play" && cc.fly().vz > v + 25 && cc.fly().y > 2, "vz " + cc.fly().vz); });
+test("tailwind: the ball goes farther", function () { var a = fresh().cc, b = fresh().cc; open(a, 30); open(b, 30); var za = a.fly().z, zb = b.fly().z; b.kit("T"); b.use(); steps(a, 1.5); steps(b, 1.5); assert(b.fly().z - zb > a.fly().z - za + 3); });
+test("afterburner: faster, off the grass, and through a returner", function () { var cc = fresh().cc, S = open(cc, 3), v = cc.fly().vz; cc.kit("S"); cc.use(); var o = put(cc, "returner", 40); o.high = 1; cc.fly().y = 2; steps(cc, 1.4); assert(S.phase === "play" && cc.fly().vz > v + 15 && cc.fly().y > 2, "vz " + cc.fly().vz); });
 test("shockwave: the returners and sleds ahead go down, and the boosts stay", function () { var cc = fresh().cc, S = open(cc, 30), a = put(cc, "returner", 30), b = put(cc, "sled", 60), c = put(cc, "tramp", 80); cc.kit("B"); cc.use(); steps(cc, 0.6); assert(a.done && b.done && !c.done); });
 test("lock-on: the ball dives onto the next boost anywhere in sight; with none there it is not spent", function () {
-  [[20, "tramp"], [60, "cart"], [115, "punter"]].forEach(function (q) { var cc = fresh().cc, S = open(cc, 12), o = put(cc, q[1], q[0]); cc.kit("U"); cc.use(); steps(cc, 1.4); assert(o.done && S.boosts === 1, "missed " + q); });
+  [[20, "tramp"], [60, "cart"], [115, "punter"]].forEach(function (q) { var cc = fresh().cc, S = open(cc, 12), o = put(cc, q[1], q[0]); cc.kit("U"); cc.use(); steps(cc, 2.1); assert(o.done && S.boosts === 1, "missed " + q); });
   var cc = fresh().cc; open(cc); cc.kit("U"); cc.use(); assert.strictEqual(cc.kit(), "U");
 });
 test("vortex: corn a long way off the path is drawn in and caught", function () { var cc = fresh().cc, S = open(cc, 25); cc.kit("P"); cc.use(); steps(cc, 2); assert(S.got >= 8, "caught " + S.got); });

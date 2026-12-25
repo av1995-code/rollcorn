@@ -8,43 +8,43 @@
 // if he has a kick in hand, and a press as he does sends it on again. aim() says where the ball would land if it were driven down now.
 (function () {
   "use strict";
-  var G = 42, LO = 0.42;                               // gravity, and the height of the ball's middle when it is on the grass
-  var LEG = { least: 32, more: 30 };                   // how fast it comes off the foot: with no power, and what full power adds
-  var AIR = { drag: 0.13, tight: 0.06, easy: 56, bounce: 0.50, keep: 0.72, roll: 20, topY: 36, topZ: 92 };      // tight: the drag on a true spiral. easy: up to this speed it is always the same, and over it the air pushes back harder and harder, so a big hit is a burst that dies away
-  var HOT = 50;                                        // a returner cannot hold on to a ball coming in faster than this
+  var G = 16.5, LO = 0.42;                               // gravity, and the height of the ball's middle when it is on the grass
+  var LEG = { least: 21, more: 19.5 };                   // how fast it comes off the foot: with no power, and what full power adds
+  var AIR = { drag: 0.085, tight: 0.04, easy: 31, bounce: 0.50, keep: 0.72, roll: 8.5, topY: 23.5, topZ: 50 };      // tight: the drag on a true spiral. easy: up to this speed it is always the same, and over it the air pushes back harder and harder, so a big hit is a burst that dies away
+  var HOT = 32.5;                                        // a returner cannot hold on to a ball coming in faster than this
   // The dive, for as long as the button is held. pull: how much faster it gathers speed than it would by falling; snap: what it gets at once; most: it never goes down faster than this;
   // first, rest: nothing is driven down so soon after the kick, or after a landing (that press was meant for the landing). short, long: how far off a boost it may come down and still be on it,
   // before it and past it. find, bend: a dive that would come down this near something worth landing on is brought onto it, by going so much slower or faster and no more; for a new player, the second numbers.
-  var DV = { grace: 0.15, pull: 120, snap: 5, most: 75, first: 0.30, rest: 0.12, short: 1.6, long: 0.5, find: [2.0, 5.0], bend: [0.10, 0.22] };
+  var DV = { grace: 0.20, pull: 42, snap: 3, most: 45, first: 0.40, rest: 0.15, short: 1.6, long: 0.5, find: [3.2, 5.0], bend: [0.16, 0.24] };
   // The strike: letting go as the ball lands. clean, dead: how near the moment it must be; late: how long after it still counts; tap: a press shorter than this is a tap, and its start counts as well
   // as its end; drum: taps closer together than this are somebody drumming on the button, and none of them is a strike.
   // For a miss, a clean one and a dead-on one: lift, what a boost does; push, how much harder it sends the ball on, over and above that; hop and keep, a bounce off grass; save, what a dive onto bare grass keeps;
   // hurt, how much of the harm it takes out of what is in the way; man and off, what is left of its speed, and how fast it comes up, off a man who would have had it.
-  var ST = { early: 0.34, clean: 0.11, dead: 0.05, late: 0.12, tap: 0.16, drum: 0.40, even: 0.08, beats: 3, slow: 1.3, lift: [0.82, 1.08, 1.28], push: [0.8, 1.2, 1.6], hop: [0, 0.05, 0.10], keep: [0, 0.05, 0.10], save: [0.70, 0.82, 0.92], hurt: [0, 0.20, 0.45], man: [0, 0.66, 0.84], off: [0, 13, 17] };
-  var LAW = { base: 0.45, per: 0.0125, own: [0.80, 1.15] };    // a trampoline, a drum or a blimp gives back what it is given: up x (base + per x the speed of the fall). Anything else has a push of its own: less if the ball only fell on it, more if it was driven at it
-  var FIRE = { least: 2.5, at: 6, keep: 1, on: 1.25, easy: 1.20 };                       // struck landings one after another: a clean one counts one, a dead-on one two. This many and it is alight:
+  var ST = { early: 0.34, clean: 0.11, dead: 0.05, late: 0.12, tap: 0.16, drum: 0.40, even: 0.08, beats: 3, slow: 1.3, lift: [0.82, 1.08, 1.28], push: [0.8, 1.2, 1.6], hop: [0, 0.05, 0.10], keep: [0, 0.05, 0.10], save: [0.70, 0.82, 0.92], hurt: [0, 0.20, 0.45], man: [0, 0.66, 0.84], off: [0, 8.5, 11] };
+  var LAW = { base: 0.45, per: 0.0205, own: [0.80, 1.15] };    // a trampoline, a drum or a blimp gives back what it is given: up x (base + per x the speed of the fall). Anything else has a push of its own: less if the ball only fell on it, more if it was driven at it
+  var FIRE = { least: 3.5, at: 6, keep: 1, on: 1.25, easy: 1.20 };                       // struck landings one after another: a clean one counts one, a dead-on one two. This many and it is alight:
   // what sends it on sends it on harder (on), it keeps its speed better (easy), and it goes through the next thing in its way, which puts it out
   // The last kick. He has one in hand, two once he has been trained, and every line to gain gives one back. secs: how long he takes to get there; near: how close to the moment the press must be, a
   // little less each time and never under least; roll, hands: how it leaves, up and on, off the grass and out of a returner's arms; then the same for a dead-on one.
-  var LAST = { secs: 0.80, near: 0.110, less: 0.88, least: 0.050, dead: 0.45, deaf: 0.20, roll: [[24, 34], [29, 43]], hands: [[21, 32], [25, 39]] };
+  var LAST = { secs: 1.05, near: 0.110, less: 0.88, least: 0.050, dead: 0.45, deaf: 0.25, roll: [[15.6, 22], [19, 28]], hands: [[13.6, 21], [16.2, 25.4]] };
   // The line to gain. every: one every so many yards, if nobody has said (the game says: a third of what the player usually punts); stand: how many are lined up
   // in front of the first, the second and so on; ramp: how far before them there is something to go up off; wide: yards from one man to the next; grow, flat: see gap().
   var LINE = { every: 140, stand: [1, 2, 2, 3, 3, 4], ramp: 25, wide: 11.5, grow: 1.35, flat: 3 };
-  var RAMP = { from: 6, per: 3, more: 0.08, gap: 0.12, most: 2.5, row: 2, guard: 4, men: 5, run: 3, quick: 0.09, least: 0.50, hang: 1, top: 0.25, link: 0.12, near: 0.78 };      // the longer it is up, the more of the return team has got back. hang: so many times the opening kick's own time in the air is not counted; top: how much a full-strength leg adds to the top speed; link: what each gold thing after another adds to the throw; near: how close together things stand
+  var RAMP = { from: 8, per: 4, more: 0.08, gap: 0.12, most: 2.5, row: 2, guard: 4, men: 5, run: 3, quick: 0.09, least: 0.50, hang: 1, top: 0.25, link: 0.12, near: 0.95 };      // the longer it is up, the more of the return team has got back. hang: so many times the opening kick's own time in the air is not counted; top: how much a full-strength leg adds to the top speed; link: what each gold thing after another adds to the throw; near: how close together things stand
   var STREETS = 1250;                                  // the town beside the field is laid out this far ahead, so that all of it has been built long before it can be seen
   var AHEAD = 260;                                     // one field, that never ends: it is laid this far ahead of the ball
   // What it can meet. half: how long it is, downfield; high: how tall. A boost sends the ball up at `up` and on at `on` more.
   // air: it hangs in the sky, and high is how far it reaches up and down. grip: it takes hold of the ball before it lets it go.
   // flat: part of the ground. men: how many players it is made of. lead, tail: room to leave before it and after it.
   var THINGS = {
-    tramp: { half: 2.9, high: 1.34, boost: true, law: true, up: 18, on: 2 },                       // up. The harder it comes down, the higher it goes
-    punter: { half: 1.7, high: 3.3, boost: true, up: 17, on: 6 },                                 // on
-    machine: { half: 1.8, high: 3.5, boost: true, grip: true, up: 10, on: 24 },                    // two spinning wheels: low, and very fast
-    runner: { half: 2.0, high: 3.3, boost: true, grip: true, up: 16, on: 5, tail: 12 },            // a teammate who runs with it, then kicks it
-    drums: { half: 6.4, high: 1.7, boost: true, grip: true, law: true, up: 10, on: 0, lead: 5, tail: 6 },      // four of them: it skips from one to the next
-    cart: { half: 2.2, high: 3.9, boost: true, up: 30, on: 34 },                                   // the big one: it blows up, and takes what is near with it
-    mortars: { half: 2.3, high: 2.3, boost: true, up: 21, on: 15 },                                // fireworks: three shells go off under it on the way up
-    blimp: { half: 6.8, high: 2.5, boost: true, air: true, law: true, up: 22, on: 9, lead: 3, tail: 4 },
+    tramp: { half: 2.9, high: 1.34, boost: true, law: true, up: 11.7, on: 1.3 },                       // up. The harder it comes down, the higher it goes
+    punter: { half: 1.7, high: 3.3, boost: true, up: 11, on: 4 },                                 // on
+    machine: { half: 1.8, high: 3.5, boost: true, grip: true, up: 6.5, on: 15.6 },                    // two spinning wheels: low, and very fast
+    runner: { half: 2.0, high: 3.3, boost: true, grip: true, up: 10.4, on: 3.3, tail: 12 },            // a teammate who runs with it, then kicks it
+    drums: { half: 6.4, high: 1.7, boost: true, grip: true, law: true, up: 6.5, on: 0, lead: 5, tail: 6 },      // four of them: it skips from one to the next
+    cart: { half: 2.2, high: 3.9, boost: true, up: 19.5, on: 22 },                                   // the big one: it blows up, and takes what is near with it
+    mortars: { half: 2.3, high: 2.3, boost: true, up: 13.6, on: 9.8 },                                // fireworks: three shells go off under it on the way up
+    blimp: { half: 6.8, high: 2.5, boost: true, air: true, law: true, up: 14.3, on: 5.8, lead: 3, tail: 4 },
     returner: { half: 1.1, high: 3.3, men: 1 },                                                    // catches it
     wall: { half: 1.9, high: 5.1, men: 3 },                                                        // bats it down
     sled: { half: 1.4, high: 2.4, face: 0.47 },                                                                // takes its speed
@@ -53,9 +53,9 @@
   };
   // Where the ball is when it touches it. at: that far past its middle; near, far: no nearer and no farther than this; y: that high; low, high: between these.
   var TOUCH = { punter: { at: 0.24, y: 0.88 }, tramp: { near: -2.3, far: 2.3, y: 1.34 }, cart: { at: -1.55, low: 0.7, high: 3.2 }, mortars: { near: -1.9, far: 1.9, y: 2.12 }, blimp: { near: -6.9, far: 6.9, low: 0, high: 3, air: true } };
-  var DRUM = { n: 4, gap: 3.4, top: 1.45, hop: 0.15 }, HOLD = 0.24, CARRY = 11;                     // the drums; how long the wheels hold it, seconds; how far he runs with it
+  var DRUM = { n: 4, gap: 3.4, top: 1.45, hop: 0.15 }, HOLD = 0.32, CARRY = 11;                     // the drums; how long the wheels hold it, seconds; how far he runs with it
   // His pace, in yards a second, as a man can run: how he sets off, his best, how fast he gets there; and over the last few yards (last) he slows (off) to the pace he kicks at
-  var PACE = { from: 8, to: 11, top: 13, up: 11, last: 3.3, off: 26, kick: 7 };
+  var PACE = { from: 7, to: 9, top: 10, up: 8, last: 3.3, off: 16, kick: 7 };
   // The field is laid in stretches, each 70 to 160 yards with a character of its own: what there is more of, what there is less of,
   // and how close together. Which ones, in what order and how long is drawn afresh for every punt, so it is never the same twice.
   var STRETCH = [
@@ -108,7 +108,7 @@
   F.launch = function (angle, power, rookie, leg) {    // angle in degrees; power 0 to 1; leg: more than 1 for a big one
     power = Math.max(power, 0.55 * (rookie || 0));
     var v = (LEG.least + LEG.more * clamp(power, 0, 1.1)) * (leg || 1) * (1 + 0.30 * this.up.leg), a = angle * Math.PI / 180;
-    this.flying = true; this.rookie = rookie || 0; this.tight = power >= 0.97; this.run = this.tight ? 1 : 0; this.vy = Math.sin(a) * v; this.vz = Math.max(4, Math.cos(a) * v); this.speed = this.vz; this.over = 0;
+    this.flying = true; this.rookie = rookie || 0; this.tight = power >= 0.97; this.run = this.tight ? 1 : 0; this.vy = Math.sin(a) * v; this.vz = Math.max(3, Math.cos(a) * v); this.speed = this.vz; this.over = 0;
   };
   // How long until it is next on the grass.
   F.toGrass = function () { var h = Math.max(0, this.y - LO); return (this.vy + Math.sqrt(this.vy * this.vy + 2 * G * h)) / G; };
@@ -122,9 +122,9 @@
     if (!this.flying || this.grip || this.last && this.last.o) return false;
     for (i = 0; i < this.obs.length; i++) { o = this.obs[i]; if (o.done || !THINGS[o.kind].boost || THINGS[o.kind].air || o.z < this.z + 7 || o.z > this.z + 130) continue; if (!best || o.z < best.z) best = o; }
     if (!best) return false;
-    keep = Math.max(this.vz, 26); this.y = Math.max(this.y, 1.4); this.rolling = false;
+    keep = Math.max(this.vz, 17); this.y = Math.max(this.y, 1.4); this.rolling = false;
     var to = best.z - (best.kind === "drums" ? DRUM.gap * (DRUM.n - 1) / 2 : 0) - this.z; if (to < 5) to = best.z - this.z;      // the first of the drums, if there is still room to get down to it
-    T = Math.max((this.y - LO) / 46, to / 95); this.shells = null; this.diving = { vz: keep, home: best }; this.vz = to / T; this.vy = -(this.y - LO) / T; this.send("lock", best);
+    T = Math.max((this.y - LO) / 30, to / 62); this.shells = null; this.diving = { vz: keep, home: best }; this.vz = to / T; this.vy = -(this.y - LO) / T; this.send("lock", best);
     return true;
   };
 
@@ -156,10 +156,10 @@
     if (this.touch) return { z: this.touch.z1, y: this.touch.y1, t: this.touch.T - this.touch.t, o: this.touch.o };
     if (this.rolling) return { z: z, y: LO, t: 0, o: null };
     for (n = 0; n < m && (y > LO || w > 0); n++) {
-      pz = z; if (!home) w = d ? Math.max(-DV.most, w - (G + DV.pull) * dt) : w - G * dt; y = Math.max(LO, y + w * dt); if (!d && !home) { v *= Math.exp(-this.dragNow(v) * dt); if (this.blown) v = Math.max(v, Math.min(this.easy() * 1.15, v + 9 * dt)); } z += v * dt; t += dt;
+      pz = z; if (!home) w = d ? Math.max(-DV.most, w - (G + DV.pull) * dt) : w - G * dt; y = Math.max(LO, y + w * dt); if (!d && !home) { v *= Math.exp(-this.dragNow(v) * dt); if (this.blown) v = Math.max(v, Math.min(this.easy() * 1.15, v + 4 * dt)); } z += v * dt; t += dt;
       for (i = 0; i < this.obs.length; i++) {
         o = this.obs[i]; if (o.z > z + 14) break; T = THINGS[o.kind]; if (o.done || z < o.z - this.near(o) || pz > o.z + this.past(o)) continue;
-        if (o.kind === "blimp" ? w < 6 && Math.pow((z - o.z) / this.near(o), 2) + Math.pow((y - o.y) / (T.high + 0.35), 2) < 1 : T.air ? Math.abs(y - o.y) < T.high : T.flat ? y <= LO : o.kind === "tramp" ? w < 0 && y <= T.high : o.kind === "returner" && w > 2 && !d ? false : y < T.high) { u = this.reach(o, z, y, v); return { z: u.z, y: u.y, t: t + u.T, o: o }; }
+        if (o.kind === "blimp" ? w < 4 && Math.pow((z - o.z) / this.near(o), 2) + Math.pow((y - o.y) / (T.high + 0.35), 2) < 1 : T.air ? Math.abs(y - o.y) < T.high : T.flat ? y <= LO : o.kind === "tramp" ? w < 0 && y <= T.high : o.kind === "returner" && w > 1.3 && !d ? false : y < T.high) { u = this.reach(o, z, y, v); return { z: u.z, y: u.y, t: t + u.T, o: o }; }
       }
     }
     return { z: z, y: LO, t: t, o: null, far: n >= m };
@@ -245,12 +245,12 @@
     if (this.touch) { this.touchStep(dt, opt); return; }
     if (this.grip) { this.gripStep(dt); if (this.z > this.line) this.gain(); if (this.wave) this.waveStep(dt); this.bodyStep(dt); this.pickUp(dt, opt); this.jog(dt); this.tidy(); this.lay(); return; }
     var burn = opt.burn > 0, tough = burn || opt.fire || this.free || this.hot; if (this.hold && !this.hold.spent && this.canDive()) this.plunge();
-    if (burn) { this.diving = null; this.rolling = false; this.vz = Math.max(this.vz, Math.min(74, this.vz + 46 * dt)); this.vy = lerp(this.vy, clamp((6.5 - this.y) * 1.8, -9, 13), Math.min(1, dt * 5)); }
+    if (burn) { this.diving = null; this.rolling = false; this.vz = Math.max(this.vz, Math.min(50, this.vz + 22 * dt)); this.vy = lerp(this.vy, clamp((6.5 - this.y) * 1.2, -6, 8.5), Math.min(1, dt * 3.5)); }
     else if (this.rolling) {
       i = AIR.roll * this.slick * (1 - 0.3 * this.up.turf) * (1 - 0.35 * this.wet + 0.4 * this.snow) * (opt.wind > 0 ? 0.15 : 1); this.vz = Math.max(0, this.vz - i * dt);
-      if (!this.last && !this.gone && this.boots > 0 && (this.vz - 1) / i < LAST.secs + 0.12) this.lastOn(null);
+      if (!this.last && !this.gone && this.boots > 0 && (this.vz - 0.7) / i < LAST.secs + 0.12) this.lastOn(null);
     } else if (!this.diving) { this.vy -= G * dt; this.vz *= Math.exp(-this.dragNow() * dt); } else if (this.diving.by) { this.vy = Math.max(-DV.most, this.vy - (G + DV.pull) * dt); this.vz = lerp(this.vz, this.diving.v, Math.min(1, dt * 40)); }
-    if (opt.wind > 0 && !this.diving) this.vz = Math.max(this.vz, Math.min(this.easy() * 1.15, this.vz + 9 * dt));
+    if (opt.wind > 0 && !this.diving) this.vz = Math.max(this.vz, Math.min(this.easy() * 1.15, this.vz + 4 * dt));
     this.z += this.vz * dt; this.y = this.rolling ? LO : this.y + this.vy * dt; this.speed = this.vz; this.top = Math.max(this.top, this.y);
     this.roll += dt * 16; this.over += this.turn * dt; if (this.rolling) { if (this.vz > 2.2) this.turn = this.vz / 0.55; else this.settle(dt); }
     var grass = !this.rolling && this.y <= LO; this.chase(dt); if (this.shells) this.shellStep(dt);
@@ -263,9 +263,9 @@
     if (grass) this.land();
     if (this.z > this.line) this.gain();
     if (this.last && !this.rolling && !this.last.o) { this.last = null; this.boots += 1; this.lasts -= 1; }      // something else got to it first
-    if (this.last) { this.lastStep(dt); if (this.vz < 1) this.vz = this.speed = 0; }
-    if (this.rolling && this.vz < 1 && !this.last && !this.gone && this.boots > 0) { this.lastOn(null); this.vz = this.speed = 0; }      // stopped dead in one step (a sled, the mud): he still comes
-    if (this.rolling && this.vz < 1 && !this.last) { this.vz = this.speed = 0; this.flying = false; this.send("down", null); return; }
+    if (this.last) { this.lastStep(dt); if (this.vz < 0.7) this.vz = this.speed = 0; }
+    if (this.rolling && this.vz < 0.7 && !this.last && !this.gone && this.boots > 0) { this.lastOn(null); this.vz = this.speed = 0; }      // stopped dead in one step (a sled, the mud): he still comes
+    if (this.rolling && this.vz < 0.7 && !this.last) { this.vz = this.speed = 0; this.flying = false; this.send("down", null); return; }
     if (this.wave) this.waveStep(dt);
     this.bodyStep(dt); this.pickUp(dt, opt); this.jog(dt); this.tidy(); this.lay();
   };
@@ -274,11 +274,11 @@
   F.meets = function (o, pz, py, grass) {
     var T = THINGS[o.kind];
     if (this.z < o.z - this.near(o) || pz > o.z + this.past(o)) return false;
-    if (o.kind === "blimp") { var a = (this.z - o.z) / this.near(o), b = (this.y - o.y) / (T.high + 0.35); return this.vy < 6 && a * a + b * b < 1; }      // on its way up the ball goes by in front of it
+    if (o.kind === "blimp") { var a = (this.z - o.z) / this.near(o), b = (this.y - o.y) / (T.high + 0.35); return this.vy < 4 && a * a + b * b < 1; }      // on its way up the ball goes by in front of it
     if (T.air) return Math.abs(this.y - o.y) < T.high;
     if (o.kind === "tramp") return this.rolling || this.vy < 0 && Math.min(this.y, py) <= T.high;
     if (T.flat) return grass || this.rolling;
-    if (o.kind === "returner" && this.vy > 2 && !this.rolling && !this.diving) return false;      // he can only get under one that is coming down
+    if (o.kind === "returner" && this.vy > 1.3 && !this.rolling && !this.diving) return false;      // he can only get under one that is coming down
     return Math.min(this.y, py) < T.high;
   };
   // What stops it stops it at its front, however far one step would have carried it, and what hangs in the air at the height it hangs.
@@ -291,7 +291,7 @@
   F.reach = function (o, z, y, v) {
     var A = TOUCH[o.kind], z1, y1; if (!A) return { z: z, y: y, T: 0 };
     z1 = Math.max(z, A.at !== undefined ? o.z + A.at : clamp(z, o.z + A.near, o.z + A.far)); y1 = A.y !== undefined ? A.y : A.air ? clamp(y, o.y + A.low, o.y + A.high) : clamp(y, A.low, A.high);
-    return { z: z1, y: y1, T: Math.min(0.10, Math.max((z1 - z) / Math.max(v, 24), Math.abs(y1 - y) / 60)) };
+    return { z: z1, y: y1, T: Math.min(0.15, Math.max((z1 - z) / Math.max(v, 16), Math.abs(y1 - y) / 40)) };
   };
   // It has it: straight to where they touch, at the speed it was going, and only then does it send the ball on.
   F.toward = function (o) {
@@ -306,7 +306,7 @@
   };
   // Where a perfect kick at this angle would first come down, on an empty field: what the marker on the tee's strip shows.
   F.firstDown = function (angle, power, leg) {
-    var v = (LEG.least + LEG.more * power) * (leg || 1) * (1 + 0.30 * this.up.leg), a = angle * Math.PI / 180, y = 1.1, z = 0, vy = Math.sin(a) * v, vz = Math.max(4, Math.cos(a) * v), dt = 1 / 60;
+    var v = (LEG.least + LEG.more * power) * (leg || 1) * (1 + 0.30 * this.up.leg), a = angle * Math.PI / 180, y = 1.1, z = 0, vy = Math.sin(a) * v, vz = Math.max(3, Math.cos(a) * v), dt = 1 / 60;
     for (var i = 0; i < 900 && (y > LO || vy > 0); i++) { vy -= G * dt; vz *= Math.exp(-AIR.tight * dt); y += vy * dt; z += vz * dt; }
     return z;
   };
@@ -322,33 +322,33 @@
       this.turn = o.kind === "tramp" || o.kind === "blimp" ? 9 : 0; this.over = 0;
       if (T.grip) {
         i = o.kind === "drums" ? clamp(Math.round((this.z - o.z) / DRUM.gap + (DRUM.n - 1) / 2), 0, DRUM.n - 1) : 0;
-        this.grip = { o: o, k: k * ST.lift[q], q: q, t: 0, was: Math.max(was, 13), i: i, n: 0, from: o.z, v: clamp(was * 0.7, PACE.from, PACE.to), z: this.z, y: this.y }; if (o.kind === "drums") o.hit = [];
+        this.grip = { o: o, k: k * ST.lift[q], q: q, t: 0, was: Math.max(was, 8.5), i: i, n: 0, from: o.z, v: clamp(was * 0.7, PACE.from, PACE.to), z: this.z, y: this.y }; if (o.kind === "drums") o.hit = [];
         this.landed(q, "boost"); this.send("boost", { o: o, chain: this.chain, g: q }); if (o.kind === "drums") this.drum(); return false;
       }
-      i = { T: T, k: k, was: was, on: T.on + (T.law ? 10 * this.up.hop : 0) }; this.sentOn(i, q); this.y = Math.max(this.y, T.air ? o.y : LO + 0.05);
+      i = { T: T, k: k, was: was, on: T.on + (T.law ? 6.5 * this.up.hop : 0) }; this.sentOn(i, q); this.y = Math.max(this.y, T.air ? o.y : LO + 0.05);
       if (o.kind === "cart" && !this.wave) this.wave = { x: 0, z: o.z, r: 2, max: 21 + 60 * this.up.cart, n: 0, quiet: true };
-      if (o.kind === "mortars") this.shells = { n: 3, t: 0.40, k: k / LAW.own[1] };
+      if (o.kind === "mortars") this.shells = { n: 3, t: 0.55, k: k / LAW.own[1] };
       this.landed(q, "boost", i); if (o.kind === "cart" || o.kind === "mortars") this.heat(Math.round(2 * this.up.cart)); this.send("boost", { o: o, chain: this.chain, g: q }); return false;
     }
     if (tough && this.hot && !this.free) this.spend();   // alight, it goes straight through the next thing in its way, and that puts it out
     else if (!tough) { q = this.grade(); k = ST.hurt[q]; }      // a strike takes some of the harm out of whatever it hits
     if (T.flat) {                                        // mud. Low and fast, it skims off; anything else goes in up to the laces
       o.done = true; o.t = 0; o.at = this.z; this.diving = null; i = Math.abs(this.vy); this.y = LO;
-      if (tough || (was > 33 && i < was * 0.52)) { this.rolling = false; this.vz = was * 0.95; this.vy = Math.max(8, i * 0.62); this.speed = this.vz; if (!tough) this.landed(q, "skim"); this.send("skim", o); return false; }
-      this.vz = was * lerp(0.56, 1, k); this.vy = Math.max(this.rolling ? 0 : 7, i * lerp(0.36, 0.66, k)); this.chain = 0; this.speed = this.vz; this.landed(q, "red"); this.send("plug", { o: o, hard: i }); return false;
+      if (tough || (was > 21.5 && i < was * 0.52)) { this.rolling = false; this.vz = was * 0.95; this.vy = Math.max(5.2, i * 0.62); this.speed = this.vz; if (!tough) this.landed(q, "skim"); this.send("skim", o); return false; }
+      this.vz = was * lerp(0.56, 1, k); this.vy = Math.max(this.rolling ? 0 : 4.6, i * lerp(0.36, 0.66, k)); this.chain = 0; this.speed = this.vz; this.landed(q, "red"); this.send("plug", { o: o, hard: i }); return false;
     }
-    if (tough) { o.done = true; o.t = 0; if (T.men) this.fling(o); if (d) this.diving = null; this.vz = Math.min(AIR.topZ, was + 3); if (!T.air) this.vy = Math.max(this.vy, 15); this.y = Math.max(this.y, LO + 0.05); this.send("smash", o); return false; }
-    if (T.air) { o.done = true; o.t = 0; this.diving = null; this.landed(q, "red"); this.vz = was * lerp(0.58, 1, k); this.vy = Math.min(this.vy, 0) * 0.4 - 5; this.speed = this.vz; this.chain = 0; this.shells = null; this.turn = -9; this.send("clank", o); return false; }
+    if (tough) { o.done = true; o.t = 0; if (T.men) this.fling(o); if (d) this.diving = null; this.vz = Math.min(AIR.topZ, was + 2); if (!T.air) this.vy = Math.max(this.vy, 9.8); this.y = Math.max(this.y, LO + 0.05); this.send("smash", o); return false; }
+    if (T.air) { o.done = true; o.t = 0; this.diving = null; this.landed(q, "red"); this.vz = was * lerp(0.58, 1, k); this.vy = Math.min(this.vy, 0) * 0.4 - 3.2; this.speed = this.vz; this.chain = 0; this.shells = null; this.turn = -9; this.send("clank", o); return false; }
     if (o.kind === "sled") {
-      o.done = true; o.t = 0; this.diving = null; this.vz = was * lerp(0.54, 1, k); this.speed = this.vz; if (!this.rolling) this.vy = Math.max(9 + 6 * k, Math.abs(this.vy) * 0.4); this.landed(q, "red"); this.y = Math.max(this.y, LO + 0.05); this.chain = 0; this.turn = -7;
+      o.done = true; o.t = 0; this.diving = null; this.vz = was * lerp(0.54, 1, k); this.speed = this.vz; if (!this.rolling) this.vy = Math.max(5.8 + 4 * k, Math.abs(this.vy) * 0.4); this.landed(q, "red"); this.y = Math.max(this.y, LO + 0.05); this.chain = 0; this.turn = -7;
       this.send("thud", o); return false;
     }
     if (d && d.by && T.men === 1) {                      // dived on: he never gets his hands up
-      o.done = true; o.t = 0; this.fling(o); this.diving = null; this.vz = was * 0.98; this.speed = this.vz; this.vy = 21; this.y = Math.max(this.y, LO + 0.05); this.clean += 1;
+      o.done = true; o.t = 0; this.fling(o); this.diving = null; this.vz = was * 0.98; this.speed = this.vz; this.vy = 13.6; this.y = Math.max(this.y, LO + 0.05); this.clean += 1;
       this.landed(Math.max(1, q), "man"); this.send("truck", o); return false;
     }
     if (was > HOT) {                                     // too hot to handle: they go down with it, and it goes on, slower
-      o.done = true; o.t = 0; this.fling(o); this.diving = null; this.rolling = false; this.vz = was * (T.men > 1 ? 0.78 : 0.7); this.speed = this.vz; this.vy = Math.max(11, Math.abs(this.vy) * 0.55); this.y = Math.max(this.y, LO + 0.05); this.chain = 0;
+      o.done = true; o.t = 0; this.fling(o); this.diving = null; this.rolling = false; this.vz = was * (T.men > 1 ? 0.78 : 0.7); this.speed = this.vz; this.vy = Math.max(7.2, Math.abs(this.vy) * 0.55); this.y = Math.max(this.y, LO + 0.05); this.chain = 0;
       this.landed(q, "man"); this.send("truck", o); return false;
     }
     if (q) {                                             // struck as it gets to him: it is through his hands and gone
@@ -356,7 +356,7 @@
       this.landed(q, "man"); this.send("truck", o); return false;
     }
     if (T.men > 1) {                                     // six hands go up, and it comes straight down
-      o.done = true; o.t = 0; o.swat = true; this.diving = null; this.shells = null; this.vz = was * 0.48; this.vy = this.rolling ? 0 : -14; this.speed = this.vz; this.chain = 0; this.turn = -8; this.landed(0, "red"); this.send("blocked", o); return false;
+      o.done = true; o.t = 0; o.swat = true; this.diving = null; this.shells = null; this.vz = was * 0.48; this.vy = this.rolling ? 0 : -9; this.speed = this.vz; this.chain = 0; this.turn = -8; this.landed(0, "red"); this.send("blocked", o); return false;
     }
     this.diving = null; this.shells = null; this.z = o.z - 0.55; this.y = clamp(this.y, 1, 2.3); this.chain = 0; o.caught = true; this.streak(0); this.hold = this.let = null;
     if (this.last && !this.last.o) { this.last = null; this.boots += 1; this.lasts -= 1; }      // he was already on his way
@@ -364,14 +364,14 @@
     this.send("caught", o); return true;
   };
   // How it leaves what sends it on: h, what it hit and how; g, how it was struck.
-  F.sentOn = function (h, g) { var k = h.k * ST.lift[g]; this.vy = Math.min(AIR.topY, h.T.up * k); this.vz = Math.min(this.topZ(), Math.max(h.was, 13) + h.on * k * ST.push[g] * (this.hot ? FIRE.on : 1)); this.speed = this.vz; };
+  F.sentOn = function (h, g) { var k = h.k * ST.lift[g]; this.vy = Math.min(AIR.topY, h.T.up * k); this.vz = Math.min(this.topZ(), Math.max(h.was, 8.5) + h.on * k * ST.push[g] * (this.hot ? FIRE.on : 1)); this.speed = this.vz; };
   F.spend = function () { if (this.t - this.lit < FIRE.least) return; this.hot = false; this.run = this.ember || FIRE.keep; this.send("spent", null); };
   // While something has hold of the ball: the wheels, the drums, or a teammate on the run.
   F.gripStep = function (dt) {
     var g = this.grip, o = g.o, i, q, u; g.t += dt; o.t += dt; this.roll += dt * 8;
     if (o.hit) for (i = 0; i < DRUM.n; i++) if (o.hit[i] !== undefined) o.hit[i] += dt;
     if (o.kind === "machine") {
-      u = Math.min(1, g.t / 0.07); this.z = lerp(g.z, o.z, u); this.y = lerp(g.y, 1.86, u); this.vz = this.vy = 0; this.speed = g.was;
+      u = Math.min(1, g.t / 0.10); this.z = lerp(g.z, o.z, u); this.y = lerp(g.y, 1.86, u); this.vz = this.vy = 0; this.speed = g.was;
       if (u >= 1 && !g.got) { g.got = true; this.send("got", { o: o }); }
       if (g.t >= HOLD) { this.y = 2.0; this.off(0, 0); }
     } else if (o.kind === "drums") {
@@ -388,17 +388,17 @@
   };
   F.drum = function () {                                 // on the skin of one: on to the next, or off the last
     var g = this.grip, o = g.o, mid = (DRUM.n - 1) / 2; g.n += 1; o.hit[g.i] = 0; this.y = DRUM.top + LO; this.z = o.z + (g.i - mid) * DRUM.gap; this.send("drum", { o: o, i: g.i, n: g.n });
-    if (g.i >= DRUM.n - 1) { this.off(4.6 * (g.n - 1), 3.2 * g.n); return; }
-    g.t = 0; g.z = this.z; g.to = this.z + DRUM.gap; g.T = DRUM.gap / clamp(g.was, 20, 32);
+    if (g.i >= DRUM.n - 1) { this.off(3 * (g.n - 1), 2.1 * g.n); return; }
+    g.t = 0; g.z = this.z; g.to = this.z + DRUM.gap; g.T = DRUM.gap / clamp(g.was, 13, 21);
   };
   F.off = function (up, on) {                            // and away
-    var g = this.grip, T = THINGS[g.o.kind], k = g.k; this.grip = null; this.fresh = null; this.vy = Math.min(AIR.topY, (T.up + up) * k); this.vz = Math.min(this.topZ(), g.was + (T.on + on + (T.law ? 10 * this.up.hop : 0)) * Math.min(k, 1.35) * ST.push[g.q || 0] * (this.hot ? FIRE.on : 1)); this.speed = this.vz;
+    var g = this.grip, T = THINGS[g.o.kind], k = g.k; this.grip = null; this.fresh = null; this.vy = Math.min(AIR.topY, (T.up + up) * k); this.vz = Math.min(this.topZ(), g.was + (T.on + on + (T.law ? 6.5 * this.up.hop : 0)) * Math.min(k, 1.35) * ST.push[g.q || 0] * (this.hot ? FIRE.on : 1)); this.speed = this.vz;
     this.send("off", { o: g.o, n: g.n });
   };
   F.shellStep = function (dt) {                          // the fireworks go off under it, one after another
     var s = this.shells; if (this.rolling) { this.shells = null; return; }
     s.t -= dt; if (s.t > 0) return;
-    s.t = 0.36; s.n -= 1; this.vy = Math.min(AIR.topY, Math.max(this.vy, 3) + 7.5 * s.k); this.vz = Math.min(AIR.topZ, this.vz + 5 * s.k); this.send("shell", { n: 3 - s.n }); if (s.n <= 0) this.shells = null;
+    s.t = 0.50; s.n -= 1; this.vy = Math.min(AIR.topY, Math.max(this.vy, 2) + 4.9 * s.k); this.vz = Math.min(AIR.topZ, this.vz + 3.3 * s.k); this.send("shell", { n: 3 - s.n }); if (s.n <= 0) this.shells = null;
   };
   // A returner reads the ball in the air and runs to get under it: a few yards either way, no more.
   F.chase = function (dt) {
@@ -406,20 +406,20 @@
     for (i = 0; i < this.obs.length; i++) {
       o = this.obs[i]; if (o.kind !== "returner" || o.done || o.z < this.z) continue; if (o.z > this.z + 60) break;
       if (o.home === undefined) { o.home = o.z; o.v = 0; }
-      v = this.vy < 6 && !this.rolling && !this.diving && Math.abs(to - o.home) < 24 ? clamp((clamp(to, o.home - far, o.home + far) - o.z) * 3, -7, 7) : 0;
-      o.v = lerp(o.v, v, Math.min(1, dt * 7)); o.z += o.v * dt; o.ph += Math.abs(o.v) * dt * 0.95;
+      v = this.vy < 4 && !this.rolling && !this.diving && Math.abs(to - o.home) < 24 ? clamp((clamp(to, o.home - far, o.home + far) - o.z) * 2, -5, 5) : 0;
+      o.v = lerp(o.v, v, Math.min(1, dt * 4.5)); o.z += o.v * dt; o.ph += Math.abs(o.v) * dt * 0.95;
     }
   };
   F.land = function () {                               // plain grass. Driven down and let go well before it lands, it bounces as if it had only fallen from where the dive began
-    var d = this.dove(), l = this.let, hard = l && !d ? Math.min(Math.abs(this.vy), Math.sqrt(2 * G * Math.max(0, l.d.from - LO)) + 3) : Math.abs(this.vy), g = this.grade(), h = { by: !!(d && d.by), home: !!(d && !d.by), from: d && d.by ? d.from : 0, hard: hard, vz: d ? d.vz : this.vz }; this.y = LO; this.chain = 0; this.diving = null; this.turn = 6 + this.rnd() * 9;
+    var d = this.dove(), l = this.let, hard = l && !d ? Math.min(Math.abs(this.vy), Math.sqrt(2 * G * Math.max(0, l.d.from - LO)) + 2) : Math.abs(this.vy), g = this.grade(), h = { by: !!(d && d.by), home: !!(d && !d.by), from: d && d.by ? d.from : 0, hard: hard, vz: d ? d.vz : this.vz }; this.y = LO; this.chain = 0; this.diving = null; this.turn = 6 + this.rnd() * 9;
     this.skips(h, g); this.landed(g, "grass", h); this.send("bounce", { hard: hard, dive: h.by, g: g });
   };
   // How it leaves plain grass. Driven into it, it loses speed, and struck well it loses little and skips on like a stone off water.
   F.skips = function (h, g) {
     var u = 0.6 * this.up.turf; this.rolling = false;
-    if (h.by || h.home) { this.vy = h.by ? Math.min(14, 8 + h.from * 0.2) + 3.2 * g : 12; this.vz = h.vz * lerp(ST.save[g], ST.save[2], u); this.vy *= clamp(this.vz / 16, 0.3, 1); }
+    if (h.by || h.home) { this.vy = h.by ? Math.min(9, 5.2 + h.from * 0.13) + 2.1 * g : 7.8; this.vz = h.vz * lerp(ST.save[g], ST.save[2], u); this.vy *= clamp(this.vz / 10.4, 0.3, 1); }
     else { this.vy = h.hard * (AIR.bounce + lerp(ST.hop[g], ST.hop[2], u) + this.springy - 0.05 * this.wet - 0.09 * this.snow); this.vz = h.vz * (AIR.keep + lerp(ST.keep[g], ST.keep[2], u) + 0.04 * this.wet); }
-    if (this.vy < 5) { this.vy = 0; this.rolling = true; } this.speed = this.vz;
+    if (this.vy < 3.3) { this.vy = 0; this.rolling = true; } this.speed = this.vz;
   };
   // Past the line to gain: a last kick back in hand, and the next line is farther on.
   F.gain = function () {
@@ -530,14 +530,14 @@
     var reach = opt.reach || 1.5, i, c, dy, dz, d, p;
     for (i = this.corn.length - 1; i >= 0; i--) {
       c = this.corn[i]; dy = this.y - c.y; dz = this.z - c.z; if (dz < -60) continue;
-      if (opt.vortex > 0) { d = Math.sqrt(dy * dy + dz * dz); if (d < 46) { p = Math.min(1, dt * (3 + 70 / (d + 2))); c.y += dy * p; c.z += dz * p; dy = this.y - c.y; dz = this.z - c.z; } }
+      if (opt.vortex > 0) { d = Math.sqrt(dy * dy + dz * dz); if (d < 46) { p = Math.min(1, dt * (2 + 46 / (d + 2))); c.y += dy * p; c.z += dz * p; dy = this.y - c.y; dz = this.z - c.z; } }
       d = reach * (c.big || c.spin ? 1.4 : 1); if (dz * dz + dy * dy < d * d) { this.corn.splice(i, 1); this.send("corn", c); }
     }
   };
 
   // ---------- knocked over
   F.fling = function (o, k) { k = k || 1;                  // k: how hard. A clean strike puts him on his back, a better one sends him flying
-    for (var i = 0, n = THINGS[o.kind].men || 1; i < n; i++) { var q = n > 1 ? i - 1 : 0; this.bodies.push({ x: q * -0.8, y: 1.3, z: o.z + q * 1.15, vx: (n > 1 ? (q || (this.rnd() < 0.5 ? -0.3 : 0.3)) * -1 : this.rnd() < 0.5 ? -1 : 1) * (3 + this.rnd() * 4), vy: (8 + this.rnd() * 3) * k, vz: (this.vz * (0.36 + 0.10 * i) + 6) * k, rot: 0, av: 7 + this.rnd() * 5, tilt: (this.rnd() - 0.5) * 2, t: 0, look: (o.look + i * 0.29) % 1, team: "star" }); }
+    for (var i = 0, n = THINGS[o.kind].men || 1; i < n; i++) { var q = n > 1 ? i - 1 : 0; this.bodies.push({ x: q * -0.8, y: 1.3, z: o.z + q * 1.15, vx: (n > 1 ? (q || (this.rnd() < 0.5 ? -0.3 : 0.3)) * -1 : this.rnd() < 0.5 ? -1 : 1) * (3 + this.rnd() * 4), vy: (5.5 + this.rnd() * 2) * k, vz: (this.vz * (0.36 + 0.10 * i) + 4) * k, rot: 0, av: 7 + this.rnd() * 5, tilt: (this.rnd() - 0.5) * 2, t: 0, look: (o.look + i * 0.29) % 1, team: "star" }); }
   };
   F.bodyStep = function (dt) {
     for (var i = this.bodies.length - 1; i >= 0; i--) {
@@ -548,7 +548,7 @@
   };
   F.shock = function (k) { this.wave = { x: 0, z: this.z, r: 2, max: 210 * k, n: 0 }; };
   F.waveStep = function (dt) {
-    var w = this.wave, i, o; w.r += 190 * dt; w.z = Math.max(w.z, this.z);
+    var w = this.wave, i, o; w.r += 125 * dt; w.z = Math.max(w.z, this.z);
     for (i = 0; i < this.obs.length; i++) { o = this.obs[i]; if (o.done || THINGS[o.kind].boost || THINGS[o.kind].flat || THINGS[o.kind].air || o.z < this.z || o.z - w.z > w.r) continue; o.done = true; o.t = 0; w.n += 1; if (THINGS[o.kind].men) this.fling(o); this.send("blast", { o: o, n: w.n }); }
     if (w.r > w.max) this.wave = null;
   };
@@ -557,7 +557,7 @@
   F.back = function (tape, k) { var p = tape[clamp(Math.round((tape.length - 1) * (1 - k)), 0, tape.length - 1)]; if (p) { this.y = p[0]; this.z = p[1]; } };
   F.resume = function (o) {
     if (o) { o.done = true; o.t = 9; o.gone = true; }
-    this.vy = 22; this.vz = Math.max(32, this.tape.length ? this.tape[0][2] : 32); this.y = Math.max(this.y, 1.5); this.diving = this.grip = this.shells = this.touch = this.last = this.fresh = this.hold = this.let = null; this.tapAt = -9; this.rolling = false; this.tape = []; this.flying = true;
+    this.vy = 14.3; this.vz = Math.max(21, this.tape.length ? this.tape[0][2] : 21); this.y = Math.max(this.y, 1.5); this.diving = this.grip = this.shells = this.touch = this.last = this.fresh = this.hold = this.let = null; this.tapAt = -9; this.rolling = false; this.tape = []; this.flying = true;
   };
 
   // One more kick from where it lies: a punter steps up to the ball, and sends it on when it is time.
@@ -567,7 +567,7 @@
     while (i < this.obs.length && this.obs[i].z < o.z) i++;
     this.obs.splice(i, 0, o); return o;
   };
-  F.kickOn = function (o) { this.flying = true; this.vz = 28; this.gone = false; this.meet(o, false); this.vy *= 1.2; };
+  F.kickOn = function (o) { this.flying = true; this.vz = 18; this.gone = false; this.meet(o, false); this.vy *= 1.2; };
 
   var api = { GATES: GATES, WALKS: WALKS, SIGHTS: SIGHTS, LONG: LONG, BAR: BAR, CITY: TOWN.concat(OUT), TOWN: TOWN, FAR: FAR, Flight: Flight, G: G, LO: LO, THINGS: THINGS, DRUM: DRUM, HOLD: HOLD, CARRY: CARRY, AIR: AIR, HOT: HOT, LEG: LEG, DV: DV, ST: ST, LAW: LAW, FIRE: FIRE, LAST: LAST, LINE: LINE, RAMP: RAMP, TOUCH: TOUCH, SORT: SORT };
   if (typeof module === "object" && module.exports) module.exports = api;

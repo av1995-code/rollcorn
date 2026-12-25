@@ -344,9 +344,9 @@
     var live = S.phase === "play" || S.phase === "dead", ac = AC;
     if (muted || !ac || ac.state !== "running") { if (bed) bed.crowd.g.value = bed.air.g.value = bed.crowd.v = bed.air.v = 0; return; }
     if (!bed) { if (!live) return; try { bed = bedMake(ac); } catch (e) { bed = { crowd: { g: {}, f: {}, v: 0 }, air: { g: {}, f: {}, v: 0 } }; } }
-    var home = S.phase !== "play" || fly.at(fly.z) === "bowl" ? 1 : loudAt(fly.at(fly.z)), hush = S.phase === "play" ? fly.last ? 0.25 : clamp((Math.abs(fly.vz) + Math.abs(fly.vy)) / 6, 0.35, 1) : 1, c = live && !paused ? 0.035 * home * hush + (0.4 + 0.6 * home) * Math.min(0.20, 0.13 * mood.run + 0.07 * mood.stir + 0.13 * cheerK * clamp(1 - (now - cheerAt) / 2.2, 0, 1)) : ac && inView && teeing() ? (0.05 + 0.16 * Math.pow(gaugeNow(), 3)) * clamp(1 - (now - Math.max(lastInput, teeAt) - 12) / 4, 0, 1) : 0, a = S.phase === "play" && !paused ? 0.11 * clamp((Math.abs(fly.vz) + Math.abs(fly.vy) * 0.3 - 18) / 60, 0, 1) : 0;
+    var home = S.phase !== "play" || fly.at(fly.z) === "bowl" ? 1 : loudAt(fly.at(fly.z)), hush = S.phase === "play" ? fly.last ? 0.25 : clamp((Math.abs(fly.vz) + Math.abs(fly.vy)) / 4, 0.35, 1) : 1, c = live && !paused ? 0.035 * home * hush + (0.4 + 0.6 * home) * Math.min(0.20, 0.13 * mood.run + 0.07 * mood.stir + 0.13 * cheerK * clamp(1 - (now - cheerAt) / 2.2, 0, 1)) : ac && inView && teeing() ? (0.05 + 0.16 * Math.pow(gaugeNow(), 3)) * clamp(1 - (now - Math.max(lastInput, teeAt) - 12) / 4, 0, 1) : 0, a = S.phase === "play" && !paused ? 0.11 * clamp((Math.abs(fly.vz) + Math.abs(fly.vy) * 0.3 - 12) / 38, 0, 1) : 0;
     var near = S.phase === "play" && fly.diving ? 0.45 : 1; bed.crowd.v = lerp(bed.crowd.v, c * near, Math.min(1, dt * (near < 1 ? 14 : live ? 4 : 10))); bed.air.v = lerp(bed.air.v, a, Math.min(1, dt * 14));
-    bed.crowd.g.value = bed.crowd.v; bed.air.g.value = bed.air.v; bed.air.f.value = 260 + 20 * Math.hypot(fly.vz, fly.vy); if (live) bed.crowd.f.value = 700 + 300 * mood.run;
+    bed.crowd.g.value = bed.crowd.v; bed.air.g.value = bed.air.v; bed.air.f.value = 260 + 30 * Math.hypot(fly.vz, fly.vy); if (live) bed.crowd.f.value = 700 + 300 * mood.run;
   }
   function snare(vol, at, bright) {                    // the same noise again, cut short and thin
     var ac = audio(); if (!ready(ac)) return;
@@ -468,7 +468,7 @@
   function rookieAt(n) { return clamp(1 - n / ROOKIE.until, 0, 1); }
   function sweetHalf() { return 0.07 + 0.08 * rookieAt(played); }
   var press = null, TAP = 0.4;                           // a finger on the glass at the tee, and when it landed. The power stands still under it for as long as it can still be a tap, and then goes on from there: from then on it is the lifting that kicks, with the power it shows
-  function gaugeNow() { return 0.5 - 0.5 * Math.cos((now - teeAt - (press ? Math.min(TAP, now - press.at) : 0)) * 4.4); }
+  function gaugeNow() { return 0.5 - 0.5 * Math.cos((now - teeAt - (press ? Math.min(TAP, now - press.at) : 0)) * 3.4); }
   function goOn() { if (press) teeAt += Math.min(TAP, now - press.at); press = null; }
   var BLOW = { least: 10, most: 95 };
   // Everything the ball hits answers in the same way, in proportion to how hard it was. dv: how much the blow changed its speed, yards a
@@ -478,7 +478,7 @@
     S.freeze = S.stop = Math.max(S.freeze > 0 ? S.freeze : 0, 0.008 + ((most || 0.034) - 0.008) * e); if (S.freeze < 0.020) S.freeze = S.stop = 0; S.sink = sink || 0;
     shake = Math.max(shake, 2 + 10 * e); punch(0.15 + 0.85 * e); if (view && view.knock) view.knock(ny, nz, 0.022 * e); return e;
   }
-  function force() { return Math.hypot(fly.vy - fly.wasY, fly.vz - fly.wasZ); }
+  function force() { return 1.55 * Math.hypot(fly.vy - fly.wasY, fly.vz - fly.wasZ); }
   function punch(k, roll, lead) { if (view && !CALM) view.kick(k, roll || 0, lead || 0); }      // lead: how many yards the ball leaps ahead of the camera
   // Nothing is written on the field while the ball is up. Only the first lessons have words, in their one place on the
   // scoreboard; everything else is told by light and sound.
@@ -541,7 +541,7 @@
   // Two alike in a row go together as one charged one.
   var POWERS = { H: "REWIND", S: "AFTERBURNER", B: "SHOCKWAVE", P: "VORTEX", U: "LOCK-ON", T: "TAILWIND" };
   var TINT = { H: "#B7A4FF", S: "#FF8A2B", B: "#F3F6FA", P: "#FFCD00", U: "#FF5A48", T: "#74D4FF" };
-  var PW = { wind: 5, burn: 2.4, vortex: 8, charged: 1.6 };
+  var PW = { wind: 7, burn: 3.3, vortex: 11, charged: 1.6 };
   var usedEver = load("rollcorn-hang-used"), divedEver = load("rollcorn-hang-dived");       // power-ups used, and dives landed, ever
   function arrange() { if (pocket === "H" || !pocket) for (var i = 0; i < rack.length; i++) if (rack[i] !== "H") { var h = pocket; pocket = rack[i]; if (h) rack[i] = h; else rack.splice(i, 1); break; } }   // a rewind waits behind: the hand holds one that can be pressed
   function hasRewind() { return S.shield || pocket === "H" || rack.indexOf("H") >= 0; }
@@ -2260,7 +2260,7 @@
       S.again -= dt; wt += dt; fly.bodyStep(dt); fly.y = 0.42 + 1.1 * Math.sin(Math.PI * 0.85 * clamp(1 - S.again / S.againFull, 0, 1)); if (S.again <= 0) { S.again = 0; fly.kickOn(S.againO); }
       return;
     }
-    var raw = dt, shy = S.bestPtsWas - fly.z, inch = fly.rolling && S.bestPtsWas > 60 && shy > 0 && shy < 10 && fly.vz < 16;
+    var raw = dt, shy = S.bestPtsWas - fly.z, inch = fly.rolling && S.bestPtsWas > 60 && shy > 0 && shy < 10 && fly.vz < 10.5;
     if (inch && now - (S.beatAt || -9) > 0.55) { S.beatAt = now; tone(62, 0.16, "sine", 0.32, 44); tone(58, 0.16, "sine", 0.24, 42, 0.17); roar(0.25); }      // rolling the last few yards to the best yet: will it get there?
     if (S.grace > 0) { S.grace = Math.max(0, S.grace - raw); dt *= lerp(1, 0.1, S.grace / GRACE); }
     wt += dt;                                             // whatever happens, the punt goes by at its own speed
@@ -2268,7 +2268,7 @@
     if (!fly.grip && !fly.touch && !(fly.last && fly.last.o)) ["wind", "vortex", "burn"].forEach(function (k) { if (S[k] > 0) S[k] -= raw; });
     S.beatT -= dt;                                        // a drumline that quickens with the ball
     if (S.beatT <= 0) {
-      var len = BEAT * 2 * 28 / clamp(fly.vz, 24, 60); S.beatT += len; S.beatN += 1;
+      var len = BEAT * 2 * 20 / clamp(fly.vz, 15, 38); S.beatT += len; S.beatN += 1;
       drumline(S.beatN, len, S.fire ? 4 : fly.run > 2 ? 2 : 0, S.q > 0 || fly.run > 0 ? 1 : 0);
     }
     if (rival && !rivalBeat && !S.beatRival && S.pts > rival) {          // past the score on the challenge link, on the punt that passes it
@@ -2279,7 +2279,7 @@
     ended = null; if (fly.hold && fly.hold.spent === "late" && now - tapAt > window.RCFlight.ST.tap) fly.hold.spent = false;      // longer than any tap
     fly.step(dt, { burn: S.burn, wind: S.wind, vortex: S.vortex, reach: 1.5 });
     S.pts = Math.max(S.pts, fly.z); S.dist = S.pts; S.speed = fly.vz;
-    if (fly.last && fly.last.t < fly.last.T && Math.floor(fly.last.t / 0.2475) !== Math.floor((fly.last.t - dt) / 0.2475)) impact(0.10 + 0.25 * fly.last.t / fly.last.T, "grass");      // his feet, one stride at a time, as the picture has them
+    var feet = fly.last ? (fly.last.t - fly.last.T + 0.0575) / 0.278 : 0; if (fly.last && fly.last.t < fly.last.T && Math.floor(feet) !== Math.floor(feet - dt / 0.278)) impact(0.10 + 0.25 * fly.last.t / fly.last.T, "grass");      // his feet, one stride at a time, as the picture has them
     if (!fly.last || fly.last.T - fly.last.t >= 0.45) S.cueLast = false; else if (!S.cueLast && fly.last.tap === undefined && fly.last.t < fly.last.T) { S.cueLast = true; noise("bandpass", 700, 3000, 2.2, 0.40, 0.45, 0, 0.60); }      // and the same rising air as he gets to it: the press is on its last instant
     S.light = fly.flying && !fly.grip && !fly.rolling && !fly.last && !fly.burning ? fly.path(false) : null;      // where it is coming down, on what, and how soon
     S.aim = fly.diving ? S.light : fly.canDive() ? fly.aim() : null;             // the mark on the grass: what it would come down on if it were sent down now, and once it is on its way what it is coming down on
@@ -2288,7 +2288,7 @@
     var gd = S.aim && S.aim.o && window.RCFlight.THINGS[S.aim.o.kind]; if (fly.diving || gd && (gd.boost || gd.men === 1)) S.goldAt = S.t;
     S.teach = fly.last ? (savedEver < LEARN && fly.last.t > 0.15 && fly.last.tap === undefined ? "last" : "") : !S.learn || S.t < 0.25 || fly.grip || fly.rolling || fly.touch || !(S.t - S.goldAt < 0.35) ? "" : "hold";      // one thing at a time, and only until it has been done three times
     if (Math.floor(S.pts / MARK) > S.q) { S.q += 1; S.sceneQ = S.q; }
-    if (S.locks && !fly.diving && fly.vy < 4 && fly.home()) S.locks = 0;      // the second of a charged pair
+    if (S.locks && !fly.diving && fly.vy < 2.6 && fly.home()) S.locks = 0;      // the second of a charged pair
     setText(scoreEl, Math.floor(S.pts).toLocaleString("en-US"));
     var here = fly.at(fly.z); if (here !== S.place) { S.place = here; S.places += 1; }
     fly.road.forEach(function (e) { if (e.bar && !e.past && fly.z > e.bar) { e.past = true; S.bars += 1; } });
@@ -2312,7 +2312,7 @@
   }
   // How a landing was struck: 2 dead on, 1 near enough, 0 not at all.
   function struck(d) {
-    if (!d.late) { S.landings += 1; S.beatT = BEAT * 56 / clamp(fly.vz, 24, 60); S.beatN += (9 - S.beatN % 8) % 8;      // the landing is the first beat of the bar, and the drumline goes on from it
+    if (!d.late) { S.landings += 1; S.beatT = BEAT * 40 / clamp(fly.vz, 15, 38); S.beatN += (9 - S.beatN % 8) % 8;      // the landing is the first beat of the bar, and the drumline goes on from it
       S.hitAt = now; S.gold = 0; }
     if (!d.g) return;
     var left = d.late ? 0.055 - (now - S.hitAt) : 1; if (left < 0.02) left = 0;      // one stop to a hit: what is left of it
@@ -2338,7 +2338,7 @@
     else if (what === "close") {                           // over the returner's fingertips
       S.closes = (S.closes || 0) + 1; cheer(0.25); roar(0.25); noise("bandpass", 700, 1500, 1.4, 0.10, 0.22);
     } else if (what === "boost") {                             // something sent it on
-      S.boosts += 1; var T0 = window.RCFlight.THINGS[o.kind], hold = fly.grip && o.kind !== "drums" ? 0 : fly.grip ? 0.5 * Math.hypot(fly.wasY, fly.wasZ) : force(); if (fly.grip) S.gripV = Math.hypot(fly.wasY, fly.wasZ); blow(hold, 1, 0, { tramp: 0.75, blimp: 0.9, cart: 0.35, drums: 0.12 }[o.kind] || 0.08, o.kind === "tramp" || o.kind === "blimp" ? 0.055 : 0.040, { tramp: "tramp", blimp: "skin", punter: "leg", cart: "metal", mortars: "metal" }[o.kind]); punch(0, 0, clamp((Math.hypot(fly.vz, fly.vy) - 34) * 0.09, 0, 4)); S.chainMax = Math.max(S.chainMax, d.chain); cheer({ cart: 0.9, mortars: 0.7, runner: 0.5, blimp: 0.4, punter: 0.35 }[o.kind] || 0.1); buzz(25);
+      S.boosts += 1; var T0 = window.RCFlight.THINGS[o.kind], hold = fly.grip && o.kind !== "drums" ? 0 : fly.grip ? 0.78 * Math.hypot(fly.wasY, fly.wasZ) : force(); if (fly.grip) S.gripV = Math.hypot(fly.wasY, fly.wasZ); blow(hold, 1, 0, { tramp: 0.75, blimp: 0.9, cart: 0.35, drums: 0.12 }[o.kind] || 0.08, o.kind === "tramp" || o.kind === "blimp" ? 0.055 : 0.040, { tramp: "tramp", blimp: "skin", punter: "leg", cart: "metal", mortars: "metal" }[o.kind]); punch(0, 0, clamp((Math.hypot(fly.vz, fly.vy) - 22) * 0.11, 0, 3.4)); S.chainMax = Math.max(S.chainMax, d.chain); cheer({ cart: 0.9, mortars: 0.7, runner: 0.5, blimp: 0.4, punter: 0.35 }[o.kind] || 0.1); buzz(25);
       if (o.dive) {
         S.dived += 1; divedEver += 1; save("rollcorn-hang-dived", divedEver); 
       }
@@ -2356,7 +2356,7 @@
     } else if (what === "drum") {                          // boom, boom, boom, and each one higher than the last
       tone(70 + 14 * d.n, 0.26, "sine", 0.30, 44 + 6 * d.n); tone(196 + 38 * d.n, 0.11, "sine", 0.26, 110 + 20 * d.n); noise("bandpass", 1900, 0, 1.5, 0.36, 0.022); thud(0.24 + 0.05 * d.n); blow(24 + 9 * d.n, 1, 0, 0.12, 0.030); buzz(18); if (view) view.spray("mat", 0, 1.45, fly.z, CALM ? 4 : 12, 0, 1.1);
     } else if (what === "off") {                           // and let go of it
-      cheer(o.kind === "machine" ? 0.6 : 0.5); blow(o.kind === "drums" ? 24 + 9 * d.n : Math.hypot(fly.vy, fly.vz), 0.3, 0.95, 0, 0, o.kind === "runner" ? "boot" : "");
+      cheer(o.kind === "machine" ? 0.6 : 0.5); blow(o.kind === "drums" ? 24 + 9 * d.n : 1.55 * Math.hypot(fly.vy, fly.vz), 0.3, 0.95, 0, 0, o.kind === "runner" ? "boot" : "");
       if (o.kind === "machine") { boom(0.45); thud(0.4); noise("bandpass", 1800, 300, 1.6, 0.50, 0.24); roar(0.5); buzz([20, 10, 30]); if (view) view.puff(0, 1.9, o.z + 0.6, 14, fly.vz * 0.35, 0.42, [0.10, 0.10, 0.11]); }
       else if (o.kind === "drums") { boom(0.5); roar(0.7); }
       else { buzz(20); boom(0.2); roar(0.8); spray("turf", 22, 0.2); spray("dust", 6, 0.3); }
@@ -2372,7 +2372,7 @@
     else if (what === "lock") { S.sq = 0.5; noise("bandpass", 900, 2200, 2, 0.10, 0.25); }
     else if (what === "bounce") {
       if (d.dive) { boom(0.45); if (view) { view.spray("turf", 0, 0.1, fly.z, 34, fly.speed, 2); view.spray("dust", 0, 0.2, fly.z, 10, fly.speed); } }
-      blow(force(), 1, 0, 0.10, 0.018, "grass"); spray("turf", clamp(d.hard * 0.7, 5, 30), 0.1); spray("dust", clamp(d.hard / 6, 1, 7), 0.15); if (view) view.mark(fly.z, clamp(d.hard / 26, 0.35, 1.1), 0.5);
+      blow(force(), 1, 0, 0.10, 0.018, "grass"); spray("turf", clamp(d.hard * 1.1, 5, 30), 0.1); spray("dust", clamp(d.hard / 4, 1, 7), 0.15); if (view) view.mark(fly.z, clamp(d.hard / 17, 0.35, 1.1), 0.5);
     } else if (what === "thud") { blow(force() + 40, 0.3, -0.95, 0.35, 0.045, "body"); boom(0.4); noise("bandpass", 700, 260, 1.2, 1.0, 0.14); spray("dust", 12, 0.8); buzz(40); }
     else if (what === "corn") {
       S.combo += 1; noise("bandpass", 2300 + 60 * Math.min(S.combo, 12), 0, 3, 0.10, 0.035); buzz(8);

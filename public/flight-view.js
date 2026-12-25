@@ -1901,8 +1901,8 @@
       var m = manOf(g), n = Math.floor(g.look * 32), S = big * gearOf(n).tall, home = g.team === "home", r = hash(g.look * 57.3), sq = r < 0.62, v, back, p, yaw, what, ox = 0, z1 = 0, z;
       if (m.k === undefined) { m.u = g.ph / 6.2832; m.k = g.v > 1 ? 1 : 0; } m.k += ((g.v > 0.8 && !m.now ? 1 : 0) - m.k) * (1 - Math.exp(-play.dt * 0.25 * g.v));      // they close up as they run, and never so quickly that it spoils a stride
       if (!home) { ox = lerp(1.10, 0.75, m.k); z1 = lerp(sq ? 2.45 : 1.6, 1.45, m.k); }
-      z = glide(m, g.z + z1, g.v, 10); v = Math.abs(m.gv); back = settled(m, !home && v > 0.3 && v < (m.now ? 5.6 : 4.8) && play.vz * 0.4 < (m.now ? 6 : 5), 0.4);
-      if (v < 0.35) { what = "wait"; p = ready(play.t, g.look * 9, sq ? 0.22 : 0, sq && !home ? 0.45 : 0); yaw = home ? sq ? 0.25 : 1.2 + 1.6 * r : sq ? Math.PI - 0.25 : 2.2 + r; if (g.v > 0.1 || g.z - play.z < 70 + play.vz * 0.35 && g.z < g.end && play.vz > 14) yaw *= 0.3; }      // the ball is nearly there: they turn to go
+      z = glide(m, g.z + z1, g.v, 10); v = Math.abs(m.gv); back = settled(m, !home && v > 0.3 && v < (m.now ? 5.6 : 4.8) && play.vz * 0.6 < (m.now ? 6 : 5), 0.4);
+      if (v < 0.35) { what = "wait"; p = ready(play.t, g.look * 9, sq ? 0.22 : 0, sq && !home ? 0.45 : 0); yaw = home ? sq ? 0.25 : 1.2 + 1.6 * r : sq ? Math.PI - 0.25 : 2.2 + r; if (g.v > 0.1 || g.z - play.z < 70 + play.vz * 0.5 && g.z < g.end && play.vz > 9) yaw *= 0.3; }      // the ball is nearly there: they turn to go
       else { p = going(m, S); what = m.leg; yaw = back ? Math.PI - 0.15 : 0; }
       play1(m, what, p, g.x + ox, 0, z, yaw, home ? HOME : AWAY, n, { eyes: v > 0.35 ? 0.85 : 1, w: 14, spin: 8, go: v < 0.35 ? undefined : m.go }); return m;
     }
@@ -1911,7 +1911,7 @@
     function pulls(f) { return f.diving ? f.diving.by ? K.G + K.DV.pull : 0 : K.G; }
     function high(f, t) { var a = pulls(f), q = f.diving && a ? clamp((K.DV.most + f.vy) / a, 0, t) : t; return f.rolling ? 0.4 : f.y + f.vy * q - a * q * q / 2 - (t - q) * K.DV.most; }
     function downTo(f, h) { var a = pulls(f), d = f.y - h, q, e; if (f.rolling || d <= 0 && f.vy <= 0) return 0; if (!a) return d / Math.max(1, -f.vy); q = f.vy * f.vy + 2 * a * d; if (q < 0) return -1; q = (f.vy + Math.sqrt(q)) / a; if (f.diving) { e = Math.max(0, (K.DV.most + f.vy) / a); if (q > e) q = e + (high(f, e) - h) / K.DV.most; } return q; }
-    function due(z, f) { var e = (z - f.z) / Math.max(9, f.vz); return [e, high(f, Math.max(0, e))]; }
+    function due(z, f) { var e = (z - f.z) / Math.max(6, f.vz); return [e, high(f, Math.max(0, e))]; }
     // The returner: he drifts under it, hands up at the last moment, or goes up for one that is over his head
     function catcher(o, f, caught, age) {
       var m = manOf(o), n = Math.floor(o.look * 32), S = big * gearOf(n).tall, z = glide(m, o.z, caught || o.done ? 0 : o.v || 0, 9), v = Math.abs(m.gv), q = due(o.z - 0.5, f), e = q[0], y = q[1], far = o.z - f.z, p, what, yaw = Math.PI, d, k, w = 18, y0 = 0; if (m.act === "") m.u = o.ph / 6.2832;
@@ -2012,11 +2012,11 @@
     // The one who comes running for the last kick. b: what the rules say of him: when he gets there (T, and t so far), where he kicks from (z), who has the ball if a returner has it (o), and whether the button was pressed in time
     // (hit) or not (miss). He runs in at ten yards a second, slows into one long step, plants his foot and kicks. Too early or too late, or if he is to hit the man who has it, he runs on through, slows, and stands
     function lastman(b, f, s) {
-      var m = manOf(b), left = b.T - b.t, dt = play.dt, c = 0.82, e = 0.57, G1 = { tall: 1, bulk: 0.75, w: 20, spin: 12, eyes: 0 }, p, D, u, v; if (m.gz === undefined) { v = 10 / big; u = Math.min(v / strideOf(v).C, 2.35); m.gz = -(b.o ? 10 * left : 2.05 + (left - 0.34 + dt) * 10); m.gv = 10; m.yaw = 0.963; m.u = 0.10 - u * (Math.max(0, left - 0.34) + dt); }      // m.gz: how far along his way he is; 0 is there
+      var m = manOf(b), left = b.T - b.t, dt = play.dt, c = 0.82, e = 0.57, G1 = { tall: 1, bulk: 0.75, w: 20, spin: 12, eyes: 0 }, p, D, u, v; if (m.gz === undefined) { v = 7.8 / big; u = Math.min(v / strideOf(v).C, 2.35); m.gz = -(b.o ? 7.8 * left : 2.05 + (left - 0.34 + dt) * 7.8); m.gv = 7.8; m.yaw = 0.963; m.u = 0.10 - u * (Math.max(0, left - 0.34) + dt); }      // m.gz: how far along his way he is; 0 is there
       if (b.o || b.miss) {
-        if (m.z0 !== undefined) { m.gz = (m.H[1] - b.z) / e; u = clamp(((m.u1 === undefined ? -0.34 : m.u1) + 0.34) / 0.22, 0, 1); m.gv = lerp(7, 3.4, u); m.u = 0.75 + 0.75 * u; m.sv = undefined; m.soft = true; m.z0 = undefined; } v = left > 0 && !m.soft ? b.o ? 10 : Math.max(m.gv, 7) : Math.max(0, m.gv - (m.soft ? 4.5 : 11) * dt); m.gv = v; m.went = v * dt; m.gz += m.went; D = m.gz;
+        if (m.z0 !== undefined) { m.gz = (m.H[1] - b.z) / e; u = clamp(((m.u1 === undefined ? -0.34 : m.u1) + 0.34) / 0.22, 0, 1); m.gv = lerp(7, 3.4, u); m.u = 0.75 + 0.75 * u; m.sv = undefined; m.soft = true; m.z0 = undefined; } v = left > 0 && !m.soft ? b.o ? 7.8 : Math.max(m.gv, 7) : Math.max(0, m.gv - (m.soft ? 4.5 : 11) * dt); m.gv = v; m.went = v * dt; m.gz += m.went; D = m.gz;
         if (v > 0.5) { p = running(strideBy(m, m.went, big), m.sv); p.neck[2] += 0.10; play1(m, "run", p, -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1); } else play1(m, "wait", ready(play.t, b.num, 0, 0), -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1);
-      } else if (left > 0.34 && m.z0 === undefined) { D = -(2.05 + (left - 0.34) * 10); m.went = Math.max(0, D - m.gz); m.gz = D; m.gv = 10; play1(m, "run", running(strideBy(m, m.went, big), m.sv), -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1); }
+      } else if (left > 0.34 && m.z0 === undefined) { D = -(2.05 + (left - 0.34) * 7.8); m.went = Math.max(0, D - m.gz); m.gz = D; m.gv = 7.8; play1(m, "run", running(strideBy(m, m.went, big), m.sv), -0.35 + c * D, 0, b.z + e * D, 0.963, HOME, b.num, G1); }
       else {                                               // not pressed yet: his leg stays back, and goes through the moment it is
         u = b.hit || !f.last ? -left : Math.min(-left, -0.10); m.u1 = m.u1 === undefined ? -0.34 : Math.min(u, m.u1 + 3 * dt); D = into(m, 0, Math.max(-0.34, Math.min(-left, 0))); v = 0.963 * (1 - step2(-0.34, -0.12, -left)); G1.feet = 3;
         play1(m, "swing", m.u1 < 0 ? kicking(1 + m.u1 / 0.34) : follow(m.u1), -0.35 + c * D, 0, b.z + e * D, v, HOME, b.num, G1);
@@ -2024,7 +2024,7 @@
       return m;
     }
     function tackler(g, i, o, f) {
-      var m = manOf(g), n = Math.floor(g.look * 32), S = big * gearOf(n).tall, s = g.x < 0 ? 1 : -1, has = f.grip && f.grip.o === o, p, k, x, y, z, t = g.t || 0, v = f.grip ? f.grip.v || 15 : 15, reach = 2.7 / Math.max(10, v), hold = 0.17, who = WHO.get(o), W = who && who[0], c, d;
+      var m = manOf(g), n = Math.floor(g.look * 32), S = big * gearOf(n).tall, s = g.x < 0 ? 1 : -1, has = f.grip && f.grip.o === o, p, k, x, y, z, t = g.t || 0, v = f.grip ? f.grip.v || 10 : 10, reach = 2.7 / Math.max(8, v), hold = 0.17, who = WHO.get(o), W = who && who[0], c, d;
       if (m.fall) { m.fall.step(play.dt); m.fall.draw(STAR, n); return [m.fall.at[0], m.fall.at[2]]; }
       if (!g.t) { k = has ? clamp(1.4 - Math.abs(g.z - f.z) / 14, 0, 1) : 0; k = m.low = (m.low || 0) + clamp(k - (m.low || 0), -6 * play.dt, 6 * play.dt); p = between(idling(play.t * (1 + 0.1 * i) + g.look * 9, (n + i) % 3), ready(play.t, g.look * 9, 0.10 + 0.5 * k, 0.25 + 0.4 * k), step2(0, 0.6, k)); play1(m, "wait", p, g.x, 0, g.z, Math.PI - s * 0.35 * k, STAR, n, { bulk: 0.7 }); return [g.x, g.z]; }
       // he drives off one leg, low, arms out at the runner's waist; gets hold of him for a moment; and is thrown off
@@ -2032,7 +2032,7 @@
       p = lunging(k, t < reach ? 0 : clamp((t - reach) / 0.05, 0, 1)); d = step2(0.62, 1, k);
       if (d > 0) [[xr + s * 0.02, 1.20, zr + 0.30], [xr + s * 0.26, 1.42, zr - 0.24]].forEach(function (q, j) { j = s > 0 ? j : 1 - j; var h = inOwn(c, S, q[0] - x, 0, q[2] - z); p.hand[j] = mix3([0, 0, 0], p.hand[j], 1 - d, [h[0], (q[1] - y) / S, h[1]], d, p.neck, 0); p.pole[j] = [j ? 0.7 : -0.7, 0.35, -0.2]; });      // one hand to the front of his hip, the other round behind him
       play1(m, "dive", p, x, y, z, c, STAR, n, { bulk: 0.7, w: 30, spin: 20, eyes: 0 });
-      if (t > reach && W && !m.hit1) { m.hit1 = true; W.jolt = 1; W.side = s; } if (t > reach + hold) { m.fall = Fall(m, [-s * 1.6, 0.9, Math.min(6.5, v * 0.40)], -0.9); } return [x, z];
+      if (t > reach && W && !m.hit1) { m.hit1 = true; W.jolt = 1; W.side = s; } if (t > reach + hold) { m.fall = Fall(m, [-s * 1.6, 0.9, Math.min(6, v * 0.55)], -0.9); } return [x, z];
     }
     // a place in the field's own yards, x to the side and z up the field from him, as a man sees it who faces yaw: [to his right, ahead], in his own yards
     function inOwn(yaw, S, x, y, z) { var c = Math.cos(yaw), n = Math.sin(yaw); return [(x * c - z * n) / S, (x * n + z * c) / S]; }
@@ -2514,7 +2514,7 @@
     var cam = { x: 0, y: 3, z: -8 }, trail = [], mark = { on: 0, left: -1 }, PACE = K.ST && K.ST.clean || 0.11, NEARER = { punter: 0.9, runner: 0.9, machine: 1.6, cart: 2.1, mortars: 2.6 }, lastTrail = 0, was = {}, knock = [0, 0], real = 0, boot = null, LEFT = -46;      // LEFT: how far back up the field anything can still be in the picture
     // The camera while the ball is up. base, fast: how far off it stands, and how much farther behind a fast ball; tall: the same on a phone held upright, where it also looks more down the field, or what is coming would be seen too late;
     // up, low: where on the screen the ball may be at its highest, and the grass under it at its lowest; out, in, dive: how fast it draws back, comes in again, and leans in with a dive (to lean times as far); keep: how soon it forgets a high hop; ahead: how far ahead of the ball it looks, in seconds
-    var AIR = V.air = { base: 9.6, fast: 3.4, yaw: 0.60, gx: -0.56, tall: { base: 10.5, fast: 4.5, yaw: 0.94, gx: -0.62 }, up: 0.64, low: -1.15, out: 2.8, in: 1.0, dive: 3, lean: 0.78, keep: 1, ahead: 0.16 };
+    var AIR = V.air = { base: 12, fast: 4.4, yaw: 0.60, gx: -0.56, tall: { base: 13, fast: 5.6, yaw: 0.94, gx: -0.62 }, up: 0.64, low: -1.15, out: 2.2, in: 0.7, dive: 2.2, lean: 0.84, keep: 0.7, ahead: 0.22 };
     // From one step to the next the path can find a thing and lose it again. The mark believes a change of mind only when it has lasted, or it would flicker between gold and white; and where it wavers between a thing and the grass, it is the thing
     function steady(a, step) {
       var o = mark.a; if (!a || !o || (a.o || 0) === (o.o || 0)) { mark.a = a; mark.doubt = a && o && !o.o ? Math.max(0, (mark.doubt || 0) - step / 2) : 0; return a; }
@@ -2749,7 +2749,7 @@
       // The camera stands on the near sideline and looks across the field and a little downfield, so the ball crosses the picture
       // from left to right and what it is coming to is ahead of it. Each shot is set by what is where in the frame: the spot on
       // the grass under the ball sits at (gx, gy), and it backs off (dd) until the ball fits as well.
-      var fast = clamp((f.speed - 28) / 45, 0, 1), tall = asp < 1, q = {}, by0 = Math.max(0, f.y), snapTo = cam.cut || cam.dd === undefined, k0;
+      var fast = clamp((f.speed - 18) / 28, 0, 1), tall = asp < 1, q = {}, by0 = Math.max(0, f.y), snapTo = cam.cut || cam.dd === undefined, k0;
       q.sy = 0.47; q.pitch = -0.045; q.ay = 0;
       // Where he stands at the tee. The still picture that waits there while all this loads (hang-time.js, SHOTS) is cut to the window out of its middle. So the camera keeps to one place for every window of a kind, upright,
       // nearly square or wide: a wider one shows more to the sides, a taller one more above and below, and nothing moves when the real picture takes over. gx and gy are shares of the picture: that is why they go by its shape.
@@ -2871,7 +2871,7 @@
       function under(c, k) { return [c[0] * lamp[0] * k, c[1] * lamp[1] * k, c[2] * lamp[2] * k]; }
       function tone(o) {                                   // a man's ring: red if he would stop the ball when they meet, none at all if it will be going too fast for him, gold only when it is on fire. In the last six tenths it no longer changes
         if (f.hot && f.z < o.z) return GOLD; var eta = (o.z - f.z) / Math.max(5, f.vz), pv;
-        if (o.easy === undefined || eta > 0.6) { pv = f.vz * Math.exp(-f.dragNow() * Math.max(0, eta)); if (s.light && !s.light.o && s.light.z < o.z - 2) pv *= 0.74; o.easy = f.z < o.z && pv > K.HOT + 2; }
+        if (o.easy === undefined || eta > 0.6) { pv = f.vz * Math.exp(-f.dragNow() * Math.max(0, eta)); if (s.light && !s.light.o && s.light.z < o.z - 2) pv *= 0.74; o.easy = f.z < o.z && pv > K.HOT + 1.3; }
         return o.easy ? null : RED;
       }
       function ring(o, r, c) {
@@ -3031,7 +3031,7 @@
 
       if (s.mode === "tee" && s.angle !== undefined) {        // the angle, as the path the ball would start out on
         var ga = s.angle * Math.PI / 180, gv = (K.LEG.least + K.LEG.more * 0.86) * (1 + 0.30 * f.up.leg);
-        for (i = 1; i < 30; i++) { var gt = i * 0.042, gy = 1.5 + Math.sin(ga) * gv * gt - K.G / 2 * gt * gt; if (gy > 0.1) fx(0, gy, f.z + 0.8 + Math.cos(ga) * gv * gt, 0.12 - i * 0.002, 0, [1.7, 1.05, 0.10], 0.95 - i / 34, 0); }
+        for (i = 1; i < 30; i++) { var gt = i * 0.064, gy = 1.5 + Math.sin(ga) * gv * gt - K.G / 2 * gt * gt; if (gy > 0.1) fx(0, gy, f.z + 0.8 + Math.cos(ga) * gv * gt, 0.12 - i * 0.002, 0, [1.7, 1.05, 0.10], 0.95 - i / 34, 0); }
       }
 
       // ---- the ball: a spiral, nose along its path, and what follows it
@@ -3069,13 +3069,13 @@
       if (!(s.safe > 0 && s.mode === "fly" && !s.fire && Math.sin(t * 28) > 0.55 && s.safe < 1.2)) put(M.ball, pressed(ax1, rad), pressed(ax2, rad), pressed(dir, lenb), bx, by, bzz - oz, s.mode === "fly" && !s.fire ? skin[0].map(function (q) { return Math.min(1, q * (1 + 0.7 * clamp((cam.dd - 14) / 8, 0, 1))); }) : skin[0], 3, gc, heat + skin[2]);
       if (s.mode === "fly" && !(s.fire || s.burn)) bigger *= sp0 >= 0 || inArm ? 0 : step2(0.12, 0.40, f.t); if (gk > 0) trail.length = 0;      // no glow round it while a man has it, and no trail till it is well away from him
       if (s.mode === "fly") {
-        if (sp0 >= 0) trail.length = 0; else if (wdt > 0) { var tlen = trail.length; trail.now = (trail.now || 0) + wdt; if (tlen > 1 && trail[tlen - 1][4] - trail[tlen - 2][4] < 0.0155) trail.pop(); trail.push([bx, by, bzz, s.gold || 0, trail.now]); while (trail.length > 48 || trail.now - trail[0][4] > 0.12) trail.shift(); }      // sixty points a second at most, however fast the screen is
+        if (sp0 >= 0) trail.length = 0; else if (wdt > 0) { var tlen = trail.length; trail.now = (trail.now || 0) + wdt; if (tlen > 1 && trail[tlen - 1][4] - trail[tlen - 2][4] < 0.0155) trail.pop(); trail.push([bx, by, bzz, s.gold || 0, trail.now]); while (trail.length > 48 || trail.now - trail[0][4] > 0.17) trail.shift(); }      // sixty points a second at most, however fast the screen is
         fx(0, f.y, f.z, 1.5 * bigger, 0, [0.7, 0.8, 1], 0.02 * clamp((f.y - 0.4) / 2.6, 0, 1), 0);
         var hotBall = s.fire || s.burn, tc = hotBall ? [1.5, 0.55, 0.10] : f.diving ? [1.0, 0.98, 0.90] : [0.62, 0.70, 0.85], tw = bigger * (hotBall ? 0.30 : f.diving ? 0.15 : 0.12 + 0.05 * fast), tA = hotBall ? 0.80 : f.diving ? 0.62 : 0.30 + 0.26 * fast;
-        for (i = 2; i < trail.length; i++) { var p0 = trail[i - 2], p1 = trail[i], ago = trail.now - p1[4], g = clamp(1 - ago / 0.12, 0, 1), ax0 = [p1[0] - p0[0], (p1[1] - p0[1]) * 1.1, (p1[2] - p0[2]) * 1.1], mx = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2], g9 = hotBall ? 0 : p0[3], t9 = g9 ? [1.45, 0.86, 0.16] : tc, w9 = tw * (g9 > 1 ? 1.3 : 1), a9 = (g9 ? Math.max(tA, g9 > 1 ? 0.75 : 0.58) : tA) * (hotBall ? 1 : lerp(0.12, 1, clamp(ago / 0.040, 0, 1)));      // gold from where it was struck to the next landing, a little wider and with a brighter heart for one dead on; and faint for the last yards, so that the ball stands clear of it
+        for (i = 2; i < trail.length; i++) { var p0 = trail[i - 2], p1 = trail[i], ago = trail.now - p1[4], g = clamp(1 - ago / 0.17, 0, 1), ax0 = [p1[0] - p0[0], (p1[1] - p0[1]) * 1.1, (p1[2] - p0[2]) * 1.1], mx = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2], g9 = hotBall ? 0 : p0[3], t9 = g9 ? [1.45, 0.86, 0.16] : tc, w9 = tw * (g9 > 1 ? 1.3 : 1), a9 = (g9 ? Math.max(tA, g9 > 1 ? 0.75 : 0.58) : tA) * (hotBall ? 1 : lerp(0.12, 1, clamp(ago / 0.040, 0, 1)));      // gold from where it was struck to the next landing, a little wider and with a brighter heart for one dead on; and faint for the last yards, so that the ball stands clear of it
           fx(mx[0], mx[1], mx[2], w9 * (0.35 + 0.65 * g), 3, t9, a9 * g * g * 0.62, 0, ax0); fx(mx[0], mx[1], mx[2], w9 * (g9 > 1 ? 0.45 : 0.28) * g, 3, [1.3, 1.25, 1.1], a9 * g * g * (g9 > 1 ? 0.75 : 0.5), 0, ax0); }
         if (s.fire || s.burn) {                            // a ball on fire: charred leather in a few torn tongues that stream back along its path, and a thread of soot
-          var vl = Math.max(1, Math.hypot(f.vx || 0, f.vy, f.vz)), bk = [(f.vx || 0) / vl, f.vy / vl, f.vz / vl], tl = bigger * (1.55 + 0.012 * Math.min(60, vl));
+          var vl = Math.max(1, Math.hypot(f.vx || 0, f.vy, f.vz)), bk = [(f.vx || 0) / vl, f.vy / vl, f.vz / vl], tl = bigger * (1.55 + 0.018 * Math.min(40, vl));
           for (i = Math.max(1, trail.length - 40); i < trail.length - 6; i += 3) { var p0 = trail[i], g = i / trail.length, ag = (trail.length - i) / 40; fx(p0[0], p0[1] + 0.30 * ag, p0[2], bigger * (0.22 + 0.42 * ag), 17, [0.030, 0.028, 0.027], 0.40 * g * (1 - ag), 1, seat(p0[0], p0[1], p0[2])); }
           var tc = unit([cx - bx, cy - by, oz - bzz]), pr = unit(cross(bk, tc));       // toward the camera, and across the path as the camera sees it
           // each tongue: across (balls), toward the camera, where it is rooted along the ball, how long, how wide, how hot

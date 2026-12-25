@@ -43,7 +43,7 @@ test("on fire: enough clean hits in a row, through the next thing in its way; a 
 function put(f, kind, z) { var o = { kind: kind, z: z, x: 0, y: 0, jy: 0, t: 0, done: false, look: 0.4, ph: 0 }; f.obs.push(o); return o; }
 test("the order at the end: the last kick, then a rewind, then a second kick, then it is over", function () {
   var cc = game({ "rollcorn-hang-struck": "9" }).cc, g = bare(cc), S = g.S, f = g.f; cc.kit("H"); f.y = 6; f.vy = -9; f.vz = 22; f.dives = 0; put(f, "returner", f.z + 22 * f.toGrass()); go(cc, function () { return f.last; }); assert(!S.back, "it was rewound before anybody had gone for him"); cc.kit("TH"); cc.use(); assert(!(S.wind > 0), "a power-up was spent while he had the ball");
-  go(cc, function () { return S.back; }); assert.strictEqual(S.phase, "play"); go(cc, function () { return !S.back; }); assert(f.flying && f.vz >= 25, "not flying again");
+  go(cc, function () { return S.back; }); assert.strictEqual(S.phase, "play"); go(cc, function () { return !S.back; }); assert(f.flying && f.vz >= 20, "not flying again");
   cc = game({ "rollcorn-hang-struck": "9" }).cc; g = bare(cc); S = g.S; f = g.f; f.y = 0.5; f.vy = 0; f.rolling = true; f.vz = 3; go(cc, function () { return S.phase !== "play"; }); assert.strictEqual(S.cause, "Rolled dead"); assert(S.t < 30);
 });
 test("on the field there are no words, and the scoreboard says one thing at a time", function () {
