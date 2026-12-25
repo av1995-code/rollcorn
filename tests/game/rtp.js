@@ -8,6 +8,7 @@
 //             number of pulls in a third of the time, with a new player starting in each
 //   --hot     how often the machine runs hot, as play makes it (default play; see HOT below)
 //   --game    another copy of the game to measure (default public/hang-time.js)
+//   --show 1  draw the confetti and the scoreboard too, as play does (slower; the return is the same)
 // Prints the return at each stake and exits 1 if the machine's return is outside 94.5-95.5% at any of them.
 // It also prints a row "1-3": a player who stakes 3 only when two wins in a row are showing ("2 WINS IN A ROW") and 1
 // otherwise, with hot pulls off, and exits 1 if that player's return is over 96% (the cue must not beat the machine).
@@ -26,7 +27,7 @@
 var path = require("path"), cp = require("child_process");
 var harness = require("./harness");
 
-var args = process.argv.slice(2), opt = { pulls: 2000000, stakes: "1,2,3,1-3", split: "3", hot: "play", game: "", worker: "" };
+var args = process.argv.slice(2), opt = { pulls: 2000000, stakes: "1,2,3,1-3", split: "3", hot: "play", game: "", worker: "", show: "" };
 for (var a = 0; a < args.length; a++) {
   var m = /^--(\w+)(?:=(.*))?$/.exec(args[a]);
   if (!m || !(m[1] in opt)) { console.error("unknown argument " + args[a]); process.exit(2); }
@@ -44,6 +45,7 @@ if (HOT === undefined) { console.error("--hot is play, heavy or none"); process.
 function run(stake, swap) {                                 // swap: the "1-3" player, who stakes 3 only on two wins in a row
   var H = harness({}, opt.game ? { game: path.resolve(opt.game) } : {}), cc = H.cc, ui = cc.slot(), X = cc.slots();
   if (typeof cc.settleNow !== "function") throw new Error("the game has no settleNow hook");
+  if (cc.quiet && !opt.show) cc.quiet();                    // no confetti, popcorn or scoreboard: they pay nothing, and are half the time a pull takes
   var SLOTS = X.SLOTS, BOOSTS = X.BOOSTS, spinWorth = SLOTS.rtp * SLOTS.stake;
   var period = 2 * Math.PI / (X.KICK.rate || 4.6);           // one swing of the bonus kick's gauge, in seconds
   var POWER = { "REWIND": "helmet", "AFTERBURNER": "superPunt", "SHOCKWAVE": "blockers", "VORTEX": "magnet", "LOCK-ON": "wide", "TAILWIND": "wind" };
@@ -101,7 +103,7 @@ var jobs = [];
 STAKES.forEach(function (b) { for (var k = 0; k < SPLIT; k++) jobs.push(b); });
 Promise.all(jobs.map(function (b) {
   return new Promise(function (done, fail) {
-    var c = cp.spawn(process.execPath, [__filename, "--worker", b === "1-3" ? "swap" : "1", "--stakes", b === "1-3" ? "1" : String(b), "--pulls", String(Math.ceil(PULLS / SPLIT)), "--hot", opt.hot].concat(opt.game ? ["--game", opt.game] : [])), out = "", err = "";
+    var c = cp.spawn(process.execPath, [__filename, "--worker", b === "1-3" ? "swap" : "1", "--stakes", b === "1-3" ? "1" : String(b), "--pulls", String(Math.ceil(PULLS / SPLIT)), "--hot", opt.hot, "--show", opt.show].concat(opt.game ? ["--game", opt.game] : [])), out = "", err = "";
     c.stdout.on("data", function (d) { out += d; }); c.stderr.on("data", function (d) { err += d; });
     c.on("close", function (code) { if (code) fail(new Error("stake " + b + ": " + (err || out).trim())); else done(JSON.parse(out)); });
   });

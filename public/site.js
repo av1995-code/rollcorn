@@ -630,17 +630,17 @@
       var d = new Date(); d.setDate(d.getDate() - back);      // calendar days: a day is not always 24 hours (daylight saving)
       return "rollcorn-hang-day-" + d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
     };
-    var best = num("rollcorn-hang-bestscore"), spins = num("rollcorn-hang-spins"), pot = num("rollcorn-hang-pot");
+    var best = num("rollcorn-hang-bestyards2") || num("rollcorn-hang-bestyards"), spins = num("rollcorn-hang-spins"), pot = num("rollcorn-hang-pot");
     if (num("rollcorn-hang-played") || best) {
       var last = get("rollcorn-hang-spinday"), parts = [];
-      if (last !== dayKey(0)) {
+      if (best) parts.push("Your best is " + count(best, "yard", "yards") + ".");
+      if (last !== dayKey(0) && last !== dayKey(-1)) {
         var run = last === dayKey(1) ? Math.min(99, num("rollcorn-hang-streak") + 1) : 1;
-        parts.push((run > 1 ? "Day " + run + " in a row: " : "Today: ") + Math.min(7, 2 + run) + " free spins are waiting.");
+        parts.push((run > 1 ? "Day " + run + ": " : "Today: ") + Math.min(7, 2 + run) + " spins are waiting.");
       } else if (spins) {
         parts.push(count(spins, "spin is", "spins are") + " waiting.");
       }
-      if (pot >= 300) parts.push("The jackpot is at " + pot.toLocaleString("en-US") + ".");
-      else if (best) parts.push("Your best is " + best.toLocaleString("en-US") + ".");
+      if (pot >= 1000) parts.push("The jackpot is at " + pot.toLocaleString("en-US") + ".");
       if (parts.length) band.textContent = parts.join(" ");
     }
   }

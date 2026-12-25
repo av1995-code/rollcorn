@@ -16,7 +16,7 @@ var fs = require("fs"), vm = require("vm"), path = require("path");
 var GAME = path.join(__dirname, "../../public/hang-time.js");
 module.exports = function (init, opts) {
   opts = opts || {};
-  var store = Object.assign({}, init || {});
+  var store = Object.assign({ "rollcorn-hang-struck": "9", "rollcorn-hang-saved": "9" }, init || {});
   var listeners = {};
   function on(target) { return function (type, fn) { (listeners[target + ":" + type] = listeners[target + ":" + type] || []).push(fn); }; }
   function fire(target, type, ev) { (listeners[target + ":" + type] || []).forEach(function (fn) { fn(ev || { preventDefault: function () {}, target: {} }); }); }
@@ -65,7 +65,7 @@ module.exports = function (init, opts) {
     key: function (i) { return Object.keys(store)[i]; }, get length() { return Object.keys(store).length; }
   };
   var win = {
-    addEventListener: on("window"), matchMedia: function () { return { matches: false }; }, devicePixelRatio: 2, innerWidth: 1200, innerHeight: 900,
+    addEventListener: on("window"), matchMedia: function (q) { return { matches: !!opts.calm && /reduced-motion/.test(q) }; }, devicePixelRatio: 2, innerWidth: 1200, innerHeight: 900,
     requestAnimationFrame: function (f) { rafs.push(f); }
   };
   var audioMade = { buffers: 0, sources: 0 };

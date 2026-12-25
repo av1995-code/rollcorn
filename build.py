@@ -1825,11 +1825,25 @@ def render_merch(sports, common):
         footer="      " + DISCLAIMER)
 
 
+def town_files():
+    """Where the models of the town are, for the thread that builds them: the worker, the kit, then each file of models with the
+    light that tools/bake_town.js traced for it."""
+    def at(name):
+        return "%s?v=%s" % (name, fingerprint(name))
+    out = [at("street-work.js"), at("town.js"), at("town-index.js")]
+    for p in sorted(PUBLIC.glob("town-*.js")):
+        if p.name == "town-index.js":
+            continue
+        light = p.name.replace("town-", "light-", 1)
+        out.append(at(p.name) + (" " + at(light) if (PUBLIC / light).exists() else ""))
+    return "|".join(out)
+
+
 def render_game(sports, items):
     """Hang Time, the punt game: a fixed page plus public/hang-time.js, and a way back to the news."""
     newest = [it for it in items if on_topic(it)][:4] or items[:4]
     body = fill((ROOT / "pages" / "hang-time.html").read_text(encoding="utf-8"),
-                {"js": fingerprint("hang-time.js"), "flight": fingerprint("flight.js"), "athlete": fingerprint("athlete.js"), "view": fingerprint("flight-view.js"), "headlines": "".join(story(it, kicker=True) for it in newest)})
+                {"js": fingerprint("hang-time.js"), "flight": fingerprint("flight.js"), "athlete": fingerprint("athlete.js"), "town": fingerprint("town.js"), "street": fingerprint("street.js"), "route": fingerprint("route.js"), "town_files": town_files(), "view": fingerprint("flight-view.js"), "headlines": "".join(story(it, kicker=True) for it in newest)})
     return shell(
         sports, current="game", title="Hang Time: the %s punt game" % SITE["name"],
         description="How far can you punt it? A free punting game from %s." % SITE["name"],

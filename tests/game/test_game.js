@@ -4,6 +4,7 @@
 process.env.TZ = "America/Chicago";
 var assert = require("assert"), path = require("path"), fs = require("fs"), vm = require("vm"), cp = require("child_process");
 var harness = require("./harness");
+var FLY = require("../../public/flight.js"), cityLong = FLY.LONG;      // the places past the stadium, and how many yards there are of each
 
 var tests = [];
 function test(name, fn) { tests.push([name, fn]); }
@@ -71,14 +72,14 @@ test("a new field every punt: the first thing, the order, the mix and the night 
 });
 
 // ---------- the distance game
-function fresh() { return harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today }); }
+function fresh(more) { return harness(Object.assign({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-dived": "40", "rollcorn-hang-spinday": today }, more)); }
 test("drills: three at a time; one done pays and is replaced, three make a rank with two spins, and it is all saved", function () {
   var H = fresh(), cc = H.cc; toPlay(cc);
-  assert.deepStrictEqual(Array.from(cc.drills().on, function (d) { return d.id; }), ["far", "tramp", "cart"]);
+  assert.deepStrictEqual(Array.from(cc.drills().on, function (d) { return d.id; }), ["far", "dive", "tramp"]);
   var S = cc.state(), spins = cc.spins(0);
-  S.tramps = 2; S.pts = 260; S.got = 0; keepUp(cc, 2);
+  S.dived = 2; S.pts = 260; S.got = 0; keepUp(cc, 2);
   assert(cc.drills().stars === 2 && S.got >= 30, "two drills done, " + cc.drills().stars + " counted");
-  S.carts = 1; keepUp(cc, 2);
+  S.tramps = 2; keepUp(cc, 2);
   assert(cc.drills().rank === 1 && cc.drills().stars === 0 && cc.spins(0) >= spins + 2, "no promotion");
   land(cc);
   var on = cc.drills().on, ids = Array.from(on, function (d) { return d.id; });
@@ -91,7 +92,7 @@ test("start: the page opens ready to punt, with the machine one button away", fu
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-spins": "3" });
   steps(H.cc, 0.5);
   assert.strictEqual(H.els["cc-spin"].hidden, false);
-  assert.strictEqual(H.els["cc-spin"].textContent, "Slots (3 spins)");
+  assert.strictEqual(H.els["cc-spin"].textContent, "Slots 3");
   H.fire("cc-spin", "click"); steps(H.cc, 0.1);
   assert.strictEqual(H.els["cc-spin"].textContent, "Spin (3 left)");
   assert.strictEqual(harness(H.store).cc.state().phase, "intro");
@@ -135,7 +136,7 @@ test("stray tap: a tap just after the machine comes up, or just after the ball l
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": "x" }), cc = H.cc;
   toPlay(cc); land(cc); steps(cc, 0.1); cc.tap(); cc.step(1 / 60, true); assert.strictEqual(cc.state().phase, "over", "a stray tap started a punt");
   steps(cc, 1); H.fire("cc-spin", "click"); steps(cc, 0.1); assert(/^(Golden spin|Spin)/.test(H.els["cc-spin"].textContent), "the machine did not come up: " + H.els["cc-spin"].textContent);
-  cc.tap(); cc.step(1 / 60, true); assert(/^Slots \(/.test(H.els["cc-spin"].textContent), "a tap did not put it away");
+  cc.tap(); cc.step(1 / 60, true); assert(/^Slots \d/.test(H.els["cc-spin"].textContent), "a tap did not put it away");
 });
 
 // ---------- item 10: punting during a jackpot pour
@@ -155,7 +156,7 @@ test("pagehide banks corn: corn and spins earned mid-punt are in storage after p
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-kernels": "100", "rollcorn-hang-earned": "100" }), cc = H.cc;
   toPlay(cc);
   var S = cc.state();
-  S.got = 37; S.pts = 160;                           // 160 yards: one spin's worth, and ten corn
+  S.got = 37; S.pts = 160; S.gains = 1;              // 160 yards and past one line: one spin, and ten corn
   H.fire("window", "pagehide", { persisted: false });
   assert.strictEqual(H.store["rollcorn-hang-kernels"], "147", "kernels saved " + H.store["rollcorn-hang-kernels"]);
   assert.strictEqual(H.store["rollcorn-hang-spins"], "1", "spins saved " + H.store["rollcorn-hang-spins"]);
@@ -267,7 +268,7 @@ test("no words on the field: while the ball is up, all the writing is on the sco
   var S = cc.state(), codes = "TBPUS";
   cc.step(1 / 60, false); H.log.length = 0;
   for (var i = 0; i < 300 && S.phase === "play"; i++) {
-    if (i % 60 === 0) { cc.kit(codes.charAt(i / 60)); cc.use(); cc.momentum(0.7); }
+    if (i % 60 === 0) { cc.kit(codes.charAt(i / 60)); cc.use(); }
     if (i % 40 === 0) cc.tap();
     keepUp(cc, 1, false);
   }
@@ -277,7 +278,7 @@ test("no words on the field: while the ball is up, all the writing is on the sco
 test("best distance saved: the longest punt is kept in yards, and a best in points from the earlier games is not taken for one", function () {
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-bestscore": "9000" }), cc = H.cc;
   toPlay(cc); keepUp(cc, 90); var d = Math.floor(cc.state().pts); land(cc);
-  assert(d > 20 && cc.state().newBest); assert.strictEqual(H.store["rollcorn-hang-bestyards"], String(d)); assert.strictEqual(H.store["rollcorn-hang-bestscore"], "9000");
+  assert(d > 20 && cc.state().newBest); assert.strictEqual(H.store["rollcorn-hang-bestyards2"], String(d)); assert.strictEqual(H.store["rollcorn-hang-bestscore"], "9000");
 });
 
 // ---------- items 13 and 14: work the frame no longer does
@@ -318,7 +319,7 @@ test("one noise buffer: every thud plays the same buffer", function () {
   var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today }, { audio: true }), cc = H.cc;
   for (var p = 0; p < 2; p++) { toPlay(cc); land(cc); }
   assert(H.audio.sources >= 3, "only " + H.audio.sources + " thuds played");
-  assert(H.audio.buffers <= 2, H.audio.buffers + " noise buffers made");      // one for thuds, one loop for the crowd and the wind
+  assert(H.audio.buffers <= 3, H.audio.buffers + " noise buffers made");      // one for thuds, one that every filtered sound uses, one loop for the crowd and the air
 });
 
 // ---------- Task 10: the slots, honest at every stake
@@ -500,19 +501,34 @@ test("fixed steps: the ball flies the same at 60, 90 and 144 frames a second", f
   var zs = [60, 90, 144].map(function (fps) { var H = fresh(), cc = H.cc; open(cc, 25); var f = cc.fly(), t = 1000; H.frame(t); var z = f.z; for (var i = 1; i <= fps / 2; i++) H.frame(t + i * 1000 / fps); return f.z - z; });
   zs.forEach(function (q) { assert(q > 8 && Math.abs(q - zs[0]) < 0.7, JSON.stringify(zs)); });
 });
-test("controls: nobody steers a punt; a tap, Space or E in the air uses the power-up in the hand, and does nothing without one", function () {
-  var no = function () {}; ["mouse", "touch", " ", "e"].forEach(function (how) {
-    ["", "T"].forEach(function (kit) {
-      var H = fresh(), cc = H.cc, S = open(cc, 60), f = cc.fly(), v; steps(cc, 0.6); cc.kit(kit); v = [f.vy, f.vz].join();
-      if (how.length > 4) H.fire("cc-field", "pointerdown", { button: 0, pointerType: how, pointerId: 4, clientX: 300, clientY: 300, preventDefault: no }); else H.fire("document", "keydown", { key: how, target: {}, preventDefault: no });
-      assert.strictEqual([f.vy, f.vz].join(), v, how + " moved the ball"); assert.strictEqual(S.wind > 0, kit === "T", how + " with '" + kit + "' in the hand"); });
+test("controls: a tap or Space in the air dives, E uses the power-up in the hand, and nothing else moves the ball", function () {
+  var no = function () {}; ["mouse", "touch", " "].forEach(function (how) {
+    var H = fresh(), cc = H.cc, S = open(cc, 40), f = cc.fly(); steps(cc, 0.6); cc.kit("T"); var had = f.dives;
+    if (how.length > 4) H.fire("cc-field", "pointerdown", { button: 0, pointerType: how, pointerId: 4, clientX: 300, clientY: 300, preventDefault: no }); else H.fire("document", "keydown", { key: how, target: {}, preventDefault: no });
+    assert(f.diving && f.vy <= -22 && f.dives === had - 1, how + " did not dive"); assert(!(S.wind > 0) && cc.kit() === "T", how + " spent the power-up");
   });
-  var cc = fresh().cc; toPlay(cc); cc.kit("T"); cc.tap(); assert.strictEqual(cc.kit(), "T", "the kick's own double tap spent it");
+  ["", "T"].forEach(function (kit) { var H = fresh(), cc = H.cc, S = open(cc, 60), f = cc.fly(), v; steps(cc, 0.6); cc.kit(kit); v = [f.vy, f.vz].join(); H.fire("document", "keydown", { key: "e", target: {}, preventDefault: no }); assert.strictEqual([f.vy, f.vz].join(), v, "E moved the ball"); assert.strictEqual(S.wind > 0, kit === "T"); });
+  var cc = fresh().cc; toPlay(cc); cc.kit("T"); cc.tap(); assert(!cc.fly().diving && cc.kit() === "T", "the kick's own double tap did something");
+});
+test("the dive: aim() names what it will hit; onto a boost it comes back to the hand and sends the ball on, onto a man it knocks him down, and onto grass it costs speed", function () {
+  function go(kind, off, tap) { var f = new FL.Flight(), got = [], o, t; f.send = function (w, d) { got.push([w, d]); }; f.next = 1e9; f.squad = 1e9; f.obs.length = f.corn.length = 0; f.flying = true; f.y = 16; f.vy = -2; f.vz = 30; t = f.aim().z; if (kind) { o = { kind: kind, z: t + off, x: 0, y: 0, t: 0, done: false, look: 0.4, ph: 0 }; f.obs.push(o); } var a = f.aim(); f.dives = 1; assert(f.dive(), "would not dive"); for (var i = 0; i < 240 && (f.diving || f.touch); i++) { if (tap && f.due() < 0.02) f.press(9, 0); f.step(1 / 120, {}); } return { f: f, a: a, o: o, got: got }; }
+  var mid = go("tramp", 0), dead = go("tramp", 0, true), grass = go("", 0), saved = go("", 0, true), man = go("returner", 0);
+  assert(mid.a.o === mid.o && mid.o.dive === 1 && mid.f.dives === 1, "onto a boost it did not come back"); assert(dead.f.dives === 2 && dead.f.vy > mid.f.vy * 1.2 && dead.f.vz > mid.f.vz, "dead on did no more: " + [dead.f.dives, dead.f.vy, mid.f.vy]);
+  assert(grass.a.o === null && grass.f.dives === 0 && grass.f.vz < 30 * 0.7, "a miss was free"); assert(saved.f.vz > grass.f.vz * 1.2 && saved.f.vz < 30, "a strike saved nothing of a miss"); assert(man.o.done && man.f.flying && man.got.some(function (g) { return g[0] === "truck"; }), "a dive did not flatten the returner");
+  var f = grass.f; f.y = 20; f.dives = 0; assert(!f.dive(), "dived with none in hand"); f.dives = 2; f.rolling = true; assert(!f.dive(), "dived along the grass");
+});
+test("the button is what separates players: one who strikes, dives and makes the last kick goes far past one who never taps", function () {
+  function med(skill) { var d = []; for (var n = 0; n < 120; n++) { var seed = n * 7 + 1, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, f = new FL.Flight(function (w) { if (w === "caught") f.flying = false; }, rnd); f.launch(45, 1, 0); for (var i = 0; i < 60 * 200 && f.flying; i++) { f.step(1 / 60, {}); if (!skill) continue; if (f.last ? f.last.t > f.last.T - 0.02 && f.last.tap === undefined : f.due() < 0.03 && !f.swung) f.press(9, 0); else if (f.canDive() && f.vy < 2 && f.due() > f.early()) { var a = f.aim(); if (a.o && FL.THINGS[a.o.kind].boost) f.press(9, 0); } } d.push(f.z); } return d.sort(function (a, b) { return a - b; })[60]; }
+  var never = med(false), well = med(true); assert(well > never * 4, "never " + Math.round(never) + ", well " + Math.round(well));
+});
+test("first dives: until three have been landed, time all but stops when it is right to dive, and the scoreboard says so", function () {
+  function run(done) { var H = fresh({ "rollcorn-hang-dived": String(done) }), cc = H.cc, S = open(cc, 16), f = cc.fly(), seen = 0, o; f.vy = -2; f.vz = 28; steps(cc, 0.4); f.y = 16; f.vy = -2; o = put(cc, "tramp", f.aim().z - f.z + 1.5); for (var i = 0; i < 40; i++) { cc.step(1 / 60, true); if (S.teach) seen++; } return { cc: cc, S: S, seen: seen, o: o, H: H }; }
+  var a = run(0), b = run(3); assert(a.seen > 20, "no lesson: " + a.seen); assert.strictEqual(b.seen, 0, "a lesson for someone who knows"); a.cc.tap(); steps(a.cc, 0.8); assert(a.o.done && a.S.dived === 1 && a.H.store["rollcorn-hang-dived"] === "1", "not counted");
 });
 test("boosts: each sends the ball up and on, the harder it comes down the higher it goes, and it keeps the speed it came with", function () {
   ["tramp", "punter", "cart"].forEach(function (k) {
     function go(vy, vz) { var cc = fresh().cc, S = open(cc, 8), f = cc.fly(), o; f.vy = vy; f.vz = vz; o = put(cc, k, vz * f.toGrass()); for (var i = 0; i < 60 && !o.done; i++) cc.step(1 / 60, true); assert(o.done && S.boosts === 1 && f.vy > 11 && f.vz > vz, k + ": vy " + f.vy + ", vz " + f.vz); return f; }
-    var soft = go(-4, 20), hard = go(-30, 20), quick = go(-4, 45); assert(hard.vy > soft.vy + 2, k + " gave a hard landing no more"); assert(quick.vz > soft.vz + 18, k + " lost the speed");
+    var soft = go(-4, 20), hard = go(-30, 20), quick = go(-4, 45); if (FL.THINGS[k].law) assert(hard.vy > soft.vy + 2, k + " gave a hard landing no more"); else assert(Math.abs(hard.vy - soft.vy) < 1, k + " has a push of its own"); assert(quick.vz > soft.vz + 18, k + " lost the speed");
   });
 });
 test("the passing machine: it takes hold of the ball, then fires it low and very fast", function () {
@@ -531,7 +547,7 @@ test("the fireworks: a launch, then three shells that each lift the ball", funct
   var cc = fresh().cc, S = open(cc, 8), f = cc.fly(); onto(cc, "mortars", 20); assert(f.shells && f.shells.n === 3 && S.shows === 1); var ups = 0, v = f.vy; for (var i = 0; i < 120 && f.shells; i++) { cc.step(1 / 60, true); if (f.vy > v + 3) ups += 1; v = f.vy; } assert.strictEqual(ups, 3); assert(f.y > 15, "only " + f.y);
 });
 test("the blimp: a falling ball bounces off the top of it, and a rising one goes by", function () {
-  var cc = fresh().cc, S = open(cc, 19), f = cc.fly(); f.vy = -12; f.vz = 20; put(cc, "blimp", 6, 15); steps(cc, 0.5); assert(S.blimps === 1 && f.vy > 8, "no bounce");
+  var cc = fresh().cc, S = open(cc, 19), f = cc.fly(); f.vy = -12; f.vz = 20; put(cc, "blimp", 6, 15); for (var i = 0; i < 60 && !S.blimps; i++) cc.step(1 / 60, true); assert(S.blimps === 1 && f.vy > 8, "no bounce");
   cc = fresh().cc; S = open(cc, 10); f = cc.fly(); f.vy = 28; f.vz = 20; put(cc, "blimp", 5, 15); steps(cc, 0.35); assert.strictEqual(S.blimps, 0);
 });
 test("the camera on its wires knocks the ball down; the mud swallows a high bounce, and a low fast ball skims off it", function () {
@@ -551,11 +567,11 @@ test("a popcorn cart's blast clears the red things close by, and nothing farther
   var cc = fresh().cc, S = open(cc, 8), f = cc.fly(), o = onto(cc, "cart", 20), a = put(cc, "returner", o.z + 11 - f.z), b = put(cc, "sled", o.z + 60 - f.z); steps(cc, 0.7); assert(a.done && !b.done, "blast: " + [a.done, b.done]);
 });
 test("the returner ends a slow punt and is run over by a fast one, the sled takes most of its speed, and neither can be got over by rolling", function () {
-  var cc = fresh().cc, S = open(cc, 10), HOT = FL.HOT; onto(cc, "returner", HOT - 6); assert.strictEqual(S.cause, "Caught by the returner");
+  var cc = fresh().cc, S = open(cc, 10), HOT = FL.HOT; onto(cc, "returner", HOT - 6); steps(cc, 1.6); assert.strictEqual(S.cause, "Caught by the returner");
   cc = fresh().cc; S = open(cc, 10); onto(cc, "returner", HOT + 8); assert(S.phase === "play" && S.trucks === 1 && cc.fly().vz < HOT + 2 && cc.fly().bodies.length === 1, "not run over");
   cc = fresh().cc; S = open(cc, 10); onto(cc, "sled"); assert(S.phase === "play" && cc.fly().vz < 17, "sled left " + cc.fly().vz);
   cc = fresh().cc; S = open(cc, 9); put(cc, "returner", 6); steps(cc, 0.4); assert.strictEqual(S.phase, "play", "caught nine yards up");
-  cc = fresh().cc; S = open(cc, 0.42); cc.fly().rolling = true; put(cc, "returner", 6); steps(cc, 0.6); assert.strictEqual(S.cause, "Caught by the returner");
+  cc = fresh().cc; S = open(cc, 0.42); cc.fly().rolling = true; put(cc, "returner", 6); steps(cc, 2); assert.strictEqual(S.cause, "Caught by the returner");
 });
 test("close calls: just over the returner's hands fills the fire bar; well over them does not", function () {
   function over(y) { var cc = fresh().cc, S = open(cc, y), f = cc.fly(); f.vy = 0; put(cc, "returner", 4); steps(cc, 0.6); assert.strictEqual(S.phase, "play", "caught at " + y); return S.closes || 0; }
@@ -567,23 +583,135 @@ test("upgrades: they cost corn, pay a spin, are saved, and send the same punt fa
   function far(up) { var f = new FL.Flight(); f.next = 1e9; f.obs.length = f.corn.length = 0; f.up = { leg: up, hop: 0, cart: 0, punter: 0, turf: up }; f.launch(45, 1, 0, 1); for (var i = 0; i < 9000 && f.flying; i++) f.step(1 / 120); return f.z; }
   assert(far(0.5) > far(0) * 1.12 && far(1) > far(0.5) * 1.08, [far(0), far(0.5), far(1)].join());
 });
-test("on fire: enough boosts fill the bar, then the ball goes through a returner, and it burns out", function () {
-  var cc = fresh().cc, S = open(cc); cc.momentum(0.6); assert(!S.fire); cc.momentum(0.6); assert(S.fire && S.fires === 1); onto(cc, "returner"); assert(S.phase === "play" && S.fire, "stopped while on fire"); keepUp(cc, 330); assert(!S.fire, "still on fire");
+test("on fire: five struck landings light it, then the ball goes through a returner, and that puts it out", function () {
+  var cc = fresh().cc, S = open(cc), f = cc.fly(); f.run = 0; f.heat(4); cc.step(1 / 60, true); assert(!S.fire); f.heat(1); cc.step(1 / 60, true); assert(S.fire && S.fires === 1); onto(cc, "returner"); assert(S.phase === "play" && f.flying && !f.hot && !f.last, "stopped while on fire, or still burning");
 });
-test("distance: the score is yards downfield, never goes back, 150, 350 and 700 earn a spin each, and 500 and 1,000 a golden one", function () {
-  var cc = fresh().cc, S = open(cc), f = cc.fly(), golds = cc.golds(); f.z = 499; keepUp(cc, 10); assert(S.pts >= 500 && S.q === 1 && cc.golds() === golds + 1, "no golden spin at 500"); f.z = 999; keepUp(cc, 10); assert.strictEqual(cc.golds(), golds + 2); f.z = 1499; keepUp(cc, 10); assert(S.q === 3 && cc.golds() === golds + 2, "a golden spin at 1,500");
-  var was = S.pts; f.z -= 20; cc.step(1 / 60, true); assert.strictEqual(S.pts, was); S.pts = 720; f.z = 10; var spins = cc.spins(); land(cc); assert(S.newSpins === 3 && cc.spins() >= spins + 3, "spins " + S.newSpins);
+test("distance: the score is yards downfield, never goes back; every line passed earns a spin, and every third one a golden spin", function () {
+  var cc = fresh().cc, S = open(cc), f = cc.fly(), golds = cc.golds(), n = f.every; f.z = n - 1; keepUp(cc, 10); assert(S.gains === 1 && cc.golds() === golds, "the first line"); f.z = f.lineAt(2) - 1; keepUp(cc, 10); assert(S.gains === 2 && cc.golds() === golds, "the second"); f.z = f.lineAt(3) - 1; keepUp(cc, 10); assert(S.gains === 3 && cc.golds() === golds + 1, "no golden spin at the third");
+  var was = S.pts; f.z -= 20; cc.step(1 / 60, true); assert.strictEqual(S.pts, was); var spins = cc.spins(); land(cc); assert(S.newSpins === 2 && cc.spins() >= spins + 2, "spins " + S.newSpins);
 });
 test("one punt after another: each starts from nothing one tap after the last, there is no limit, and the longest is kept", function () {
-  var H = fresh(), cc = H.cc; [300, 90, 200, 120, 80].forEach(function (d) { toPlay(cc); assert(cc.state().pts < 5, "it began at " + cc.state().pts); cc.fly().z = d; cc.step(1 / 60, true); land(cc); assert(cc.state().earn >= Math.floor(d / 15), "paid " + cc.state().earn); steps(cc, 1.6); cc.tap(); assert.strictEqual(cc.state().phase, "play", "it took more than one tap to go again"); });
-  assert(+H.store["rollcorn-hang-bestyards"] >= 300, "the longest was not kept");
+  var H = fresh(), cc = H.cc; [300, 90, 200, 120, 80].forEach(function (d) { toPlay(cc); assert(cc.state().pts < 5, "it began at " + cc.state().pts); cc.fly().z = d; cc.fly().obs.length = 0; cc.step(1 / 60, true); land(cc); assert(cc.state().earn >= Math.floor(d / 15), "paid " + cc.state().earn); steps(cc, 1.6); cc.tap(); assert.strictEqual(cc.state().phase, "play", "it took more than one tap to go again"); });
+  assert(+H.store["rollcorn-hang-bestyards2"] >= 300, "the longest was not kept");
+});
+test("the road: out of the stadium to Melrose Avenue, then every place in Iowa City in a new order each punt, with no gaps", function () {
+  var walks = FLY.WALKS.concat(FLY.SIGHTS), orders = {}, i, n, all = [].concat.apply([], walks).concat(FLY.FAR), way = all.reduce(function (t, k) { return t + cityLong[k]; }, 160); for (i = 0; i < 40; i++) {
+    var cc = fresh().cc, f, road = []; toPlay(cc); f = cc.fly(); for (n = 0; n * 240 < way; n++) { f.z = n * 240; f.lay(); f.road.forEach(function (e) { assert.strictEqual(f.at(e.a + 5 > 0 ? e.a + 5 : 20), e.k); }); f.road.forEach(function (e) { if (road.indexOf(e) < 0) road.push(e); }); assert(f.road[f.road.length - 1].b > f.z + 300, "the road ran out"); assert(f.road[0].k === "bowl" && f.road.length < 20, "it is keeping too much"); }
+    assert(road[0].k === "bowl" && road[0].b >= 130 && road[0].b <= 155, "the stands end at " + road[0].b);
+    for (n = 1; n < road.length; n++) { assert(Math.abs(road[n].a - road[n - 1].b) < 1e-6, "a gap"); assert(road[n].k !== road[n - 1].k, "the same place twice running"); assert(Math.abs(road[n].b - road[n].a - cityLong[road[n].k]) < 1e-6, "the wrong length"); if (road[n].k === "clinton-1") assert(road[n].bar > road[n].a + 60 && road[n].bar < road[n].b - 15, "no Airliner on Clinton Street"); }
+    assert(FLY.GATES.indexOf(road[1].k) >= 0, "not outside the stadium: " + road[1].k); assert.strictEqual(road[2].k, "clinton-1", "the first punt goes by The Airliner"); assert.strictEqual(road[3].k, "clinton-2", "the next block of Clinton Street is not next");
+    for (n = 1; n < road.length; n++) walks.forEach(function (w) { if (road[n].k === w[0]) for (var j = 1; j < w.length && n + j < road.length; j++) assert.strictEqual(road[n + j].k, w[j], "out of order on " + w[0]); });
+    var firsts = road.filter(function (e) { return walks.some(function (w) { return w[0] === e.k; }) || FLY.FAR.indexOf(e.k) >= 0; }).map(function (e) { return e.k; }), down = FLY.TOWN; assert(FLY.FAR.indexOf(firsts[1]) < 0 && FLY.FAR.indexOf(firsts[2]) < 0, "out of town too soon"); assert(down.indexOf(firsts[1]) < 0 && down.indexOf(firsts[2]) >= 0, "downtown and the rest should take turns");
+    all.forEach(function (k) { assert(road.some(function (e) { return e.k === k; }), "never reached " + k); });
+    orders[firsts.slice(0, 5).join()] = 1;
+  }
+  assert(Object.keys(orders).length >= 30, "only " + Object.keys(orders).length + " orders in 40 punts");
+});
+test("the road: what comes after Melrose Avenue is somewhere new every punt, until every place has had its turn", function () {
+  var cc = fresh().cc, f, seen = [], n; toPlay(cc); f = cc.fly(); f.z = 400; f.lay(); seen.push(f.road[2].k); var many = FLY.TOWN.length; for (n = 0; n < many - 1; n++) { f.reset(); f.z = 400; f.lay(); assert(FLY.GATES.indexOf(f.road[1].k) >= 0, f.road[1].k); seen.push(f.road[2].k); }
+  assert.strictEqual(seen[0], "clinton-1"); assert.strictEqual(seen.filter(function (k, i) { return seen.indexOf(k) === i; }).length, many, "the same place came up twice: " + seen); f.reset(); f.z = 400; f.lay(); assert(f.road[2].k !== seen[many - 1], "the same place twice running"); var was = f.road[2].k; f.reset(); f.z = 90; f.lay(); var next = f.road[2].k; assert(next !== was); f.reset(); f.z = 90; f.lay(); assert.strictEqual(f.road[2].k, next, "a punt that never got there used up its place");
+});
+test("out in the country: places and the Airliner are counted, and the results say where it came down", function () {
+  var H = fresh(), cc = H.cc, S, f; toPlay(cc); S = cc.state(); f = cc.fly(); function town1() { for (var z = f.z, t; !t && z < 2400; z += 100) { f.z = z; f.lay(); t = f.road.filter(function (e) { return e.k === "clinton-1"; })[0]; } f.z = 0; assert(t, "no Clinton Street in sight"); return t; }
+  var town = town1(); assert(S.places === 0 && S.bars === 0);
+  function to(z) { f.obs.length = f.corn.length = 0; f.z = z; f.y = 6; f.vy = 0; cc.step(1 / 60, true); }
+  to(f.road[0].b + 5); assert.strictEqual(S.places, 1); to(town.bar - 6); var was = S.bars; to(town.bar + 1); assert.strictEqual(S.bars, was + 1); steps(cc, 0.1); assert.strictEqual(S.bars, was + 1, "counted twice");
+  f.obs.length = 0; f.z = town.bar + 1; f.y = 0.42; f.vy = 0; f.vz = 2; f.rolling = true; f.next = f.z + 300; S.passedBest = true; land(cc); assert(/Airliner/.test(S.spot), S.spot);
+  cc.tap(); steps(cc, 0.5); var H2 = fresh({ "rollcorn-hang-bestyards2": "9000" }); cc = H2.cc; toPlay(cc); S = cc.state(); f = cc.fly(); town = town1(); to(town.bar - 1); f.obs.length = 0; f.next = f.z + 300; f.y = 0.42; f.rolling = true; f.vz = 1; land(cc); assert(/Airliner/.test(S.spot), S.spot);
 });
 test("nearly there: rolling up to the best yet goes slowly, and only then", function () {
-  var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-bestyards": "300" }), cc = H.cc, S = open(cc, 0.42), f = cc.fly();
+  var H = harness({ "rollcorn-hang-spun": "50", "rollcorn-hang-played": "40", "rollcorn-hang-spinday": today, "rollcorn-hang-bestyards2": "300" }), cc = H.cc, S = open(cc, 0.42), f = cc.fly();
   f.z = 200; f.rolling = true; f.vz = 12; steps(cc, 0.4); assert(S.pace > 0.98); f.z = 293; f.vz = 9; steps(cc, 0.5); assert(S.pace < 0.6, "not slowed: " + S.pace);
 });
 
 // ---------- the power-ups
+// ---------- the town's workshop (street-work.js), run here with a stand-in for the thread it lives on
+var PUB = path.join(__dirname, "../../public"), TOWNFILES = fs.readdirSync(PUB).filter(function (f) { return /^town-.*\.js$/.test(f) && !/^town-(index|light)\.js$/.test(f); });
+function workshop() {
+  var out = [], fetched = [], w = { console: console, atob: function (t) { return Buffer.from(t, "base64").toString("binary"); }, setTimeout: function (f, ms) { if (!(ms > 1000)) soon.push(f); }, postMessage: function (m) { out.push(m); } }, soon = [], box;
+  w.self = w; box = vm.createContext(w); w.importScripts = function (at) { var f = at.split("?")[0]; fetched.push(f); vm.runInContext(fs.readFileSync(path.join(PUB, f), "utf8"), box, { filename: f }); };
+  vm.runInContext(fs.readFileSync(path.join(PUB, "street-work.js"), "utf8"), box, { filename: "street-work.js" });
+  return { w: w, out: out, fetched: fetched, say: function (d) { w.onmessage({ data: d }); for (var n = 0; soon.length && n < 50; n++) soon.shift()(); } };
+}
+var STAFF = ["town.js", "town-index.js"].concat(TOWNFILES).map(function (f) { return { at: f + "?v=1", light: "" }; });
+test("the town's list: every model in every file, at its true size, so nothing has to be fetched to know what there is", function () {
+  var w = { console: console }, had = {}, box; w.window = w; box = vm.createContext(w); vm.runInContext(fs.readFileSync(path.join(PUB, "town.js"), "utf8"), box); vm.runInContext(fs.readFileSync(path.join(PUB, "town-index.js"), "utf8"), box);
+  TOWNFILES.forEach(function (f) {
+    vm.runInContext(fs.readFileSync(path.join(PUB, f), "utf8"), box, { filename: f }); var now = w.RCTown.sizes(), list = w.RCTownIndex[f] || {};
+    Object.keys(now).forEach(function (k) { if (had[k]) return; assert(list[k], k + " in " + f + " is not on the list: run node tools/bake_town.js --index"); [0, 1, 2].forEach(function (i) { assert(Math.abs(list[k][i] - now[k][i]) < 0.02, k + " is listed at the wrong size: run node tools/bake_town.js --index"); }); });
+    Object.keys(list).forEach(function (k) { assert(now[k], k + " is listed in " + f + " but is not there"); }); had = now;
+  });
+});
+test("the workshop: a part of town is fetched when something in it is first wanted, and not before", function () {
+  var W = workshop(); W.say({ files: STAFF }); assert.deepStrictEqual(W.fetched, ["town.js", "town-index.js"]); assert(W.out[0].sizes.airliner, "the sizes were not sent");
+  W.say({ want: ["airliner"] }); assert.deepStrictEqual(W.fetched.slice(2), ["town-clinton.js"]); assert(W.out.some(function (m) { return m.made && m.made.name === "airliner"; }), "the Airliner was not built");
+});
+test("signs: laid out with the page's own letters, and a word that was measured is never drawn wider than it was measured", function () {
+  var W = workshop(), wide = 71, set = ""; for (var i = 32; i < 127; i++) set += String.fromCharCode(i); set += "\u2019";
+  W.say({ files: STAFF, letters: "soon" }); W.say({ want: ["joes-place"] }); assert(!W.out.some(function (m) { return m.made; }), "it should wait for the letters");
+  var F = W.w.RCTown.face, faces = {}; Object.keys(F).forEach(function (k) { ["", "i"].forEach(function (it) { [400, 700, 900].forEach(function (g) { faces[it + g + F[k]] = set.split("").map(function () { return [wide, 0, wide, 72, 1]; }); }); }); }); W.say({ letters: { set: set, faces: faces } });
+  var d = W.out.filter(function (m) { return m.made; })[0]; assert(d, "Joe's Place was not built"); var n = 0;
+  d.made.jobs.forEach(function (j) {
+    var k = 1, px = 0; (j.q.tape || []).forEach(function (s) { if (s[0] === "=font") px = +/([\d.]+)px/.exec(s[1])[1]; if (s[0] === "save") k = 1; if (s[0] === "scale") k *= s[1][0]; if (s[0] === "fillText" && s[1][0] === "JOE\u2019S PLACE") { n += 1; assert(s[1].length === 4, "no limit on its width"); assert(s[1][3] * k <= j.r.w + 1, "wider than its sign"); assert(Math.abs(s[1][3] - 11 * wide * px / 100) < 1, "measured with the wrong letters"); } });
+  });
+  assert(n >= 1, "Joe's Place has no sign");
+});
+test("signs: a long drawing is painted on the workshop's own thread and sent as a picture; one with words in it, or a short one, is not", function () {
+  function Paper(w, h) { this.width = w; this.height = h; } Paper.prototype.getContext = function () { return new Proxy({}, { get: function (t, k) { return k in t ? t[k] : function () { return { addColorStop: function () {} }; }; }, set: function (t, k, v) { t[k] = v; return true; } }); }; Paper.prototype.transferToImageBitmap = function () { return { picture: this.width + "x" + this.height }; };
+  function sign(n, words, paper, stamp) {
+    var W = workshop(); if (paper) W.w.OffscreenCanvas = Paper; W.say({ files: STAFF });
+    W.w.RCTown.model("zz-sign", { w: 9, h: 9, d: 0 }, function (k) { k.sign({ u: 0, y: 0, w: 8, h: 4, draw: function (c, w, h) { for (var i = 0; i < n; i++) c.fillRect(i, 0, 1, h); if (words) c.fillText("OPEN", w / 2, h / 2); if (stamp) { var s = W.w.document.createElement("canvas"); s.width = 9; s.height = 9; s.getContext("2d").fillRect(0, 0, 9, 9); c.drawImage(s, 3, 3); } } }); });
+    W.say({ want: ["zz-sign"] }); return W.out.filter(function (m) { return m.made; })[0].made.jobs[0].q.tape;
+  }
+  var t = sign(5000, false, true); assert(t.length === 1 && t[0][0] === "drawImage" && t[0][1][0].picture && t[0][1][3] > 1 && t[0][1][4] > 1, "a long drawing was sent stroke by stroke");
+  t = sign(20, false, true, true); assert(t.length === 1 && t[0][1][0].picture, "a drawing that puts one canvas down on another was not painted there");
+  t = sign(20, true, true, true); assert(t.length === 22 && t[21][0] === "drawImage" && t[21][1][0].picture, "the canvas a lettered drawing uses did not go with it");
+  t = sign(5000, true, true); assert(t.length === 5001 && t[5000][0] === "fillText", "words have to be drawn by the page, which has the fonts");
+  assert.strictEqual(sign(20, false, true).length, 20); assert.strictEqual(sign(5000, false, false).length, 5000);
+});
+test("signs: every model has a sheet of its own: none without room, none on top of another, little lost, and each corner still shows its own piece of its own sign", function () {
+  var W = workshop(); W.say({ files: STAFF }); var T = W.w.RCTown, all = 0, inks = 0, n = 0;
+  function whole(d) {                                      // the signs of one model: all on its sheet, none on another
+    var w = d.sheet[0], h = d.sheet[1]; assert(w % 4 === 0 && h % 4 === 0 && w <= 4096 && h <= 4096, "a sheet of " + w + " by " + h); all += w * h;
+    d.jobs.forEach(function (j, x) { var r = j.r; n += 1; inks += (r.w + 4) * (r.h + 4); assert(r.w > 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h, d.name + ": a sign off its sheet"); d.jobs.slice(x + 1).forEach(function (o) { var b = o.r; assert(r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y, d.name + ": two signs in one place"); }); });
+  }
+  for (var i = 0; i < 60; i++) (function (i) { T.model("zz-" + i, { w: 9, h: 9, d: 0 }, function (k) { for (var j = 0; j < 1 + i % 15 * 4; j++) k.sign({ text: "OPEN", u: j * 40, y: 0, w: 3 + (i * 7 + j * 5) % 23, h: 2 + (i + j * 3) % 9, cut: true, halo: 0 }); }); })(i);
+  for (i = 0; i < 60; i++) {
+    var d = T.pack("zz-" + i, null), F = new Float32Array(d.buf), got = {}; assert.strictEqual(T.sheet.jobs.length, 0, "the kit keeps signs that nobody will paint"); whole(d);
+    for (var v = 0; v < F.length; v += 10) {               // the corners of the sign that hangs at u = 40 j look at the room of sign j, and at all of it
+      var j = Math.floor(F[v] / 40), r = d.jobs[j].r, x = F[v + 4] * d.sheet[0], y = F[v + 5] * d.sheet[1], g = got[j] = got[j] || [9e9, -9e9, 9e9, -9e9]; assert(x > r.x - 0.1 && x < r.x + r.w + 0.1 && y > r.y - 0.1 && y < r.y + r.h + 0.1, "a corner of sign " + j + " of zz-" + i + " looks at another sign");
+      g[0] = Math.min(g[0], x); g[1] = Math.max(g[1], x); g[2] = Math.min(g[2], y); g[3] = Math.max(g[3], y);
+    }
+    d.jobs.forEach(function (q, j) { var g = got[j], r = q.r; assert(g && g[1] - g[0] > r.w - 0.2 && g[3] - g[2] > r.h - 0.2, "sign " + j + " of zz-" + i + " is not shown whole"); });
+  }
+  assert(n > 1500, "only " + n + " signs"); assert(all < inks * 1.2, "a sixth of the sheets and more is empty: " + (all / inks).toFixed(2));
+  W.w.OffscreenCanvas = function (w, h) { this.width = w; this.height = h; }; W.w.OffscreenCanvas.prototype = { getContext: function () { return new Proxy({}, { get: function (t, k) { return k in t ? t[k] : function () { return { addColorStop: function () {}, data: [], width: 9 }; }; }, set: function (t, k, v) { t[k] = v; return true; } }); }, transferToImageBitmap: function () { assert(this.width > 0 && this.height > 0, "an empty picture"); return {}; } };
+  W.say({ want: ["airliner", "bank-102", "courthouse", "iowa-city-public-library", "hospital-front", "joes-place", "alpha-phi"] }); var made = W.out.filter(function (m) { return m.made; }); assert.strictEqual(made.length, 7, W.out.filter(function (m) { return m.failed; }).map(function (m) { return m.failed + ": " + m.why; }).join()); made.forEach(function (m) { assert(m.made.jobs.length, m.made.name + " has no signs"); whole(m.made); });
+  // and the same model again is the same again
+  var a = T.pack("zz-5", null), b = T.pack("zz-5", null); assert.deepStrictEqual(a.sheet, b.sheet); assert.deepStrictEqual(a.jobs.map(function (j) { return j.r; }), b.jobs.map(function (j) { return j.r; })); assert(Buffer.from(a.buf).equals(Buffer.from(b.buf)), "built differently the second time");
+});
+// The page's side of it, with a graphics card that says yes to everything. way: "worker", or "hand" for a browser that has no such thread to give
+function street(way) {
+  var W, w = { console: { log: function () {}, warn: function () {}, error: console.error }, atob: function (t) { return Buffer.from(t, "base64").toString("binary"); }, fetched: [], ms: 0, uploads: 0, mips: 0 }, box, gl, S, T, files, late = [];
+  function paper() { return new Proxy({}, { get: function (t, k) { if (k in t) return t[k]; if (k === "getImageData") return function (x, y, a, b) { return { data: new Uint8ClampedArray(a * b * 4) }; }; if (k === "measureText") return function (m) { return { width: String(m).length * 5, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 5, actualBoundingBoxAscent: 7, actualBoundingBoxDescent: 0 }; }; return function () { w.ms += 0.004; return { addColorStop: function () {} }; }; }, set: function (t, k, v) { t[k] = v; return true; } }); }
+  gl = new Proxy({}, { get: function (t, k) { if (typeof k !== "string") return undefined; if (/^[A-Z][A-Z0-9_]+$/.test(k)) return k.length; if (k === "getExtension") return function () { return null; }; if (k === "generateMipmap") return function () { w.mips += 1; }; if (k === "texSubImage2D") return function () { w.uploads += 1; w.ms += 0.4; }; return function () { return k.indexOf("create") === 0 || k.indexOf("get") === 0 ? {} : undefined; }; } });
+  w.window = w; w.performance = { now: function () { return w.ms; } }; w.setTimeout = function (f) { late.push(f); };
+  w.document = { createElement: function (n) { return n === "canvas" ? { width: 1, height: 1, getContext: paper } : { tag: n }; }, head: { appendChild: function (el) { late.push(function () { var f = el.src.split("?")[0]; w.fetched.push(f); if (fs.existsSync(path.join(PUB, f))) vm.runInContext(fs.readFileSync(path.join(PUB, f), "utf8"), box, { filename: f }); el.onload(); }); } } };
+  if (way === "worker") { w.OffscreenCanvas = function () {}; w.Worker = function () { var me = this; W = workshop(); this.postMessage = function (d) { late.push(function () { W.say(d); W.out.splice(0).forEach(function (m) { me.onmessage({ data: m }); }); }); }; this.terminate = function () {}; }; }
+  box = vm.createContext(w); ["town.js", "street.js"].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(PUB, f), "utf8"), box, { filename: f }); }); files = STAFF.map(function (f) { return { at: f.at, light: "" }; });
+  S = w.RCStreet.make({ gl: gl, prog: function () { return { p: {}, u: {} }; }, set: function () {}, bindTex: function () {}, upload: function () {}, head: "", light: "", hdr: true, small: true, work: { at: "street-work.js", files: files, letters: function (face, give) { late.push(function () { give({ set: "", faces: {} }); }); } } }); T = w.RCTown;
+  return { S: S, T: T, w: w, frame: function (names, ms) { var n; for (n = 0; late.length && n < 40; n++) late.shift()(); S.ask(names); var t = w.ms; S.work(ms || 3); S.clear(); S.earth(-50, -40, 0, 90, 0, 1); names.forEach(function (k, i) { S.add(k, -50, i * 30, {}); }); S.begin({}, 0); S.mirror({}, 64, 32); S.draw({}, 0, 640, 320); S.end(); return w.ms - t; } };
+}
+["worker", "hand"].forEach(function (way) {
+  test("the street, " + (way === "worker" ? "built by the workshop" : "on a phone with no workshop to give") + ": it comes a little at a time, shows nothing before its signs are up, and lets go of what is behind", function () {
+    var R = street(way), S = R.S, first = ["airliner", "union-bar", "joes-place", "pullman", "gabes", "hamburg-inn"], next = ["old-capitol", "burge", "phi-psi", "farmhouse"], i, t, long = 0, seen = {};
+    for (i = 0; i < 400 && !first.every(S.has); i++) { t = R.frame(first); long = Math.max(long, t); first.forEach(function (n) { if (!S.has(n) || seen[n]) return; seen[n] = 1; var j = R.T.sheet.jobs.filter(function (q) { return q.m === n && !q.gone; }); assert(way === "hand" || j.length, n + " has no signs"); j.forEach(function (q) { assert(q.up, n + " is up before its signs"); }); }); }
+    assert(first.every(S.has), "never came: " + first.filter(function (n) { return !S.has(n); })); assert(long < 12, "one picture took " + long.toFixed(1) + " ms"); assert(R.w.mips < i / 4 + 4, "the small sizes were made " + R.w.mips + " times in " + i + " pictures");
+    if (way === "hand") { assert(R.w.fetched.indexOf("town.js") < 0, "the kit was fetched twice"); assert(R.w.fetched.indexOf("town-clinton.js") > 0 && R.w.fetched.indexOf("town-farm.js") < 0, "parts of town nobody asked for were fetched"); }
+    S.room = 1; for (i = 0; i < 600 && !(next.every(S.has) && !first.some(S.has)); i++) R.frame(next); assert(next.every(S.has), "the next street never came"); assert(!first.some(S.has), "the last street was never let go");
+    for (i = 0; i < 600 && !first.every(S.has); i++) R.frame(first); assert(first.every(S.has), "it did not come back a second time");
+  });
+});
 test("tailwind: the ball goes farther", function () { var a = fresh().cc, b = fresh().cc; open(a, 30); open(b, 30); var za = a.fly().z, zb = b.fly().z; b.kit("T"); b.use(); steps(a, 1); steps(b, 1); assert(b.fly().z - zb > a.fly().z - za + 3); });
 test("afterburner: faster, off the grass, and through a returner", function () { var cc = fresh().cc, S = open(cc, 3), v = cc.fly().vz; cc.kit("S"); cc.use(); var o = put(cc, "returner", 40); o.high = 1; cc.fly().y = 2; steps(cc, 1.4); assert(S.phase === "play" && cc.fly().vz > v + 25 && cc.fly().y > 2, "vz " + cc.fly().vz); });
 test("shockwave: the returners and sleds ahead go down, and the boosts stay", function () { var cc = fresh().cc, S = open(cc, 30), a = put(cc, "returner", 30), b = put(cc, "sled", 60), c = put(cc, "tramp", 80); cc.kit("B"); cc.use(); steps(cc, 0.6); assert(a.done && b.done && !c.done); });
@@ -593,9 +721,9 @@ test("lock-on: the ball dives onto the next boost anywhere in sight; with none t
 });
 test("vortex: corn a long way off the path is drawn in and caught", function () { var cc = fresh().cc, S = open(cc, 25); cc.kit("P"); cc.use(); steps(cc, 2); assert(S.got >= 8, "caught " + S.got); });
 test("rewind: a catch is run back, the distance kept, and it is spent; it does not save a ball that rolled dead", function () {
-  var cc = fresh().cc, S = open(cc, 20), f = cc.fly(); steps(cc, 0.5); f.y = 8; f.vy = 0; cc.kit("H"); f.vz = 28; put(cc, "returner", 28 * f.toGrass()); for (var i = 0; i < 60 && !S.back; i++) cc.step(1 / 60, true); assert(S.back, "not taken back"); assert.strictEqual(cc.kit(), "");
+  var cc = fresh().cc, S = open(cc, 20), f = cc.fly(); steps(cc, 0.5); f.y = 8; f.vy = 0; cc.kit("H"); f.vz = 28; put(cc, "returner", 28 * f.toGrass()); for (var i = 0; i < 160 && !S.back; i++) cc.step(1 / 60, true); assert(S.back, "not taken back"); assert.strictEqual(cc.kit(), "");
   steps(cc, 0.9); assert(S.phase === "play" && !S.back && f.flying && f.vz >= 25, "not flying again"); steps(cc, 1); assert.strictEqual(S.phase, "play", "the same returner got it");
-  cc = fresh().cc; S = open(cc, 0.42); cc.kit("H"); cc.fly().rolling = true; cc.fly().vz = 3; steps(cc, 1); assert.strictEqual(S.cause, "Rolled dead"); assert.strictEqual(cc.kit(), "H");
+  cc = fresh().cc; S = open(cc, 0.42); cc.kit("H"); cc.fly().rolling = true; cc.fly().vz = 3; steps(cc, 2); assert.strictEqual(S.cause, "Rolled dead"); assert.strictEqual(cc.kit(), "H");
 });
 test("two alike in a row go as one charged one; a rewind in the hand steps behind one that can be pressed", function () {
   var cc = fresh().cc, S = open(cc); cc.kit("TT"); cc.use(); assert.strictEqual(cc.kit(), ""); assert(S.wind > 7.5, "not charged");
@@ -621,11 +749,12 @@ test("season card: a symbol is stamped once, and a full card pays and starts aga
   assert.strictEqual(cc.card(), ""); assert.strictEqual(cc.golds(), golds + 3); assert.strictEqual(H.store["rollcorn-hang-cards"], "1");
 });
 
-// ---------- run (SHARD=1/4 runs every fourth test from the first, so the suite can be split across processes)
+// ---------- run. SHARD=1/4 runs every fourth test from the first, so the suite can be split across processes; ONLY=road runs the
+// tests with that word in their names; SLOW=1 also prints how long each one took
 var failed = 0, shard = (process.env.SHARD || "1/1").split("/").map(Number);
-tests = tests.filter(function (t, i) { return i % shard[1] === shard[0] - 1; });
+tests = tests.filter(function (t, i) { return process.env.ONLY ? t[0].indexOf(process.env.ONLY) >= 0 : i % shard[1] === shard[0] - 1; });
 tests.forEach(function (t) {
-  try { t[1](); console.log("ok    " + t[0]); }
+  var at = Date.now(); try { t[1](); console.log("ok    " + t[0] + (process.env.SLOW ? "  " + (Date.now() - at) + " ms" : "")); }
   catch (e) {
     failed += 1;
     var why = e && e.code === "ERR_ASSERTION" && e.generatedMessage ? "got " + JSON.stringify(e.actual) + ", want " + JSON.stringify(e.expected) : String(e && e.message || e).split("\n")[0];

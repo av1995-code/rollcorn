@@ -460,6 +460,7 @@ main > .sports ~ .promo { margin-top: 0; }
 
 .cc { display: grid; gap: 2.5rem; }
 .cc-stage { margin-top: -2px; padding: .9rem 0 1.5rem; background: #000; color: #fff; box-shadow: 0 0 0 100vmax #000; clip-path: inset(0 -100vmax); }
+@media (min-width: 621px) and (min-height: 501px) { .cc-stage:not(.is-full) > :is(.cc-top, .cc-controls) { max-width: max(40rem, calc((100vh - 14.1rem) / .42)); margin-inline: auto; } }      /* the title and the buttons keep to the field's own edges, however short the window */
 .cc-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .5rem 2rem; margin: 0 0 .6rem; }
 .cc-name { margin: 0; font: 700 clamp(2rem, 3.4vw, 2.8rem)/1.05 var(--display); text-transform: uppercase; }
 .cc-board { display: flex; flex-wrap: wrap; gap: .4rem clamp(1.25rem, 4vw, 3rem); margin: 0; }
@@ -468,27 +469,34 @@ main > .sports ~ .promo { margin-top: 0; }
 .cc-field {
   display: block;
   width: 100%;
-  /* the field is a little over half as tall as it is wide (hang-time.js, SHAPE); on a short window it narrows, down to 40rem by 20, so the
-     Punt button stays in view (hang-time.js, resize, lets the height follow) */
-  max-width: max(40rem, calc((100vh - 15.5rem) / .54));
+  /* the field is a little over half as tall as it is wide (hang-time.js, SHAPE). On a short window it is first only less tall, down to .42 of its
+     width, and then narrows too, down to 40rem by 20, so the Punt button stays in view (hang-time.js, resize, lets the height follow) */
+  max-width: max(40rem, calc((100vh - 14.1rem) / .42));
   margin: 0 auto;
   border-radius: 3px;
-  background: #0B1230;
+  --shade: linear-gradient(rgba(3, 5, 10, .78), rgba(3, 5, 10, 0) 23.3%);      /* hang-time.js, shade(): 112 of 480 */
+  --plain: linear-gradient(#1D2C48, #3B3A4C 42%, #15161B 60%, #26432B 62%, #1B3320);      /* sky, stands and grass, until the picture is here */
+  background: var(--shade), url(hang-time-still.jpg) 32% 50% / cover, var(--plain);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* until the script gives the field its height (hang-time.js, resize), it has that same height already, so nothing under it jumps; an upright phone gets a picture of its own shape */
+.cc-field:not([style]) { aspect-ratio: 1 / .54; max-height: calc(100vh - 226px); min-height: min(400px, max(320px, 100vh - 226px), max(280px, 100vh - 70px)); }
+@media (max-width: 619px), (min-width: 621px) and (max-width: 673px) and (min-height: 501px) { .cc-field:not([style]) { aspect-ratio: 1 / 1.15; max-height: 560px; min-height: 0; } }
+@media (max-width: 619px) and (orientation: landscape), (min-width: 621px) and (max-width: 673px) and (min-height: 501px) and (orientation: landscape) { .cc-field:not([style]) { max-height: min(560px, max(280px, 100vh - 70px)); } }
+@media (max-width: 559px) and (orientation: portrait) { .cc-field { background: var(--shade), url(hang-time-still-tall.jpg) 30% 50% / cover, var(--plain); } }
 .cc-stage.is-full { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; margin: 0; padding: 0; clip-path: none; box-shadow: none; }
 .cc-stage.is-full .cc-top { display: none; }
 .cc-stage.is-full .cc-field { flex: none; max-width: none; border-radius: 0; }
 .cc-stage.is-full .cc-controls { margin: 0; padding: .7rem max(1rem, env(safe-area-inset-right)) max(.7rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
-.cc-stage.is-full .cc-status { min-height: 0; }
+.cc-stage.is-full .cc-status { height: auto; max-height: 2.9em; }
 .has-full { overflow: hidden; }
 .cc-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.25rem; margin: 1rem 0 0; }
 .cc-go {
   flex: none;
-  min-width: 9.5rem;
+  min-width: 10rem;
   padding: .5em .9em .42em;
   border: 3px solid var(--gold);
   border-radius: 3px;
@@ -501,7 +509,7 @@ main > .sports ~ .promo { margin-top: 0; }
 @media (hover: hover) {
   .cc-go:not([aria-disabled="true"]):hover { background: #fff; border-color: #fff; }
 }
-.cc-status { flex: 1 1 16rem; margin: 0; min-height: 2.9em; color: #fff; font-weight: 500; }
+.cc-status { align-content: center; overflow: hidden; flex: 1 1 16rem; margin: 0; height: 2.9em; line-height: 1.45; color: #fff; font-weight: 500; }      /* two lines, always: no button moves when a punt ends */
 .cc-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cc-mini {
   flex: none;
@@ -516,14 +524,51 @@ main > .sports ~ .promo { margin-top: 0; }
 @media (hover: hover) { .cc-mini:hover:where(:not(:disabled):not([aria-pressed="true"]):not([aria-disabled="true"])) { background: var(--gold); } }
 .cc-mini:disabled, .cc-mini[aria-disabled="true"] { border-color: var(--rule); background: #F3F1E8; color: var(--husk); }
 .cc-stage .cc-mini { border-color: #fff; }
+#cc-spin { min-width: 5.6rem; }      /* a number more or less moves nothing beside it */
 .cc-stage .cc-slotbtn { border-color: var(--gold); background: var(--gold); }
-@media (hover: hover) { .cc-stage .cc-slotbtn:hover:not(:disabled) { background: #fff; border-color: #fff; } }
+.cc-stage .cc-slotbtn[aria-disabled="true"] { border-color: var(--seam); background: var(--coal); color: var(--ash); }
+@media (hover: hover) { .cc-stage .cc-slotbtn:hover:not(:disabled):not([aria-disabled="true"]) { background: #fff; border-color: #fff; } }
 .cc-ball[aria-pressed="true"] { background: #000; color: var(--gold); }
+/* a phone, upright: the field from edge to edge, Punt right under it for the thumb, the small buttons, and the sentence last. All but the sentence is inside 390 x 664 and 360 x 640. */
+@media (max-width: 620px) {
+  .cc-stage { padding-top: 0; }
+  .cc-top { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }      /* the field says all of it already; it is still read out */
+  .cc-field { width: calc(100% + 2 * var(--gutter)); max-width: none; margin: 0 calc(-1 * var(--gutter)); border-radius: 0; }
+  .cc-stage.is-full .cc-field { width: 100%; margin: 0; }
+  .cc-controls { gap: .5rem; margin-top: .6rem; }
+  .cc-go { flex: 1 1 100%; min-height: 56px; font-size: 1.35rem; }
+  .cc-tools { flex: 1 1 100%; gap: .3rem; }
+  .cc-tools .cc-mini { min-height: 44px; padding-inline: .54em; white-space: nowrap; }
+  .cc-status { flex: 1 1 100%; height: 4.35em; align-content: start; }      /* three lines: what a first punt won takes that many */
+  .cc-stage.is-full .cc-controls { padding: .5rem max(.75rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); }
+  .cc-stage.is-full .cc-status { position: absolute; width: 1px; height: 1px; flex: none; clip-path: inset(50%); }
+}
+@media (max-width: 380px) { .cc-tools .cc-mini { padding-inline: .3em; } #cc-spin { min-width: 5rem; } }
+/* a phone held sideways: one row of buttons, and everything else for the field */
+@media (max-height: 500px) and (min-width: 480px) {
+  html:has(.page-game) { scroll-padding-top: 0; }      /* the bar at the top scrolls away here */
+  body:has(.page-game) .jump { position: static; }
+  .cc-stage { padding-top: 0; }
+  .cc-top { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .cc-field { width: calc(100% + 2 * var(--gutter)); max-width: none; margin: 0 calc(-1 * var(--gutter)); border-radius: 0; }
+  .cc-stage.is-full .cc-field { width: 100%; margin: 0; }
+  .cc-controls, .cc-stage.is-full .cc-controls { gap: .5rem; padding-block: .3rem; margin-top: 0; }
+  .cc-go { min-height: 48px; }
+  .cc-tools .cc-mini { min-height: 44px; padding-inline: .7rem; white-space: nowrap; }
+  .cc-status { flex-basis: 100%; }
+  .cc-stage.is-full .cc-controls, .cc-stage.is-full .cc-tools { flex-wrap: nowrap; }
+  .cc-stage.is-full #cc-share { display: none; }
+  .cc-stage.is-full .cc-status { position: absolute; width: 1px; height: 1px; flex: none; clip-path: inset(50%); }
+}
 
 .cc-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 2.5rem; margin: 0; }
+.cc > .cc-rules { column-gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }      /* the five that are always open stand side by side on a laptop: none is left alone in a second row */
 .cc-rules > div { padding: 1rem 0 0; border-top: 1px solid #000; }
 .cc-rules dt { font-weight: 500; font-size: 1.2rem; letter-spacing: -.02em; }
 .cc-rules dd { margin: .35rem 0 0; color: #222; font-size: .95rem; }
+.cc-more { border-top: 1px solid #000; }
+.cc-more summary { padding: .9rem 0; font-weight: 500; font-size: 1.2rem; letter-spacing: -.02em; }
+.cc-more[open] summary { margin-bottom: 1rem; }
 
 .cc-free { margin-bottom: 0; color: var(--husk); font-size: .9rem; }
 .cc-cards { display: grid; gap: 2.5rem; }
@@ -544,6 +589,9 @@ main > .sports ~ .promo { margin-top: 0; }
 .cc-key span { white-space: nowrap; margin-right: .35em; }
 .cc-key span::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .3em; border: 1px solid #000; border-radius: 50%; background: var(--k); }
 .cc-balls { display: flex; flex-wrap: wrap; gap: .5rem; padding-top: .8rem; }
+.cc-balls .cc-mini { flex: 0 1 auto; max-width: 100%; text-align: left; line-height: 1.35; }      /* a long one wraps */
+@media (max-width: 620px) { .cc-balls .cc-mini { flex: 1 1 100%; } }
+@media (pointer: coarse) { .cc-balls .cc-mini, .cc-tools .cc-mini, #cc-save { min-height: 44px; } }
 .cc-card .cc-note + .cc-balls { padding-top: .8rem; }
 .cc-card .plot-body > .cc-balls:first-child { padding-top: 0; }
 
